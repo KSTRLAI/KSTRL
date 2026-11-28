@@ -23,6 +23,8 @@ import torch
 import torch.nn.functional as F
 from tokenizers import Tokenizer
 
+from .hub import base_for_adapter  # noqa: F401  (re-exported)
+
 LLAMA_LIKE = {"llama", "mistral", "qwen2", "qwen3", "granite", "smollm3", "seed_oss", "arcee", "ernie4_5"}
 GEMMA = {"gemma", "gemma2", "gemma3_text"}
 OLMO = {"olmo2", "olmo3"}
@@ -388,17 +390,108 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.T
     return x * cos + rot * sin
 
 
+# ---------------- LoRA adapters (e.g. fine-tunes saved by Unsloth / PEFT) ----------------
+def is_adapter(path: Path) -> bool:
+    return (path / "adapter_config.json").exists() and not (path / "config.json").exists()
+
+
+def adapter_base(path: Path) -> Path:
+    """Where the adapter's base model is: a downloaded model (by its Hugging Face id) or a local path."""
+    from .hub import local_dir
+    cfg = json.loads((path / "adapter_config.json").read_text())
+    raw = cfg.get("base_model_name_or_path") or ""
+    for cand in (raw, base_for_adapter(raw)):
+        p = Path(cand).expanduser()
+        if cand and p.exists() and (p / "config.json").exists():
+            return p
+        if cand and cand.count("/") == 1 and (local_dir(cand) / "config.json").exists():
+            return local_dir(cand)
+    raise FileNotFoundError(f"This LoRA adapter is for {base_for_adapter(raw) or 'an unknown base model'}, which isn't downloaded. "
+                            f"Download {base_for_adapter(raw)} in Launch first." if raw and "/" in raw and not Path(raw).is_absolute() else
+                            f"This LoRA adapter's base model ({raw or 'not set'}) isn't on this PC. Set base_model_name_or_path in "
+                            "adapter_config.json to its Hugging Face id (e.g. Qwen/Qwen2.5-Coder-7B-Instruct) and download that model.")
+
+
+class Adapter:
+    """A PEFT LoRA adapter merged into the base weights as they load: W += (B @ A) * alpha / r."""
+
+    def __init__(self, path: Path):
+        import re
+        cfg = json.loads((path / "adapter_config.json").read_text())
+        if cfg.get("peft_type", "LORA") != "LORA":
+            raise ValueError(f"{cfg.get('peft_type')} adapters aren't supported — only LoRA. Merge it in your training tool and add the merged model.")
+        if cfg.get("use_dora"):
+            raise ValueError("DoRA adapters aren't supported yet. Merge it in your training tool (e.g. Unsloth save_pretrained_merged) and add the merged model.")
+        self.r, self.alpha, self.rs = cfg["r"], cfg.get("lora_alpha", cfg["r"]), bool(cfg.get("use_rslora"))
+        self.rank_pat, self.alpha_pat = cfg.get("rank_pattern") or {}, cfg.get("alpha_pattern") or {}
+        self.re = re
+        files = [path / "adapter_model.safetensors"] if (path / "adapter_model.safetensors").exists() else [path / "adapter_model.bin"]
+        if not files[0].exists():
+            raise FileNotFoundError("The adapter folder has no adapter_model.safetensors.")
+        if files[0].suffix == ".safetensors":
+            from safetensors.torch import load_file
+            raw = load_file(str(files[0]))
+        else:
+            raw = torch.load(str(files[0]), map_location="cpu", weights_only=True)
+        self.pairs: dict[str, dict] = {}
+        self.full: dict[str, torch.Tensor] = {}
+        for k, t in raw.items():
+            k = k[len("base_model.model."):] if k.startswith("base_model.model.") else k
+            for tag, slot in ((".lora_A.", "A"), (".lora_B.", "B"), (".lora_embedding_A", "eA"), (".lora_embedding_B", "eB")):
+                if tag in k:
+                    mod = k.split(tag)[0]
+                    self.pairs.setdefault(mod + ".weight", {"mod": mod})[slot] = t
+                    break
+            else:
+                key = k.replace(".modules_to_save.default", "").replace(".original_module", "")
+                if key.endswith((".weight", ".bias")):
+                    self.full[key] = t  # trained-in full weights (e.g. resized embeddings / lm_head)
+        self.unused = set(self.pairs) | set(self.full)
+
+    def _scale(self, mod: str) -> float:
+        def pat(d, default):
+            for p, v in d.items():
+                if self.re.fullmatch(rf"(.*\.)?{p}", mod):
+                    return v
+            return default
+        r, a = pat(self.rank_pat, self.r), pat(self.alpha_pat, self.alpha)
+        return a / math.sqrt(r) if self.rs else a / r
+
+    def apply(self, key: str, t: torch.Tensor) -> torch.Tensor:
+        if key in self.full:
+            self.unused.discard(key)
+            return self.full[key]
+        p = self.pairs.get(key)
+        if not p:
+            return t
+        self.unused.discard(key)
+        sc = self._scale(p["mod"])
+        if "A" in p:
+            delta = p["B"].float() @ p["A"].float()
+        else:  # embedding LoRA: A [r, vocab], B [hidden, r]
+            delta = (p["eB"].float() @ p["eA"].float()).T
+        return (t.float() + delta * sc).to(t.dtype)
+
+
 class Model:
     """Weights + forward pass. One sequence at a time, with a KV cache."""
 
     def __init__(self, path: Path, device: str | None = None, max_ctx: int = 8192):
         self.path = Path(path)
+        self.adapter = None
+        if is_adapter(self.path):  # a LoRA fine-tune: load its base model and merge the adapter in
+            self.adapter = Adapter(self.path)
+            self.path = adapter_base(self.path)
+            say(f"LoRA adapter on {self.path.name.replace('--', '/', 1)} — merging it into the base weights.")
         self.cfg = c = Config.load(self.path)
         self.max_ctx = min(max_ctx, c.max_pos)
         self.device, self.dtype, self.note, self.int8 = pick_device(device, c, self.path, self.max_ctx)
         if self.note:
             say(self.note)
         self.w = self._load_weights()
+        if self.adapter and self.adapter.unused:
+            missing = sorted(self.adapter.unused)[:3]
+            raise ValueError(f"This adapter doesn't match its base model (no base weights for {', '.join(missing)}…). Check base_model_name_or_path.")
         self._normalise_names()
         if "lm_head.weight" not in self.w:
             self.w["lm_head.weight"] = self.w["model.embed_tokens.weight"]
@@ -444,6 +537,8 @@ class Model:
 
     def _place(self, name: str, t: torch.Tensor):
         """Move one tensor to the device: 8-bit for big weight matrices when int8 is on, else the model dtype."""
+        if self.adapter:
+            t = self.adapter.apply(name, t)
         if self.int8 and t.ndim == 2 and t.numel() >= int(os.environ.get("LAUNCH_QUANT_MIN", 2**18)) and name.endswith(".weight") and "norm" not in name:
             return QW.quantize(t).to(self.device)
         return t.to(dtype=self.dtype).to(self.device)
@@ -628,6 +723,8 @@ class Engine:
     def __init__(self, path: str | Path, device: str | None = None, max_ctx: int = 8192, name: str | None = None):
         self.path = Path(path)
         self.name = name or self.path.name
+        if is_adapter(self.path) and not (self.path / "tokenizer.json").exists():
+            self.path = adapter_base(self.path)  # adapters without their own tokenizer use the base model's
         if not (self.path / "tokenizer.json").exists():
             raise FileNotFoundError("This model has no tokenizer.json (only an older tokenizer format). Try a newer upload of it — "
                                     "most models on Hugging Face include tokenizer.json.")

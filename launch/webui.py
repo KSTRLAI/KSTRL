@@ -264,10 +264,13 @@ def discover(q: str):
         tags = set(m.get("tags") or [])
         mid = m.get("id") or m.get("modelId") or ""
         low = mid.lower()
+        lora = bool(tags & {"peft", "lora"}) or "lora" in mid.lower()
         quant = bool(tags & {"gguf", "awq", "gptq", "mlx", "onnx", "exl2", "fp8", "bitsandbytes"}) or any(x in low for x in ("gguf", "-awq", "gptq", "bnb", "4bit", "8bit", "-mlx", "fp8", "exl2", "onnx"))
         arch = next((t for t in tags if t in ARCHS), None)
+        if lora and not arch:
+            arch = "LoRA adapter"
         out.append({"id": mid, "downloads": m.get("downloads", 0), "likes": m.get("likes", 0), "gated": bool(m.get("gated")),
-                    "supported": (not quant) and arch is not None, "arch": arch, "quant": quant})
+                    "supported": (not quant or lora) and arch is not None, "arch": arch, "quant": quant and not lora})
     return out
 
 
@@ -289,10 +292,39 @@ def add_folder(path: str | None = None) -> str:
         raise ApiError("cancelled")
     if src.suffix.lower() == ".gguf" or any(src.glob("*.gguf")) and not any(src.glob("*.safetensors")):
         raise ApiError("GGUF files aren't supported by the Launch engine. Download the original model (without -GGUF) instead.")
-    if not (src / "config.json").exists() or not (any(src.glob("*.safetensors")) or any(src.glob("pytorch_model*.bin"))):
-        raise ApiError("That folder needs a config.json and .safetensors (or pytorch_model.bin) weights — a Hugging Face model folder.")
-    if not (src / "tokenizer.json").exists():
-        raise ApiError("That folder has no tokenizer.json.")
+    adapter = (src / "adapter_config.json").exists() and not (src / "config.json").exists()
+    base = None
+    if adapter:  # a LoRA fine-tune (e.g. Unsloth model.save_pretrained): needs its base model too
+        if not any(src.glob("adapter_model.*")):
+            raise ApiError("That adapter folder has no adapter_model.safetensors.")
+        try:
+            acfg = json.loads((src / "adapter_config.json").read_text())
+        except ValueError:
+            raise ApiError("adapter_config.json in that folder isn't valid.") from None
+        if acfg.get("use_dora"):
+            raise ApiError("DoRA adapters aren't supported yet — save the merged model (Unsloth: save_pretrained_merged) and add that.")
+        raw = acfg.get("base_model_name_or_path") or ""
+        base = raw
+        for suf in ("-unsloth-bnb-4bit", "-bnb-4bit", "-bnb-8bit", "-unsloth-4bit", "-4bit", "-8bit"):
+            if base.lower().endswith(suf):
+                base = base[: -len(suf)]
+                break
+        if not base or (base.count("/") != 1 and not Path(base).exists()):
+            raise ApiError(f"This adapter's base model is '{raw or 'not set'}'. Set base_model_name_or_path in adapter_config.json to the "
+                           "Hugging Face id you trained on (e.g. unsloth/Qwen2.5-Coder-7B-Instruct), then add it again.")
+    else:
+        if not (src / "config.json").exists() or not (any(src.glob("*.safetensors")) or any(src.glob("pytorch_model*.bin"))):
+            raise ApiError("That folder needs a config.json and .safetensors (or pytorch_model.bin) weights — a Hugging Face model folder. "
+                           "LoRA adapter folders (adapter_config.json) work too.")
+        try:
+            q = json.loads((src / "config.json").read_text()).get("quantization_config")
+        except ValueError:
+            q = None
+        if q:
+            raise ApiError("That model is saved 4-bit/8-bit (quantized). Save the 16-bit merged version instead "
+                           "(Unsloth: save_pretrained_merged(..., save_method='merged_16bit')).")
+        if not (src / "tokenizer.json").exists():
+            raise ApiError("That folder has no tokenizer.json — save the tokenizer with the model (tokenizer.save_pretrained).")
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     name = "local--" + "".join(ch if ch.isalnum() or ch in "-_." else "-" for ch in src.name)
     dest = MODELS_DIR / name
@@ -304,6 +336,8 @@ def add_folder(path: str | None = None) -> str:
             shutil.copytree(src, dest)
     else:
         os.symlink(src, dest)
+    if base and base.count("/") == 1 and not (MODELS_DIR / base.replace("/", "--") / "config.json").exists() and not S["download"]["busy"]:
+        pull(base, "")  # fetch the base model the adapter was trained on
     return name.replace("--", "/", 1)
 
 

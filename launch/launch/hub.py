@@ -31,6 +31,15 @@ class HubError(RuntimeError):
     pass
 
 
+def base_for_adapter(name: str) -> str:
+    """Unsloth adapters often name a 4-bit base ("…-bnb-4bit"); the full-precision version has the same name without it."""
+    n = (name or "").strip()
+    for suf in ("-unsloth-bnb-4bit", "-bnb-4bit", "-bnb-8bit", "-unsloth-4bit", "-4bit", "-8bit"):
+        if n.lower().endswith(suf):
+            return n[: -len(suf)]
+    return n
+
+
 def local_dir(repo: str) -> Path:
     return MODELS / repo.replace("/", "--")
 
@@ -78,6 +87,9 @@ def pick(files: list[dict]) -> list[dict]:
         weights = hf or st
     else:
         weights = [f for f in top if fnmatch.fnmatch(f["name"], "pytorch_model*.bin")]
+    if not weights and any(f["name"] == "adapter_config.json" for f in top):  # a LoRA adapter repo
+        st = [f for f in top if f["name"] == "adapter_model.safetensors"]
+        weights = [f for f in top if f["name"] == "adapter_config.json"] + (st or [f for f in top if f["name"] == "adapter_model.bin"])
     return keep + weights
 
 
@@ -128,7 +140,10 @@ def pull(repo: str, token: str | None = None) -> Path:
     if any(n.lower().endswith(".gguf") for n in names) and not any(n.endswith((".safetensors", ".bin")) for n in names):
         raise HubError(f"{repo} only has GGUF files. Launch runs the original Hugging Face version — try the repo without '-GGUF' in its name.")
     want = pick(files)
-    if "config.json" not in [f["name"] for f in want]:
+    adapter = "adapter_config.json" in [f["name"] for f in want] and "config.json" not in [f["name"] for f in want]
+    if adapter:
+        pass
+    elif "config.json" not in [f["name"] for f in want]:
         raise HubError(f"{repo} has no config.json, so it isn't a Transformers model Launch can run.")
     if not any(f["name"].endswith((".safetensors", ".bin")) for f in want):
         raise HubError(f"{repo} has no model weights Launch can read (.safetensors or .bin).")
@@ -154,23 +169,46 @@ def pull(repo: str, token: str | None = None) -> Path:
         state["file"] = f["name"]
         _fetch(repo, f, target, token, report)
     print(f"Downloading 100% · {total / 1e9:.2f} / {total / 1e9:.2f} GB · done", flush=True)
+    if adapter:
+        pull_adapter_base(dest, token)
+        return dest
     cfg = json.loads((dest / "config.json").read_text())
     if cfg.get("quantization_config"):
         print("Warning: this is a pre-quantized checkpoint; the Launch engine needs the full-precision version.", flush=True)
     return dest
 
 
+def pull_adapter_base(dest: Path, token: str | None = None):
+    """A LoRA adapter needs its base model: download it too (the full-precision version of an Unsloth 4-bit base)."""
+    raw = json.loads((dest / "adapter_config.json").read_text()).get("base_model_name_or_path") or ""
+    base = base_for_adapter(raw)
+    if not base or base.count("/") != 1 or Path(base).is_absolute():
+        print(f"This adapter's base model is '{raw}'. Set base_model_name_or_path in adapter_config.json to a Hugging Face id and download it.", flush=True)
+        return
+    if (local_dir(base) / "config.json").exists():
+        print(f"Base model {base} is already downloaded.", flush=True)
+        return
+    print(f"This is a LoRA adapter — downloading its base model {base}…", flush=True)
+    pull(base, token)
+
+
 def installed() -> list[dict]:
     out = []
     if MODELS.exists():
         for d in sorted(MODELS.iterdir()):
+            size = sum(f.stat().st_size for f in d.iterdir() if f.suffix in (".safetensors", ".bin")) if d.is_dir() else 0
             if (d / "config.json").exists():
-                size = sum(f.stat().st_size for f in d.iterdir() if f.suffix in (".safetensors", ".bin"))
                 try:
                     cfg = json.loads((d / "config.json").read_text())
                 except ValueError:
                     cfg = {}
                 out.append({"id": d.name.replace("--", "/", 1), "path": d, "arch": cfg.get("model_type", "?"), "gb": round(size / 1e9, 2)})
+            elif (d / "adapter_config.json").exists():
+                try:
+                    base = json.loads((d / "adapter_config.json").read_text()).get("base_model_name_or_path") or "?"
+                except ValueError:
+                    base = "?"
+                out.append({"id": d.name.replace("--", "/", 1), "path": d, "arch": f"LoRA on {base_for_adapter(base)}", "gb": round(size / 1e9, 2), "adapter": True})
     return out
 
 
