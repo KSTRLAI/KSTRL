@@ -43,6 +43,9 @@ STOPPING = False
 BROWSER = None
 LAST_BEAT = 0.0
 BYE_AT = 0.0
+ALIVE = 0            # open /api/alive streams: one per open Launch window
+EVER_ALIVE = False
+LAST_DISCONNECT = 0.0
 
 
 def push(lst: list, line: str, progress=False, cap=400):
@@ -522,6 +525,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok_host():
             return self._send(403, {"error": "forbidden"})
         path, _, query = self.path.partition("?")
+        if path == "/api/alive":  # held open while the window exists (EventSource can't send headers, so the token is in the URL)
+            if f"t={TOKEN}" not in query:
+                return self._send(403, {"error": "forbidden"})
+            return self.alive()
         if path in ("/", "/index.html"):
             if f"t={TOKEN}" not in query:
                 return self._send(403, "Open Launch from Launch.exe.", "text/plain")
@@ -547,6 +554,28 @@ class Handler(BaseHTTPRequestHandler):
                 BYE_AT = time.time()
             return self._send(204)
         self.api("POST", self.path, body)
+
+    def alive(self):
+        global ALIVE, EVER_ALIVE, LAST_DISCONNECT
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        with LOCK:
+            ALIVE += 1
+            EVER_ALIVE = True
+        try:
+            while True:
+                self.wfile.write(b": ping\n\n")  # a closed window makes this fail within a couple of pings
+                self.wfile.flush()
+                time.sleep(2)
+        except OSError:
+            pass  # the window closed (or reloaded — it reconnects within seconds)
+        finally:
+            with LOCK:
+                ALIVE -= 1
+                LAST_DISCONNECT = time.time()
+            self.close_connection = True
 
     def api(self, method, path, body):
         global LAST_BEAT, BYE_AT
@@ -710,7 +739,9 @@ def open_window(url: str):
     prof = B.BASE / "ui-profile"
     prof.mkdir(parents=True, exist_ok=True)
     BROWSER = subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
-                                "--window-size=1240,800", "--disable-features=Translate,msEdgeSidebarV2", "--disable-extensions"],
+                                "--window-size=1240,800", "--disable-features=Translate,msEdgeSidebarV2,CalculateNativeWinOcclusion",
+                                "--disable-extensions", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+                                "--disable-backgrounding-occluded-windows"],
                                creationflags=B.NO_WINDOW)
 
 
@@ -734,24 +765,18 @@ def main(bootstrap_module):
     ui_log(f"Launch {B.VERSION} started on port {PORT}")
     open_window(url)
     started = time.time()
-    # Stay alive while the window is open. The page polls /api/state every second, so its heartbeat is the
-    # source of truth: Edge often restarts or hands the window to another process, so its exit means nothing alone.
+    # Stay alive while a Launch window is open. Each window holds an /api/alive stream; Edge keeps it open even when the
+    # window is minimised or idle (when timers slow down), and drops it only when the window really closes.
     reason = ""
     while True:
         time.sleep(1)
         now = time.time()
-        quiet = now - (LAST_BEAT or started)
-        if BYE_AT and now - BYE_AT > 4 and LAST_BEAT < BYE_AT:  # the page closed and didn't come back (a reload would)
+        if ALIVE > 0:
+            continue
+        if EVER_ALIVE and now - LAST_DISCONNECT > (4 if BYE_AT else 20):  # closed, and no reconnect (a reload reconnects at once)
             reason = "window closed"
             break
-        edge_gone = BROWSER is not None and BROWSER.poll() is not None
-        if edge_gone and LAST_BEAT and quiet > 20:  # Edge exited and the page stopped polling
-            reason = "window closed (no heartbeat)"
-            break
-        if LAST_BEAT and quiet > 600:  # minimised windows poll slowly; give up only after 10 minutes of silence
-            reason = "no heartbeat for 10 minutes"
-            break
-        if not LAST_BEAT and quiet > 300:
+        if not EVER_ALIVE and now - started > 300:
             reason = "the window never connected"
             break
     ui_log(f"closing: {reason}")

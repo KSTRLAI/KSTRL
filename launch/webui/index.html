@@ -627,6 +627,7 @@ async function poll() {
   render();
 }
 poll(); setInterval(poll, 1000);
+new EventSource('/api/alive?t=' + TOKEN);  // tells Launch this window is open (reconnects by itself after sleep)
 addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', new Blob([JSON.stringify({ t: TOKEN })], { type: 'application/json' })));
 </script>
 </body>
