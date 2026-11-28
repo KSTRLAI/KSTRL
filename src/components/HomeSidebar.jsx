@@ -134,7 +134,7 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
       <div className="hs-user">
         <button className="hs-acct" title="Account" onClick={(e) => setAcct(acct ? null : e.currentTarget)}>
           <Avatar size={28} />
-          <span className="name">{settings.loggedIn && settings.account?.email ? settings.account.email : 'Not logged in'}</span>
+          <span className="name">{settings.loggedIn ? (settings.account?.email || settings.account?.name || 'Connected with an API key') : 'Not logged in'}</span>
         </button>
         {(update?.status === 'ready' || update?.status === 'available') && <button className="btn grad update-btn" title={`KSTRL ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={13} /> Update</button>}
         <button className="icon-btn" title="Settings (Ctrl+,)" onClick={onSettings}><SettingsIcon size={15} /></button>
@@ -145,7 +145,7 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
             {settings.loggedIn && (
               <div className="acct-head">
                 <Avatar size={30} />
-                <div style={{ minWidth: 0 }}><div className="nm">{settings.account?.email || settings.account?.name || 'Your account'}</div>{settings.account?.name && settings.account?.email && <div className="em">{settings.account.name}</div>}</div>
+                <div style={{ minWidth: 0 }}><div className="nm">{settings.account?.email || settings.account?.name || 'API key'}</div>{settings.account?.name && settings.account?.email && <div className="em">{settings.account.name}</div>}</div>
                 <span className={'pl' + (settings.usageToday?.plan === 'max' ? ' max' : '')}>{settings.usageToday?.plan === 'max' ? 'MAX' : 'Free'}</span>
               </div>
             )}

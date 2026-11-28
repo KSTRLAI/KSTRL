@@ -25,6 +25,14 @@ async function listModels({ baseURL, apiKey, signal }) {
   let res;
   try { res = await fetch(`${base}/models`, { headers: headers(apiKey), signal }); }
   catch (e) { throw new ProviderError(0, `Could not reach ${base} (${e.cause?.code || e.message}).`); }
+  if (res.status === 401 || res.status === 403) {
+    // Is it really Launch answering? Launch has /health → {"ok": true, …}; another app on the same port won't know Launch's keys.
+    let launch = false;
+    try { const h = await fetch(base.replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(4000) }); launch = h.ok && (await h.json()).ok === true; } catch {}
+    throw new ProviderError(res.status, launch
+      ? `Launch at ${base} doesn't accept this API key. Check you copied the whole key (it starts with sk-launch-), or create a new one on Launch's API Keys page — it may have been revoked.`
+      : `The server at ${base} rejected this API key, and it isn't Launch answering there. Another app is using that address — probably an older Launch or another AI runner. Use the address on Launch's Server page (e.g. http://127.0.0.1:8000), or close the other app.`);
+  }
   if (!res.ok) throw new ProviderError(res.status, `Server answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j = await res.json();
   const list = Array.isArray(j) ? j : j.data || j.models || [];

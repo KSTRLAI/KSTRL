@@ -178,6 +178,10 @@ def start_server(o: dict):
     public, auth = bool(o.get("public")), o.get("auth", True) is not False
     save_cfg(port=port, ctx=ctx, public=public, auth=auth)
     host = "0.0.0.0" if public else "127.0.0.1"
+    if not port_free(host, port):
+        who = port_owner(port)
+        raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Launch or another AI server. "
+                       "Close it, or pick another port below and press Save & restart (then use the new address in KSTRL).")
     args = ["serve", *([model] if model else []), "--port", str(port), "--host", host, "--ctx", str(ctx)] + ([] if auth else ["--no-auth"])
     STOPPING = False
     sv.update(starting=True, running=False, url=None, model=None, error=None, public=public, auth=auth, port=port)
@@ -203,6 +207,32 @@ def start_server(o: dict):
         sv.update(running=False, starting=False, url=None, error=err, model=None, engine={})
         push(sv["log"], "Server stopped." if not err else err)
     bg(run)
+
+
+def port_free(host: str, port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as so:
+        if B.WIN:
+            so.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", 0xFFFB), 1)
+        try:
+            so.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def port_owner(port: int) -> str:
+    """Name of the program listening on a port (Windows), for a clearer message."""
+    if not B.WIN:
+        return ""
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                              f"(Get-Process -Id (Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction Stop | Select-Object -First 1).OwningProcess).ProcessName"],
+                             capture_output=True, text=True, timeout=8, creationflags=B.NO_WINDOW)
+        name = out.stdout.strip()
+        return f"{name}.exe" if name else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def stop_server():

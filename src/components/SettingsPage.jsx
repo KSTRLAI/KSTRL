@@ -191,7 +191,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   // Data-driven sections so search can find any row.
   const sections = [
     { tab: 'general', title: null, rows: [
-      { t: 'Account', d: settings.loggedIn ? [settings.account?.email, settings.account?.name].filter(Boolean).join(' · ') || 'Logged in' : settings.account?.expired ? 'Your login expired' : 'Not logged in', c: settings.loggedIn
+      { t: 'Account', d: settings.loggedIn ? [settings.account?.email, settings.account?.name].filter(Boolean).join(' · ') || 'Connected with your API key' : settings.account?.expired ? 'Your login expired' : 'Not logged in', c: settings.loggedIn
         ? <button className="btn" onClick={() => api.auth.logout()}>Log Out</button>
         : <button className="btn light" onClick={() => onLogin?.()}>Log In</button> },
       { t: 'Plan', d: settings.usageToday?.plan === 'max' ? 'KSTRL MAX' : 'KSTRL Free', c: <button className="btn" onClick={() => setTab('plan')}>Manage</button> },

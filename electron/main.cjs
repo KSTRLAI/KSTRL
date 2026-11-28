@@ -217,8 +217,11 @@ handle('app:info', () => ({ version: app.getVersion(), platform: process.platfor
 handle('settings:get', () => settings.publicView());
 handle('settings:update', (patch) => {
   const { plan, daily, usageToday, account, loggedIn, ...safe } = patch || {}; // plan, usage and account are not the renderer's to change
-  const r = settings.update(safe);
+  // A key the user pasted replaces any automatic one completely: forget the old account so it's re-read for this key.
+  if (typeof safe.unslothKey === 'string') safe.account = null;
+  let r = settings.update(safe);
   send('settings:changed', r);
+  if (typeof safe.unslothKey === 'string' && safe.unslothKey) auth.refresh().then(() => send('settings:changed', settings.publicView())).catch(() => {});
   if ('unslothURL' in safe) auth.ensureKey();
   if ('trayIcon' in patch) applyTray();
   if ('autoUpdate' in patch) updater.setAuto(patch.autoUpdate);
