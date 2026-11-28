@@ -79,6 +79,7 @@ class Config:
     moe_inter: int = 0
     shared_expert: bool = False
     bnb: str | None = None                # bitsandbytes checkpoint: "4bit" (NF4/FP4) or "8bit"
+    lq: bool = False                      # Launch quantized layout (imported GGUF: exact codes + block scales)
 
     @staticmethod
     def load(path: Path) -> "Config":
@@ -90,7 +91,7 @@ class Config:
         if arch not in SUPPORTED:
             raise ValueError(f"Launch can't run '{arch}' models yet. Supported: {NAMES}.")
         qc = c.get("quantization_config") or {}
-        if qc and qc.get("quant_method", "bitsandbytes") != "bitsandbytes":
+        if qc and qc.get("quant_method", "bitsandbytes") not in ("bitsandbytes", "launch"):
             raise ValueError(f"This checkpoint is quantized with {qc.get('quant_method')}, which Launch can't read yet (it reads full-precision "
                              "and bitsandbytes 4-bit/8-bit models, like Unsloth's). Use the regular or -bnb-4bit version.")
         heads = c["num_attention_heads"]
@@ -118,6 +119,7 @@ class Config:
         layers = c["num_hidden_layers"]
         cfg = Config(
             bnb=("4bit" if qc.get("load_in_4bit") or qc.get("_load_in_4bit") else "8bit" if qc.get("load_in_8bit") or qc.get("_load_in_8bit") else None) if qc else None,
+            lq=qc.get("quant_method") == "launch",
             arch=arch,
             vocab_size=c["vocab_size"],
             hidden=c["hidden_size"],
@@ -221,9 +223,9 @@ def weight_numel(path: Path) -> int:
             meta = json.loads(fh.read(hlen))
         packed = {k.split(".quant_state.")[0] for k in meta if ".quant_state." in k}
         for k, v in meta.items():
-            if k == "__metadata__" or any(x in k for x in (".absmax", ".quant_map", ".nested_", ".quant_state.")) or k.endswith((".SCB", ".weight_format")):
+            if k == "__metadata__" or any(x in k for x in (".absmax", ".quant_map", ".nested_", ".quant_state.")) or k.endswith((".SCB", ".weight_format", ".lq_scale", ".lq_offset", ".lq_info")):
                 continue
-            n += math.prod(v["shape"]) * (2 if k in packed else 1)
+            n += math.prod(v["shape"]) * (2 if k in packed or (k.endswith(".lq_codes") and v["dtype"] == "U8") else 1)
     if not n:
         n = sum(f.stat().st_size for f in path.glob("pytorch_model*.bin")) // 2
     return n
@@ -256,7 +258,9 @@ def _pick_device(want, cfg, path, max_ctx, force):
             if cfg.norm_kind == "gemma" and not bf16:
                 dtype = torch.float32  # Gemma overflows in fp16
             el = 4 if dtype == torch.float32 else 2
-            size = numel * (0.55 if cfg.bnb == "4bit" else el) + kv * el + 400 * 2**20  # bitsandbytes 4-bit stays 4-bit on the GPU
+            fbytes = sum(f.stat().st_size for f in path.glob("*.safetensors"))
+            wbytes = fbytes * 1.05 if cfg.lq else numel * (0.55 if cfg.bnb == "4bit" else el)  # quantized weights stay quantized on the GPU
+            size = wbytes + kv * el + 400 * 2**20
             q_size = numel + kv * el + big * el + 600 * 2**20  # 8-bit weights + the biggest matrix dequantized
             free, _ = torch.cuda.mem_get_info()
             if size <= free * 0.95 and force != "int8":
@@ -360,11 +364,75 @@ class QW4:
         return [QW4(p, self.qmap, a, self.bs) for p, a in zip(self.p.chunk(n), self.absmax.chunk(n))]
 
 
+class QB:
+    """Block-quantized weights as stored in a GGUF (Q4_K, Q5_K, Q6_K, Q8_0, Q4_0 …): integer codes plus a float scale
+    (and offset) per block of 16/32 values — exactly the model's numbers, no re-rounding. 4-bit codes are packed two per byte."""
+    __slots__ = ("c", "s", "o", "bs", "bits", "lo", "cols")
+
+    def __init__(self, c, s, o, bs, bits, lo, cols):
+        self.c, self.s, self.o, self.bs, self.bits, self.lo, self.cols = c, s, o, bs, bits, lo, cols
+
+    @property
+    def shape(self):
+        return (self.c.shape[0], self.cols)
+
+    def to(self, device) -> "QB":
+        return QB(self.c.to(device), self.s.to(device), None if self.o is None else self.o.to(device), self.bs, self.bits, self.lo, self.cols)
+
+    def _sub(self, sel) -> "QB":
+        return QB(self.c[sel], self.s[sel], None if self.o is None else self.o[sel], self.bs, self.bits, self.lo, self.cols)
+
+    def deq(self, dtype, r0=0, r1=None) -> torch.Tensor:
+        c = self.c[r0:r1]
+        r = c.shape[0]
+        if self.bits == 4:
+            v = torch.stack((c >> 4, c & 15), -1).view(r, -1).to(dtype)
+            if self.lo:
+                v = v + self.lo
+        else:
+            v = c.to(dtype)
+        v = v.view(r, -1, self.bs) * self.s[r0:r1].to(dtype)[:, :, None]
+        if self.o is not None:
+            v = v + self.o[r0:r1].to(dtype)[:, :, None]
+        return v.view(r, -1)
+
+    def rows(self, idx, dtype) -> torch.Tensor:
+        return self._sub(idx.reshape(-1)).deq(dtype).view(*idx.shape, -1)
+
+    def split(self, sizes, dim=0):
+        out, a = [], 0
+        for n in sizes:
+            out.append(self._sub(slice(a, a + n)))
+            a += n
+        return out
+
+    def chunk(self, n, dim=0):
+        step = -(-self.c.shape[0] // n)
+        return [self._sub(slice(i, i + step)) for i in range(0, self.c.shape[0], step)]
+
+
+def lq_load(raw: dict) -> dict:
+    """Launch's quantized layout (from GGUF imports) → {name: ("lq", c, s, o, bs, bits, lo, cols)}, other tensors as they are."""
+    out = {}
+    for k, t in raw.items():
+        if k.endswith(".lq_codes"):
+            base = k[: -len(".lq_codes")]
+            info = json.loads(bytes(raw[base + ".lq_info"].tolist()).decode())
+            out[base] = ("lq", t, raw[base + ".lq_scale"].float(), raw[base + ".lq_offset"].float() if base + ".lq_offset" in raw else None,
+                         info["bs"], info["bits"], info.get("lo", 0), info["shape"][-1])
+        elif not k.endswith((".lq_scale", ".lq_offset", ".lq_info")):
+            out[k] = t
+    return out
+
+
 def bnb_load(raw: dict) -> dict:
     """bitsandbytes tensors → {name: float tensor | ("4bit", packed, quant_map, absmax[float], blocksize, shape)}."""
     states = {k.split(".quant_state.")[0]: k for k in raw if ".quant_state." in k}
     out = {}
     for k, t in raw.items():
+        if isinstance(t, tuple):
+            out[k] = t
+            continue
         if any(x in k for x in (".absmax", ".quant_map", ".nested_", ".quant_state.")) or k.endswith((".SCB", ".weight_format")):
             continue
         if k in states:
@@ -394,7 +462,7 @@ def unpack4(spec) -> torch.Tensor:
 
 
 def lin(x: torch.Tensor, w, b=None) -> torch.Tensor:
-    if isinstance(w, QW4):  # expand ~16M weights at a time so big matrices (lm_head) don't need a full bf16 copy
+    if isinstance(w, (QW4, QB)):  # expand ~16M weights at a time so big matrices (lm_head) don't need a full bf16 copy
         rows, cols = w.shape
         step = max(1, (1 << 24) // cols)
         out = torch.cat([F.linear(x, w.deq(x.dtype, r, r + step)) for r in range(0, rows, step)], dim=-1)
@@ -427,6 +495,8 @@ def rope_inv_freq(cfg: Config, theta: float | None = None, scaling: bool = True,
         inv = torch.where(is_mid, mid, scaled)
     elif kind == "linear":
         inv = inv / rs["factor"]
+    elif kind == "launch_freq_factors":  # per-dimension divisors (Llama 3.x models imported from GGUF)
+        inv = inv / torch.tensor(rs["factors"], dtype=torch.float64)[: inv.numel()]
     elif kind == "yarn":
         factor = rs["factor"]
         orig = rs.get("original_max_position_embeddings") or cfg.orig_max_pos or cfg.max_pos
@@ -598,8 +668,9 @@ class Model:
             from safetensors import safe_open
             for f in files:
                 with safe_open(str(f), framework="pt", device="cpu") as sf:
-                    if self.cfg.bnb:
-                        for k, t in bnb_load({k: sf.get_tensor(k) for k in sf.keys()}).items():
+                    if self.cfg.bnb or self.cfg.lq:
+                        raw = {k: sf.get_tensor(k) for k in sf.keys()}
+                        for k, t in bnb_load(lq_load(raw)).items():
                             w[k] = self._place_bnb(k, t)
                     else:
                         for k in sf.keys():
@@ -614,6 +685,12 @@ class Model:
         return w
 
     def _place_bnb(self, name: str, t):
+        if isinstance(t, tuple) and t[0] == "lq":
+            _, c, sc, o, bs, bits, lo, cols = t
+            q = QB(c, sc, o, bs, bits, lo, cols)
+            if (self.device.type == "cuda" or os.environ.get("LAUNCH_KEEP4")) and not self.adapter:
+                return q.to(self.device)  # stays compact on the GPU
+            return self._place(name, q.deq(torch.float32))
         if isinstance(t, tuple):  # 4-bit: keep it packed on the GPU when the rows line up with the blocks, else expand
             _, p, qmap, absmax, bs, shape = t
             if (self.device.type == "cuda" or os.environ.get("LAUNCH_KEEP4")) and not self.adapter and len(shape) == 2 and shape[1] % bs == 0:
@@ -699,7 +776,7 @@ class Model:
         if start + n > self.max_ctx:
             raise ValueError(f"Context is full ({self.max_ctx} tokens).")
         emb, idx = w["model.embed_tokens.weight"], torch.tensor(ids, device=self.device)
-        x = (emb.rows(idx, self.dtype) if isinstance(emb, (QW, QW4)) else emb[idx]).unsqueeze(0)  # [1, n, hidden]
+        x = (emb.rows(idx, self.dtype) if isinstance(emb, (QW, QW4, QB)) else emb[idx]).unsqueeze(0)  # [1, n, hidden]
         if c.embed_scale != 1.0:
             x = x * torch.tensor(c.embed_scale, dtype=x.dtype)
         norm, eps = self.norm, c.eps

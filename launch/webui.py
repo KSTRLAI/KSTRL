@@ -272,7 +272,8 @@ def discover(q: str):
         # Only flag what the engine really can't read. bitsandbytes 4/8-bit (Unsloth's -bnb-4bit uploads) works; a repo with
         # safetensors weights works even if it also carries GGUF/ONNX extras. When unsure, allow it — the download checks the real files.
         has_st = bool(tags & {"safetensors", "pytorch"})
-        only_other = bool(tags & {"gguf", "mlx", "onnx", "exl2"}) and not has_st
+        gguf = "gguf" in tags or low.endswith("-gguf")
+        only_other = bool(tags & {"mlx", "onnx", "exl2"}) and not has_st and not gguf
         other_quant = bool(tags & {"awq", "gptq", "fp8", "exl2", "compressed-tensors"}) or any(x in low for x in ("-awq", "gptq", "-fp8", "exl2", "-mlx"))
         quant = only_other or other_quant
         arch = next((t for t in tags if t in ARCHS), None)
@@ -280,16 +281,37 @@ def discover(q: str):
             arch = "LoRA adapter"
         if not arch and has_st and not quant:
             arch = None  # unknown architecture tag: let the user try; the engine says clearly if it can't run it
-        out.append({"id": mid, "downloads": m.get("downloads", 0), "likes": m.get("likes", 0), "gated": bool(m.get("gated")),
+        if gguf and not arch:
+            arch = next((t for t in tags if t in ARCHS or t.rstrip("_text") in ARCHS), None)
+        out.append({"id": mid, "gguf": gguf, "downloads": m.get("downloads", 0), "likes": m.get("likes", 0), "gated": bool(m.get("gated")),
                     "supported": (not quant or lora), "unknown": arch is None and not quant, "arch": arch, "quant": quant and not lora})
     return out
 
 
+def import_gguf_bg(src: Path):
+    d = S["download"]
+    if d["busy"]:
+        raise ApiError("A download or import is already running.")
+    d.update(busy=True, repo=src.name, line="Starting…", error=None, done=None)
+
+    def run():
+        last = [""]
+
+        def line(t, prog):
+            last[0] = t.strip()
+            d["line"] = t.strip()[:160]
+        code = B.stream(B.launch_cmd("import", str(src)), line, env=B.child_env())
+        d.update(busy=False, done=f"local/{src.stem}" if code == 0 else None, error=None if code == 0 else (last[0] or "Import failed"))
+    bg(run)
+
+
 def pick_folder() -> str | None:
+    """A .gguf file, or any file inside a model folder (config.json / adapter_config.json / .safetensors)."""
     if B.WIN:
-        ps = ("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; "
-              "$f.Description = 'Pick a model folder (with config.json and .safetensors files)'; "
-              "if ($f.ShowDialog() -eq 'OK') { $f.SelectedPath }")
+        ps = ("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog; "
+              "$f.Title = 'Pick a .gguf file, or the config.json inside a model folder'; "
+              "$f.Filter = 'Models (*.gguf;config.json;adapter_config.json;*.safetensors)|*.gguf;config.json;adapter_config.json;*.safetensors|All files (*.*)|*.*'; "
+              "if ($f.ShowDialog() -eq 'OK') { $f.FileName }")
         out = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, creationflags=B.NO_WINDOW)
         return out.stdout.strip() or None
     out = subprocess.run(["zenity", "--file-selection", "--directory"], capture_output=True, text=True) if shutil.which("zenity") else None
@@ -301,8 +323,15 @@ def add_folder(path: str | None = None) -> str:
     src = Path(path) if path else (Path(p) if (p := pick_folder()) else None)
     if not src:
         raise ApiError("cancelled")
-    if src.suffix.lower() == ".gguf" or any(src.glob("*.gguf")) and not any(src.glob("*.safetensors")):
-        raise ApiError("GGUF files aren't supported by the Launch engine. Download the original model (without -GGUF) instead.")
+    if src.is_dir() and not (src / "config.json").exists() and not (src / "adapter_config.json").exists():
+        gg = sorted(src.glob("*.gguf"))
+        if gg:
+            src = gg[0]
+    if src.is_file() and src.suffix.lower() == ".gguf":  # import (convert) it in the background, with progress
+        import_gguf_bg(src)
+        return "local/" + src.stem + " (importing…)"
+    if src.is_file():
+        src = src.parent
     adapter = (src / "adapter_config.json").exists() and not (src / "config.json").exists()
     base = None
     if adapter:  # a LoRA fine-tune (e.g. Unsloth model.save_pretrained): needs its base model too

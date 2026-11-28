@@ -1,6 +1,7 @@
 """launch — command line for the Launch runner.
 
-  launch pull <hf-repo>              download a model from Hugging Face
+  launch pull <hf-repo>              download a model from Hugging Face (GGUF repos: owner/name:Q4_K_M)
+  launch import <file.gguf>          import a GGUF file
   launch list                        downloaded models
   launch rm <model>                  delete a downloaded model
   launch run <model> "prompt"        quick test in the terminal
@@ -31,6 +32,13 @@ def cmd_pull(a):
     print(f"Downloading {a.repo} from Hugging Face…")
     path = pull(a.repo, token=a.token or os.environ.get("HF_TOKEN"))
     print(f"Done: {path}")
+
+
+def cmd_import(a):
+    from pathlib import Path
+    from .hub import import_gguf
+    print(f"Importing {a.file}…", flush=True)
+    print(f"Done: {import_gguf(Path(a.file), a.name)}", flush=True)
 
 
 def cmd_list(a):
@@ -155,6 +163,7 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=f"launch {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("pull", help="download a model from Hugging Face"); s.add_argument("repo"); s.add_argument("--token"); s.set_defaults(fn=cmd_pull)
+    s = sub.add_parser("import", help="import a .gguf file"); s.add_argument("file"); s.add_argument("--name"); s.set_defaults(fn=cmd_import)
     s = sub.add_parser("list", help="downloaded models"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_list)
     s = sub.add_parser("rm", help="delete a model"); s.add_argument("model"); s.set_defaults(fn=cmd_rm)
     for name, fn in (("run", cmd_run), ("serve", cmd_serve)):

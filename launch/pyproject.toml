@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Launch: a local AI runner with its own inference engine and an OpenAI-compatible API"
 requires-python = ">=3.10"
 dependencies = [
+  "gguf>=0.10",
   "torch>=2.2",
   "safetensors>=0.4",
   "tokenizers>=0.15",

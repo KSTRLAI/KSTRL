@@ -185,6 +185,27 @@ select.input option { background: #1b1b1b; }
 .toast { padding: 11px 15px; border-radius: 11px; font-size: 14px; background: rgba(27,27,27,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 40px -16px rgba(0,0,0,.8); max-width: 460px; }
 .toast.bad { border-color: rgba(252,165,165,.35); }
 @media (max-width: 1250px) { .side { width: 330px; } .tb-left { width: 316px; } .inner { padding: 36px 32px 60px; } }
+
+/* compact sizing (fits laptop screens and Windows display scaling) */
+body { font-size: 13px; }
+.titlebar { height: 38px; padding: 0 12px; } .brand span { font-size: 12.5px; } .brand img { width: 18px; height: 18px; } .menus > button { height: 26px; padding: 0 10px; font-size: 13px; }
+.toolbar { height: 46px; padding: 0 10px; } .tb-left { width: 268px; } .ib { width: 30px; height: 30px; } svg.i { width: 16px; height: 16px; } svg.i.sm { width: 14px; height: 14px; }
+.srv-pill { height: 28px; font-size: 12.5px; padding: 0 11px; }
+.side { width: 280px; } .nav { padding: 12px 8px 6px; gap: 1px; } .nav button { height: 38px; padding: 0 12px; font-size: 14px; gap: 11px; border-radius: 9px; }
+.sec-h { padding: 18px 20px 6px; font-size: 13px; } .map { padding: 0 8px; } .map button { min-height: 32px; padding: 3px 12px; gap: 10px; } .map .nm { font-size: 13.5px; } .map .w { font-size: 12px; }
+.gs { margin: 16px 12px 12px; padding: 14px; border-radius: 13px; } .gs-h { font-size: 14px; margin-bottom: 8px; } .gs-h .n { font-size: 12.5px; } .gs-step { font-size: 13px; padding: 3px 2px; gap: 10px; }
+.gs .cta { height: 36px; font-size: 13.5px; margin-top: 10px; border-radius: 9px; }
+.side-foot { padding: 10px 14px; gap: 10px; } .avatar { width: 30px; height: 30px; font-size: 13px; } .side-foot .nm { font-size: 14px; }
+.inner { width: min(980px, 100%); padding: 30px 32px 56px; } .head { margin-bottom: 22px; } .head h1 { font-size: 24px; margin-bottom: 6px; } .head p { font-size: 13.5px; } .head .acts { padding-top: 30px; gap: 8px; }
+.sub-h { font-size: 14px; margin-bottom: 10px; } .card { border-radius: 12px; margin-bottom: 22px; }
+th { font-size: 12.5px; padding: 12px 16px; } td { padding: 14px 16px; font-size: 13px; } .mname { font-size: 14px; } .mmeta { font-size: 12.5px; margin-top: 3px; }
+.row { padding: 13px 16px; gap: 14px; } .txt .t { font-size: 14px; } .txt .d { font-size: 12.5px; }
+.btn { height: 32px; padding: 0 13px; font-size: 13px; border-radius: 8px; gap: 6px; } .btn.big { height: 36px; padding: 0 15px; font-size: 13.5px; border-radius: 9px; } .btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.input { height: 34px; font-size: 13px; border-radius: 8px; } .w-md { width: 260px; } .w-sm { width: 120px; } .qsel { width: 110px; height: 28px; font-size: 12.5px; padding: 0 26px 0 9px; }
+.pill { height: 21px; font-size: 11.5px; } .empty { padding: 24px 16px; font-size: 13px; }
+.composer textarea { font-size: 14px; } .reply, .bubble { font-size: 14px; } .msgs .inner { max-width: 820px; }
+.modal h3 { font-size: 17px; } .pop button { height: 32px; font-size: 13px; }
+@media (max-width: 1100px) { .side { width: 240px; } .tb-left { width: 228px; } }
 </style>
 </head>
 <body>
@@ -242,7 +263,7 @@ const I = {
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
 const PICKS = [
-  ['Qwen/Qwen2.5-Coder-1.5B-Instruct', 'Small, fast coder · ~3 GB'], ['Qwen/Qwen2.5-Coder-7B-Instruct', 'Strong coder · 8-bit on a 16 GB GPU'],
+  ['Qwen/Qwen2.5-Coder-1.5B-Instruct', 'Small, fast coder · ~3 GB'], ['unsloth/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M', '7B coder, GGUF Q4_K_M · ~4.7 GB — fits 8 GB GPUs'], ['unsloth/gemma-3-1b-it-GGUF:Q4_K_M', 'Gemma 3 1B, GGUF · ~0.8 GB'], ['Qwen/Qwen2.5-Coder-7B-Instruct', 'Strong coder · 8-bit on a 16 GB GPU'],
   ['Qwen/Qwen3-8B', 'Reasoning + coding · 8-bit on a 16 GB GPU'], ['Qwen/Qwen3-4B', 'Reasoning + coding · ~8 GB'], ['unsloth/gemma-3-1b-it', 'Tiny Gemma 3 · ~2 GB'],
   ['microsoft/Phi-4-mini-instruct', 'Phi-4 mini · ~7.7 GB'], ['meta-llama/Llama-3.2-3B-Instruct', 'Llama 3.2 · gated · ~6.4 GB'],
   ['HuggingFaceTB/SmolLM3-3B', 'SmolLM3 · ~6 GB'], ['ibm-granite/granite-3.3-2b-instruct', 'Granite 3.3 · ~5 GB'],
@@ -252,7 +273,7 @@ const NAV = [['chat', 'New Chat', 'newchat'], ['discover', 'Discover', 'discover
 let S = null, page = 'models', hist = ['models'], hpos = 0, sideHidden = false;
 let lists = { models: null, keys: null, users: null }, mapData = null, disc = { q: '', res: null, busy: false, err: null };
 let newKey = null, keyForm = false, chat = [], streaming = null, chatModel = '', updDismissed = null, updTried = false;
-const draft = {};
+const draft = {}, qsel = {};
 
 async function api(path, body) {
   let r;
@@ -318,7 +339,7 @@ function renderSide() {
 function pageModels() {
   const ms = lists.models, d = S.download;
   return `<div class="inner">
-    <div class="head"><div><h1>Models</h1><p>Models downloaded to this PC. Load one to keep it ready, or let Launch load it on the first request.</p></div>
+    <div class="head"><div><h1>Models</h1><p>Models downloaded to this PC. Load one to keep it ready, or let Launch load it on the first request. <b>Add from file</b> takes a .gguf file or a model folder.</p></div>
       <div class="acts"><button class="btn big" data-act="addfolder">${icon('file')} Add from file</button><button class="btn big grad" data-go="discover">${icon('down')} Download models</button></div></div>
     ${d.busy || d.error ? dlCard() : ''}
     <div class="sub-h">Installed <button class="btn ghost sm" data-act="reload-models" title="Refresh">${icon('refresh', 'sm')}</button></div>
@@ -341,12 +362,12 @@ function pageDiscover() {
   const d = S.download, res = disc.res;
   const have = new Set((Array.isArray(lists.models) ? lists.models : []).map((m) => m.id));
   const rowFor = (id, note, info = {}) => `<div class="row"><div class="txt"><div class="t mono" style="font-size:14.5px">${esc(id)}</div><div class="d">${note}</div></div>
-    ${have.has(id) ? '<span class="pill ok">Downloaded</span>' : info.supported === false ? `<span class="pill bad" title="Quantized with a format the Launch engine can't read (GGUF, AWQ, GPTQ, FP8, MLX)">Format not supported</span> <button class="btn ghost sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>Try anyway</button>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
+    ${have.has(id) || have.has(id.replace(':', '-')) ? '<span class="pill ok">Downloaded</span>' : info.gguf ? `<select class="input qsel" data-for="${esc(id)}">${['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'Q4_0', 'Q3_K_M'].map((q) => `<option ${qsel[id] === q ? 'selected' : ''}>${q}</option>`).join('')}</select><button class="btn sm" data-act="pull-gguf" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>` : info.supported === false ? `<span class="pill bad" title="Quantized with a format the Launch engine can't read (GGUF, AWQ, GPTQ, FP8, MLX)">Format not supported</span> <button class="btn ghost sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>Try anyway</button>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
   return `<div class="inner">
-    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Launch engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. Full-precision and bitsandbytes 4-bit/8-bit models (like Unsloth's) work; GGUF, AWQ and GPTQ don't. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
+    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Launch engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. Full-precision, GGUF (pick the quality: Q4_K_M is smallest-good, Q8_0 is near-original) and bitsandbytes 4/8-bit models work; AWQ/GPTQ don't. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
     ${d.busy || d.error || d.done ? (d.done && !d.busy && !d.error ? `<div class="card"><div class="row"><div class="txt"><div class="t ok">Downloaded ${esc(d.done)}</div><div class="d">It's on the Models page. Map it to a Colossus model in the sidebar to use it from KSTRL.</div></div><button class="btn sm" data-go="models">Open Models</button></div></div>` : dlCard()) : ''}
     <div class="search"><input class="input" id="q" placeholder="Search models, e.g. qwen coder, gemma, phi" value="${esc(disc.q)}"><button class="btn light" data-act="search">${disc.busy ? icon('loader', 'spin sm') : icon('search', 'sm')} Search</button></div>
-    <div class="card"><div class="row"><div class="txt"><div class="t">Repo id or link</div><div class="d">Paste any Hugging Face model, like owner/name.</div></div><input class="input w-md mono" id="repo" placeholder="owner/name"><button class="btn sm" data-act="pull-typed" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button></div>
+    <div class="card"><div class="row"><div class="txt"><div class="t">Repo id or link</div><div class="d">Paste any Hugging Face model, like owner/name — for a GGUF repo add the quality, like owner/name-GGUF:Q4_K_M.</div></div><input class="input w-md mono" id="repo" placeholder="owner/name"><button class="btn sm" data-act="pull-typed" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button></div>
       <div class="row"><div class="txt"><div class="t">Hugging Face token <span class="muted" style="font-size:12.5px">optional</span></div><div class="d">Only for gated models (Llama, Gemma from google/…). Accept the license on the model's page first. Launch remembers it.</div></div><input class="input w-md" id="hftoken" type="password" placeholder="${S.cfg.has_hf_token ? 'Saved — paste to replace' : 'hf_…'}" value="${esc($('#hftoken')?.value || '')}">${S.cfg.has_hf_token ? '<button class="btn ghost sm" data-act="forget-token">Forget</button>' : ''}</div></div>
     <div class="sub-h">${disc.q ? `Results for “${esc(disc.q)}”` : 'Popular picks'}</div>
     <div class="card">${disc.q
@@ -551,6 +572,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'search') search($('#q').value.trim());
   else if (a === 'pull' || a === 'pull-typed') { const repo = a === 'pull' ? b.dataset.id : $('#repo').value.trim(); await act(() => api('pull', { repo, token: $('#hftoken')?.value.trim() || '' })); poll(); }
   else if (a === 'forget-token') { await act(() => api('hftoken/forget', {}), 'Token forgotten'); poll(); }
+  else if (a === 'pull-gguf') { const q = document.querySelector(`.qsel[data-for="${CSS.escape(b.dataset.id)}"]`)?.value || 'Q4_K_M'; await act(() => api('pull', { repo: `${b.dataset.id}:${q}`, token: $('#hftoken')?.value.trim() || '' })); poll(); }
   else if (a === 'reload-models') load('models');
   else if (a === 'addfolder') addFolder();
   else if (a === 'loadm') { await act(() => api('model/load', { id: b.dataset.id }), 'Model loaded'); load('models'); }
@@ -577,7 +599,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'reinstall') { if (S.setup.error || confirm('Download and reinstall Python and PyTorch?')) { await act(() => api('reinstall', {})); poll(); } }
   else if (a === 'open') act(() => api('open', { what: b.dataset.what }));
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'sv-ctx') { draft.ctx = e.target.value; setTimeout(render); } if (e.target.id === 'chatmodel') chatModel = e.target.value; });
+document.addEventListener('change', (e) => { if (e.target.classList.contains('qsel')) qsel[e.target.dataset.for] = e.target.value; if (e.target.id === 'sv-ctx') { draft.ctx = e.target.value; setTimeout(render); } if (e.target.id === 'chatmodel') chatModel = e.target.value; });
 document.addEventListener('input', (e) => { if (e.target.id === 'sv-port') { draft.port = e.target.value; } });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closePop();

@@ -16,12 +16,13 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "0.7.2"
+VERSION = "0.8.0"
 PY_VERSION = "3.12.10"
 PY_EMBED = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-embed-amd64.zip"
 GET_PIP = "https://bootstrap.pypa.io/get-pip.py"
 TORCH_INDEX_CPU = "https://download.pytorch.org/whl/cpu"
-DEPS = ["safetensors>=0.4", "tokenizers>=0.15", "jinja2>=3.1", "fastapi>=0.110", "uvicorn>=0.29", "numpy"]
+DEPS = ["safetensors>=0.4", "tokenizers>=0.15", "jinja2>=3.1", "fastapi>=0.110", "uvicorn>=0.29", "numpy", "gguf>=0.10"]
+DEPS_VERSION = 2  # bump when DEPS change so existing runtimes get the new packages
 
 WIN = os.name == "nt"
 BASE = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "Launch"
@@ -238,6 +239,14 @@ def install_torch(gpu: str | None, reinstall: bool = False, skip: str | None = N
 
 def setup(force: bool = False):
     state = json.loads(MARKER.read_text()) if MARKER.exists() else {}
+    if not force and state.get("ok") and python_exe().exists() and state.get("deps", 1) < DEPS_VERSION:
+        say("Installing new Launch components (one time)…")
+        try:
+            pip(*DEPS)
+            state["deps"] = DEPS_VERSION
+            MARKER.write_text(json.dumps(state))
+        except RuntimeError as e:
+            say(f"Couldn't install the new components right now ({e}); GGUF import needs them. Launch tries again next start.")
     if not force and state.get("ok") and python_exe().exists():
         # Runtimes from before 0.5 weren't GPU-tested: check once and repair if this card isn't supported.
         if state.get("gpu") and state.get("torch") != "cpu" and not state.get("cuda_ok"):
@@ -264,7 +273,7 @@ def setup(force: bool = False):
     except RuntimeError:
         raise RuntimeError("Couldn't install PyTorch. Check your internet connection and run Launch again.") from None
     pip(*DEPS)
-    state = {"ok": True, "version": VERSION, "torch": used, "gpu": gpu, "cuda_ok": True}
+    state = {"ok": True, "version": VERSION, "torch": used, "gpu": gpu, "cuda_ok": True, "deps": DEPS_VERSION}
     MARKER.write_text(json.dumps(state))
     say("\nSetup done.\n")
     return state

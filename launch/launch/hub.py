@@ -9,6 +9,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -136,17 +137,93 @@ def _fetch(repo: str, f: dict, dest: Path, token: str | None, report):
     raise HubError(f"Downloading {f['name']} kept failing ({err}). Check your connection and try again — it resumes where it stopped.")
 
 
+GGUF_PREF = ["Q4_K_M", "Q4_K_S", "Q5_K_M", "Q4_0", "Q5_K_S", "Q6_K", "Q8_0", "Q3_K_M", "IQ4_XS", "Q3_K_L", "Q2_K", "BF16", "F16"]
+
+
+def gguf_quants(files: list[dict]) -> dict[str, list[dict]]:
+    """GGUF files in a repo grouped by quant type ("Q4_K_M" → [file, or the parts of a split file])."""
+    out: dict[str, list[dict]] = {}
+    for f in files:
+        n = f["name"]
+        if not n.lower().endswith(".gguf") or "mmproj" in n.lower():
+            continue
+        m = re.search(r"[-_.](I?Q\d_[A-Z0-9_]+|Q\d_\d|BF16|F16|F32|TQ\d_\d)(?:-\d{5}-of-\d{5})?\.gguf$", n, re.I)
+        q = m.group(1).upper() if m else Path(n).stem
+        out.setdefault(q, []).append(f)
+    return out
+
+
+def pull_gguf(repo: str, quant: str | None, files: list[dict], token: str | None) -> Path:
+    groups = gguf_quants(files)
+    if not groups:
+        raise HubError(f"{repo} has no GGUF files.")
+    if quant:
+        q = next((k for k in groups if k.upper() == quant.upper()), None)
+        if not q:
+            raise HubError(f"{repo} has no {quant} file. It has: {', '.join(sorted(groups))}.")
+    else:
+        q = next((p for p in GGUF_PREF if p in groups), sorted(groups)[0])
+    parts = sorted(groups[q], key=lambda f: f["name"])
+    print(f"Using the {q} version of {repo} ({sum(f['size'] for f in parts) / 1e9:.2f} GB).", flush=True)
+    cache = MODELS / ".gguf-download" / repo.replace("/", "--")
+    cache.mkdir(parents=True, exist_ok=True)
+    total = sum(f["size"] for f in parts) or 1
+    state = {"done": 0, "last": 0.0, "file": ""}
+
+    def report(n):
+        state["done"] += n
+        if time.time() - state["last"] > 0.25:
+            state["last"] = time.time()
+            print(f"Downloading {min(100, state['done'] * 100 // total)}% · {state['done'] / 1e9:.2f} / {total / 1e9:.2f} GB · {state['file']}", end="\r", flush=True)
+    local = []
+    for f in parts:
+        target = cache / Path(f["name"]).name
+        state["file"] = target.name
+        if not (target.exists() and target.stat().st_size == f["size"]):
+            _fetch(repo, f, target, token, report)
+        else:
+            state["done"] += f["size"]
+        local.append(target)
+    print(f"Downloading 100% · {total / 1e9:.2f} / {total / 1e9:.2f} GB · done", flush=True)
+    from .gguf_import import convert
+    dest = local_dir(f"{repo}-{q}")
+    try:
+        convert(local[0], dest)
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+    shutil.rmtree(cache, ignore_errors=True)  # the converted model replaces the .gguf
+    return dest
+
+
+def import_gguf(path: Path, name: str | None = None) -> Path:
+    from .gguf_import import convert
+    dest = MODELS / ("local--" + re.sub(r"[^A-Za-z0-9._-]", "-", name or path.stem))
+    if dest.exists():
+        raise HubError(f"local/{dest.name[7:]} is already imported.")
+    try:
+        convert(path, dest)
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+    return dest
+
+
 def pull(repo: str, token: str | None = None) -> Path:
     repo = repo.strip().strip("/")
     if repo.startswith("https://huggingface.co/"):
         repo = repo[len("https://huggingface.co/"):].split("/tree/")[0].strip("/")
+    quant = None
+    if ":" in repo:  # owner/name:Q4_K_M picks a GGUF file
+        repo, quant = repo.split(":", 1)
     if repo.count("/") != 1:
-        raise HubError("Use the repo id, like Qwen/Qwen2.5-Coder-7B-Instruct.")
+        raise HubError("Use the repo id, like Qwen/Qwen2.5-Coder-7B-Instruct (GGUF: owner/name:Q4_K_M).")
     print(f"Looking up {repo} on Hugging Face…", flush=True)
     files = list_files(repo, token)
     names = [f["name"] for f in files]
-    if any(n.lower().endswith(".gguf") for n in names) and not any(n.endswith((".safetensors", ".bin")) for n in names):
-        raise HubError(f"{repo} only has GGUF files. Launch runs the original Hugging Face version — try the repo without '-GGUF' in its name.")
+    has_weights = any(n.endswith((".safetensors", ".bin")) and "/" not in n for n in names)
+    if quant or (not has_weights and any(n.lower().endswith(".gguf") for n in names)):
+        return pull_gguf(repo, quant, files, token)
     want = pick(files)
     adapter = "adapter_config.json" in [f["name"] for f in want] and "config.json" not in [f["name"] for f in want]
     if adapter:
