@@ -137,6 +137,10 @@ def models():
 
 
 def pull(repo: str, token: str):
+    if token:
+        save_cfg(hf_token=token)  # remember it, like huggingface-cli login does
+    else:
+        token = cfg().get("hf_token", "")
     d = S["download"]
     if d["busy"]:
         raise ApiError("A download is already running.")
@@ -438,7 +442,8 @@ def state():
     s["server"]["log"] = s["server"]["log"][-200:]
     s["version"] = B.VERSION
     s["setup"]["idle"] = int(time.time() - S["setup"].get("activity", time.time()))
-    s["cfg"] = {k: v for k, v in cfg().items() if k != "chat_key"}
+    s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token")}
+    s["cfg"]["has_hf_token"] = bool(cfg().get("hf_token"))
     s["paths"] = {"base": str(B.BASE), "models": str(Path.home() / ".launch" / "models")}
     return s
 

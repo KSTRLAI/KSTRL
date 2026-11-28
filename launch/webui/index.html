@@ -332,7 +332,9 @@ function pageModels() {
 }
 function dlCard() {
   const d = S.download;
+  const mirror = !d.busy && d.error && (d.error.match(/download (unsloth\/[\w.\-]+) instead/) || [])[1];
   return `<div class="card"><div class="row col"><div class="txt"><div class="t">${d.busy ? `Downloading ${esc(d.repo)}` : `<span class="err">Couldn't download ${esc(d.repo)}</span>`}</div><div class="d mono" style="font-size:12.5px">${esc(d.busy ? d.line : d.error)}</div></div>
+    ${mirror ? `<div><button class="btn light sm" data-act="pull" data-id="${esc(mirror)}">${icon('down', 'sm')} Download ${esc(mirror)} instead</button></div>` : ''}
     ${d.busy ? `<div class="bar"><div style="width:${(d.line.match(/(\d+)%/) || [0, 2])[1]}%"></div></div>` : ''}</div></div>`;
 }
 function pageDiscover() {
@@ -345,7 +347,7 @@ function pageDiscover() {
     ${d.busy || d.error || d.done ? (d.done && !d.busy && !d.error ? `<div class="card"><div class="row"><div class="txt"><div class="t ok">Downloaded ${esc(d.done)}</div><div class="d">It's on the Models page. Map it to a Colossus model in the sidebar to use it from KSTRL.</div></div><button class="btn sm" data-go="models">Open Models</button></div></div>` : dlCard()) : ''}
     <div class="search"><input class="input" id="q" placeholder="Search models, e.g. qwen coder, gemma, phi" value="${esc(disc.q)}"><button class="btn light" data-act="search">${disc.busy ? icon('loader', 'spin sm') : icon('search', 'sm')} Search</button></div>
     <div class="card"><div class="row"><div class="txt"><div class="t">Repo id or link</div><div class="d">Paste any Hugging Face model, like owner/name.</div></div><input class="input w-md mono" id="repo" placeholder="owner/name"><button class="btn sm" data-act="pull-typed" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button></div>
-      <div class="row"><div class="txt"><div class="t">Hugging Face token <span class="muted" style="font-size:12.5px">optional</span></div><div class="d">Only for gated models (Llama, Gemma from google/…). Accept the license on the model's page first.</div></div><input class="input w-md" id="hftoken" type="password" placeholder="hf_…" value="${esc($('#hftoken')?.value || '')}"></div></div>
+      <div class="row"><div class="txt"><div class="t">Hugging Face token <span class="muted" style="font-size:12.5px">optional</span></div><div class="d">Only for gated models (Llama, Gemma from google/…). Accept the license on the model's page first. Launch remembers it.</div></div><input class="input w-md" id="hftoken" type="password" placeholder="${S.cfg.has_hf_token ? 'Saved — paste to replace' : 'hf_…'}" value="${esc($('#hftoken')?.value || '')}">${S.cfg.has_hf_token ? '<button class="btn ghost sm" data-act="forget-token">Forget</button>' : ''}</div></div>
     <div class="sub-h">${disc.q ? `Results for “${esc(disc.q)}”` : 'Popular picks'}</div>
     <div class="card">${disc.q
       ? (disc.err ? `<div class="empty err">${esc(disc.err)}</div>` : !res ? '<div class="empty">Searching…</div>' : !res.length ? '<div class="empty">No text models found.</div>' :
@@ -548,6 +550,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'gs') gsSteps().find((s) => !s.done)?.run();
   else if (a === 'search') search($('#q').value.trim());
   else if (a === 'pull' || a === 'pull-typed') { const repo = a === 'pull' ? b.dataset.id : $('#repo').value.trim(); await act(() => api('pull', { repo, token: $('#hftoken')?.value.trim() || '' })); poll(); }
+  else if (a === 'forget-token') { await act(() => api('hftoken/forget', {}), 'Token forgotten'); poll(); }
   else if (a === 'reload-models') load('models');
   else if (a === 'addfolder') addFolder();
   else if (a === 'loadm') { await act(() => api('model/load', { id: b.dataset.id }), 'Model loaded'); load('models'); }

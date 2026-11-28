@@ -51,7 +51,15 @@ def _req(url: str, token: str | None, extra: dict | None = None) -> urllib.reque
     return urllib.request.Request(url, headers=h)
 
 
+MIRRORS = {"google": "unsloth", "meta-llama": "unsloth", "mistralai": "unsloth"}  # ungated copies of gated models
+
+
 def _explain(code: int, repo: str, token: str | None) -> str:
+    owner, _, name = repo.partition("/")
+    if code in (401, 403) and owner in MIRRORS and not token:
+        return (f"{repo} is gated: Hugging Face wants you to accept its license first. Easiest: download {MIRRORS[owner]}/{name} instead "
+                f"(the same model, no gate). Or accept the license on https://huggingface.co/{repo} , create a Read token at "
+                "https://huggingface.co/settings/tokens and paste it in the Hugging Face token box.")
     if code in (401, 403):
         return (f"{repo} is gated or private. Open https://huggingface.co/{repo} , accept the license, then create a Read token at "
                 "https://huggingface.co/settings/tokens and paste it in the Hugging Face token box." if not token else
