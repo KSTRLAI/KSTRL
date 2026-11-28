@@ -71,7 +71,13 @@ function init(send) {
     set({ status: 'ready', version: i.version, notes: typeof i.releaseNotes === 'string' ? i.releaseNotes : '' });
     if (installWhenReady) install();
   });
-  autoUpdater.on('error', (e) => { log('error', e && e.stack); set({ status: 'error', error: String(e && e.message ? e.message : e).split('\n')[0] }); });
+  autoUpdater.on('error', (e) => {
+    log('error', e && e.stack);
+    const msg = String(e && e.message ? e.message : e);
+    // A release still being built has no latest.yml yet: that's "nothing new yet", not an error.
+    if (/latest(-mac)?\.yml/.test(msg) && /404/.test(msg)) { set({ status: 'current', checkedAt: Date.now(), error: null }); return; }
+    set({ status: 'error', error: msg.split('\n')[0] });
+  });
 
   const auto = () => { if (require('./settings.cjs').load().autoUpdate !== false && !['downloading', 'ready'].includes(state.status)) autoUpdater.checkForUpdates().catch(() => {}); };
   setTimeout(auto, 8000); // shortly after launch
@@ -94,7 +100,11 @@ function download() {
 async function check() {
   if (!autoUpdater) return app.isPackaged ? checkByPage() : getState();
   if (['downloading', 'ready'].includes(state.status)) return getState();
-  try { await autoUpdater.checkForUpdates(); } catch (e) { set({ status: 'error', error: String(e && e.message ? e.message : e).split('\n')[0] }); }
+  try { await autoUpdater.checkForUpdates(); } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    if (/latest(-mac)?\.yml/.test(msg) && /404/.test(msg)) set({ status: 'current', checkedAt: Date.now(), error: null });
+    else set({ status: 'error', error: msg.split('\n')[0] });
+  }
   return getState();
 }
 

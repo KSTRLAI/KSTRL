@@ -35,12 +35,12 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} does not match package.json version $v"; exit 1; }
-      - name: Create the release (so every installer uploads into the same one)
+      - name: Create the release as a draft (hidden from the updater until every file is uploaded)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --target "$GITHUB_SHA" --title "KSTRL $v" --notes "KSTRL $v. Windows: KSTRL-Setup.exe (installed copies update automatically). Mac: KSTRL-mac-arm64.dmg (Apple Silicon) or KSTRL-mac-x64.dmg (Intel)."
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --draft --target "$GITHUB_SHA" --title "KSTRL $v" --notes "KSTRL $v. Windows: KSTRL-Setup.exe (installed copies update automatically). Mac: KSTRL-mac-arm64.dmg (Apple Silicon) or KSTRL-mac-x64.dmg (Intel)."
 
   windows:
     needs: release
@@ -72,9 +72,9 @@ jobs:
           SIGN_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           SIGN_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
           SIGN_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
-          PUBLISH: ${{ needs.release.result == 'success' && 'always' || 'never' }}
+          RELEASE: ${{ needs.release.result == 'success' && '1' || '' }}
         run: |
-          args=(--win --x64 --publish "$PUBLISH")
+          args=(--win --x64 --publish never)
           if [ -n "$SIGN_ENDPOINT" ] && [ -n "$AZURE_CLIENT_SECRET" ]; then
             echo "Signing with Azure Trusted Signing"
             args+=(-c.win.azureSignOptions.endpoint="$SIGN_ENDPOINT" -c.win.azureSignOptions.codeSigningAccountName="$SIGN_ACCOUNT" -c.win.azureSignOptions.certificateProfileName="$SIGN_PROFILE" -c.win.azureSignOptions.publisherName="$SIGN_PUBLISHER")
@@ -82,6 +82,10 @@ jobs:
             echo "No signing settings — building unsigned"
           fi
           npx electron-builder "${args[@]}"
+          if [ -n "$RELEASE" ]; then
+            v=$(node -p "require('./package.json').version")
+            gh release upload "v$v" release/KSTRL-Setup.exe release/KSTRL-Setup.exe.blockmap release/KSTRL-Portable.exe release/latest.yml --clobber
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: KSTRL-windows
@@ -112,8 +116,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          PUBLISH: ${{ needs.release.result == 'success' && 'always' || 'never' }}
-        run: npx electron-builder --mac --publish "$PUBLISH"
+          RELEASE: ${{ needs.release.result == 'success' && '1' || '' }}
+        run: |
+          npx electron-builder --mac --publish never
+          if [ -n "$RELEASE" ]; then
+            v=$(node -p "require('./package.json').version")
+            ls release/*.dmg release/*.dmg.blockmap release/latest-mac.yml 2>/dev/null | xargs gh release upload "v$v" --clobber
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: KSTRL-mac
@@ -121,3 +130,17 @@ jobs:
             release/*.dmg
             release/latest-mac.yml
           if-no-files-found: warn
+
+  publish:
+    # Only now does the release become "latest": installed apps never see it before its update files exist.
+    needs: [release, windows, mac]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release edit "v$v" --draft=false --latest
