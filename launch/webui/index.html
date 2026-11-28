@@ -242,8 +242,8 @@ const I = {
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
 const PICKS = [
-  ['Qwen/Qwen2.5-Coder-1.5B-Instruct', 'Small, fast coder · ~3 GB'], ['Qwen/Qwen2.5-Coder-7B-Instruct', 'Strong coder · ~15 GB'],
-  ['Qwen/Qwen3-4B', 'Reasoning + coding · ~8 GB'], ['unsloth/gemma-3-1b-it', 'Tiny Gemma 3 · ~2 GB'],
+  ['Qwen/Qwen2.5-Coder-1.5B-Instruct', 'Small, fast coder · ~3 GB'], ['Qwen/Qwen2.5-Coder-7B-Instruct', 'Strong coder · 8-bit on a 16 GB GPU'],
+  ['Qwen/Qwen3-8B', 'Reasoning + coding · 8-bit on a 16 GB GPU'], ['Qwen/Qwen3-4B', 'Reasoning + coding · ~8 GB'], ['unsloth/gemma-3-1b-it', 'Tiny Gemma 3 · ~2 GB'],
   ['microsoft/Phi-4-mini-instruct', 'Phi-4 mini · ~7.7 GB'], ['meta-llama/Llama-3.2-3B-Instruct', 'Llama 3.2 · gated · ~6.4 GB'],
   ['HuggingFaceTB/SmolLM3-3B', 'SmolLM3 · ~6 GB'], ['ibm-granite/granite-3.3-2b-instruct', 'Granite 3.3 · ~5 GB'],
 ];
@@ -341,7 +341,7 @@ function pageDiscover() {
   const rowFor = (id, note, info = {}) => `<div class="row"><div class="txt"><div class="t mono" style="font-size:14.5px">${esc(id)}</div><div class="d">${note}</div></div>
     ${have.has(id) ? '<span class="pill ok">Downloaded</span>' : info.supported === false ? `<span class="pill ${info.quant ? 'bad' : 'warn'}">${info.quant ? 'Quantized — not supported' : 'Architecture not supported'}</span>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
   return `<div class="inner">
-    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Launch engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. GGUF and 4-bit uploads aren't supported — pick the original repo.</p></div></div>
+    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Launch engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. GGUF and 4-bit uploads aren't supported — pick the original repo. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
     ${d.busy || d.error || d.done ? (d.done && !d.busy && !d.error ? `<div class="card"><div class="row"><div class="txt"><div class="t ok">Downloaded ${esc(d.done)}</div><div class="d">It's on the Models page. Map it to a Colossus model in the sidebar to use it from KSTRL.</div></div><button class="btn sm" data-go="models">Open Models</button></div></div>` : dlCard()) : ''}
     <div class="search"><input class="input" id="q" placeholder="Search models, e.g. qwen coder, gemma, phi" value="${esc(disc.q)}"><button class="btn light" data-act="search">${disc.busy ? icon('loader', 'spin sm') : icon('search', 'sm')} Search</button></div>
     <div class="card"><div class="row"><div class="txt"><div class="t">Repo id or link</div><div class="d">Paste any Hugging Face model, like owner/name.</div></div><input class="input w-md mono" id="repo" placeholder="owner/name"><button class="btn sm" data-act="pull-typed" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button></div>

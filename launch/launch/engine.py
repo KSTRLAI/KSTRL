@@ -222,15 +222,22 @@ def weight_numel(path: Path) -> int:
     return n
 
 
-def pick_device(want: str | None, cfg: Config, path: Path, max_ctx: int) -> tuple[torch.device, torch.dtype, str]:
-    """Best device that can actually hold and run this model. Returns (device, dtype, note)."""
+def pick_device(want: str | None, cfg: Config, path: Path, max_ctx: int) -> tuple[torch.device, torch.dtype, str, bool]:
+    """Best device that can actually hold and run this model. Returns (device, dtype, note, int8 weights?)."""
+    force = os.environ.get("LAUNCH_QUANT", "").lower()  # int8 | off
+    dev, dtype, note, q = _pick_device(want, cfg, path, max_ctx, force)
+    return dev, dtype, note, q
+
+
+def _pick_device(want, cfg, path, max_ctx, force):
     numel = weight_numel(path)
+    big = cfg.vocab_size * cfg.hidden  # the largest matrix (embeddings / lm_head), dequantized one at a time
     kv = 2 * cfg.layers * cfg.kv_heads * max_ctx * cfg.head_dim
     if want and want != "auto":
         dev = torch.device(want)
         if dev.type == "cpu":
-            return dev, torch.float32 if numel * 4 < total_ram() * 0.8 or not total_ram() else torch.bfloat16, ""
-        return dev, torch.float16 if dev.type == "mps" else (torch.bfloat16 if torch.cuda.get_device_capability(dev)[0] >= 8 else torch.float16), ""
+            return dev, torch.float32 if numel * 4 < total_ram() * 0.8 or not total_ram() else torch.bfloat16, "", force == "int8"
+        return dev, torch.float16 if dev.type == "mps" else (torch.bfloat16 if torch.cuda.get_device_capability(dev)[0] >= 8 else torch.float16), "", force == "int8"
     note = ""
     if torch.cuda.is_available():
         try:
@@ -241,20 +248,25 @@ def pick_device(want: str | None, cfg: Config, path: Path, max_ctx: int) -> tupl
             dtype = torch.bfloat16 if bf16 else torch.float16
             if cfg.norm_kind == "gemma" and not bf16:
                 dtype = torch.float32  # Gemma overflows in fp16
-            size = (numel + kv) * (4 if dtype == torch.float32 else 2) + 400 * 2**20
+            el = 4 if dtype == torch.float32 else 2
+            size = (numel + kv) * el + 400 * 2**20
+            q_size = numel + kv * el + big * el + 600 * 2**20  # 8-bit weights + the biggest matrix dequantized
             free, _ = torch.cuda.mem_get_info()
-            if size <= free * 0.95:
-                return torch.device("cuda"), dtype, f"GPU {name}"
-            note = (f"{name} has {free / 2**30:.1f} GB free but this model needs about {size / 2**30:.1f} GB"
+            if size <= free * 0.95 and force != "int8":
+                return torch.device("cuda"), dtype, f"GPU {name}", False
+            if q_size <= free * 0.95 and force != "off":
+                return (torch.device("cuda"), dtype, f"{name}: full-size weights need {size / 2**30:.1f} GB but {free / 2**30:.1f} GB is free — "
+                        "using 8-bit weights so the model fits on the GPU (about half the memory, nearly the same quality).", True)
+            note = (f"{name} has {free / 2**30:.1f} GB free but this model needs about {q_size / 2**30:.1f} GB even with 8-bit weights"
                     + (" (Gemma needs full precision on this card)" if dtype == torch.float32 else "") + " — running on the CPU instead. "
                     "Pick a smaller model or a smaller context to use the GPU.")
         except Exception as e:  # noqa: BLE001
             note = f"The GPU can't run this PyTorch build ({str(e).splitlines()[0][:120]}) — running on the CPU. Settings → Reinstall runtime may fix it."
     elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
-        return torch.device("mps"), torch.float16 if cfg.norm_kind != "gemma" else torch.float32, "Apple GPU"
+        return torch.device("mps"), torch.float16 if cfg.norm_kind != "gemma" else torch.float32, "Apple GPU", force == "int8"
     ram = total_ram()
     dtype = torch.float32 if not ram or numel * 4 < ram * 0.8 else torch.bfloat16  # halve memory when RAM is tight
-    return torch.device("cpu"), dtype, note
+    return torch.device("cpu"), dtype, note, force == "int8"
 
 
 # ---------------- math ----------------
@@ -272,6 +284,46 @@ def gemma_norm(x: torch.Tensor, w: torch.Tensor, b, eps: float) -> torch.Tensor:
 
 def layer_norm(x: torch.Tensor, w: torch.Tensor, b, eps: float) -> torch.Tensor:
     return F.layer_norm(x.float(), (x.shape[-1],), w.float(), None if b is None else b.float(), eps).to(x.dtype)
+
+
+class QW:
+    """An 8-bit weight matrix with one scale per output row (weight-only quantization).
+    Halves GPU memory versus bf16 with almost no quality loss; dequantized one matrix at a time in each matmul."""
+    __slots__ = ("q", "s")
+
+    def __init__(self, q: torch.Tensor, s: torch.Tensor):
+        self.q, self.s = q, s
+
+    @staticmethod
+    def quantize(t: torch.Tensor) -> "QW":
+        f = t.float()
+        s = (f.abs().amax(dim=1) / 127.0).clamp(min=1e-10)
+        return QW((f / s[:, None]).round_().clamp_(-127, 127).to(torch.int8), s)
+
+    def to(self, device) -> "QW":
+        return QW(self.q.to(device), self.s.to(device))
+
+    def deq(self, dtype) -> torch.Tensor:
+        return self.q.to(dtype) * self.s.to(dtype)[:, None]
+
+    def rows(self, idx, dtype) -> torch.Tensor:
+        return self.q[idx].to(dtype) * self.s[idx].to(dtype)[..., None]
+
+    def split(self, sizes, dim=0):
+        assert dim == 0
+        return [QW(q, s) for q, s in zip(self.q.split(sizes), self.s.split(sizes))]
+
+    def chunk(self, n, dim=0):
+        assert dim == 0
+        return [QW(q, s) for q, s in zip(self.q.chunk(n), self.s.chunk(n))]
+
+    @property
+    def shape(self):
+        return self.q.shape
+
+
+def lin(x: torch.Tensor, w, b=None) -> torch.Tensor:
+    return F.linear(x, w.deq(x.dtype) if isinstance(w, QW) else w, b)
 
 
 NORMS = {"rms": rms_norm, "gemma": gemma_norm, "layer": layer_norm}
@@ -343,7 +395,7 @@ class Model:
         self.path = Path(path)
         self.cfg = c = Config.load(self.path)
         self.max_ctx = min(max_ctx, c.max_pos)
-        self.device, self.dtype, self.note = pick_device(device, c, self.path, self.max_ctx)
+        self.device, self.dtype, self.note, self.int8 = pick_device(device, c, self.path, self.max_ctx)
         if self.note:
             say(self.note)
         self.w = self._load_weights()
@@ -380,15 +432,21 @@ class Model:
             for f in files:
                 with safe_open(str(f), framework="pt", device="cpu") as sf:
                     for k in sf.keys():
-                        w[k] = sf.get_tensor(k).to(dtype=self.dtype).to(self.device)
+                        w[k] = self._place(k, sf.get_tensor(k))
             return w
         bins = sorted(self.path.glob("pytorch_model*.bin"))
         if not bins:
             raise FileNotFoundError(f"No .safetensors or pytorch_model.bin weights in {self.path}")
         for f in bins:
             for k, v in torch.load(str(f), map_location="cpu", weights_only=True).items():
-                w[k] = v.to(dtype=self.dtype).to(self.device)
+                w[k] = self._place(k, v)
         return w
+
+    def _place(self, name: str, t: torch.Tensor):
+        """Move one tensor to the device: 8-bit for big weight matrices when int8 is on, else the model dtype."""
+        if self.int8 and t.ndim == 2 and t.numel() >= int(os.environ.get("LAUNCH_QUANT_MIN", 2**18)) and name.endswith(".weight") and "norm" not in name:
+            return QW.quantize(t).to(self.device)
+        return t.to(dtype=self.dtype).to(self.device)
 
     def _normalise_names(self):
         """Map every supported layout onto one naming scheme (Llama's), splitting fused tensors."""
@@ -430,14 +488,14 @@ class Model:
 
     def _mlp(self, h, p):
         w = self.w
-        up = F.linear(h, w[p + "up_proj.weight"], w.get(p + "up_proj.bias"))
-        mid = self.act(F.linear(h, w[p + "gate_proj.weight"])) * up if self.cfg.gated else self.act(up)
-        return F.linear(mid, w[p + "down_proj.weight"], w.get(p + "down_proj.bias"))
+        up = lin(h, w[p + "up_proj.weight"], w.get(p + "up_proj.bias"))
+        mid = self.act(lin(h, w[p + "gate_proj.weight"])) * up if self.cfg.gated else self.act(up)
+        return lin(mid, w[p + "down_proj.weight"], w.get(p + "down_proj.bias"))
 
     def _moe(self, h, p):
         c, w = self.cfg, self.w
         flat = h.reshape(-1, h.shape[-1])
-        probs = torch.softmax(F.linear(flat, w[p + "gate.weight"]).float(), dim=-1)
+        probs = torch.softmax(lin(flat, w[p + "gate.weight"]).float(), dim=-1)
         topw, topi = probs.topk(c.top_k, dim=-1)
         if c.norm_topk:
             topw = topw / topw.sum(-1, keepdim=True)
@@ -448,7 +506,7 @@ class Model:
             out.index_add_(0, rows, (y * topw[rows, slot, None].to(y.dtype)))
         if c.shared_expert:
             s = self._mlp(flat, p + "shared_expert.")
-            out = out + torch.sigmoid(F.linear(flat, w[p + "shared_expert_gate.weight"])) * s
+            out = out + torch.sigmoid(lin(flat, w[p + "shared_expert_gate.weight"])) * s
         return out.view_as(h)
 
     @torch.inference_mode()
@@ -458,7 +516,8 @@ class Model:
         n = len(ids)
         if start + n > self.max_ctx:
             raise ValueError(f"Context is full ({self.max_ctx} tokens).")
-        x = w["model.embed_tokens.weight"][torch.tensor(ids, device=self.device)].unsqueeze(0)  # [1, n, hidden]
+        emb, idx = w["model.embed_tokens.weight"], torch.tensor(ids, device=self.device)
+        x = (emb.rows(idx, self.dtype) if isinstance(emb, QW) else emb[idx]).unsqueeze(0)  # [1, n, hidden]
         if c.embed_scale != 1.0:
             x = x * torch.tensor(c.embed_scale, dtype=x.dtype)
         norm, eps = self.norm, c.eps
@@ -475,9 +534,9 @@ class Model:
             cos, sin = (self.cos_l, self.sin_l) if local else ((self.cos_long, self.sin_long) if use_long else (self.cos, self.sin))
             cos, sin = cos[start:start + n], sin[start:start + n]
             h = x if c.norm_style == "post" else norm(x, w[p + "input_layernorm.weight"], w.get(p + "input_layernorm.bias"), eps)
-            q = F.linear(h, w[p + "self_attn.q_proj.weight"], w.get(p + "self_attn.q_proj.bias"))
-            k = F.linear(h, w[p + "self_attn.k_proj.weight"], w.get(p + "self_attn.k_proj.bias"))
-            v = F.linear(h, w[p + "self_attn.v_proj.weight"], w.get(p + "self_attn.v_proj.bias"))
+            q = lin(h, w[p + "self_attn.q_proj.weight"], w.get(p + "self_attn.q_proj.bias"))
+            k = lin(h, w[p + "self_attn.k_proj.weight"], w.get(p + "self_attn.k_proj.bias"))
+            v = lin(h, w[p + "self_attn.v_proj.weight"], w.get(p + "self_attn.v_proj.bias"))
             if c.qk_norm == "full":
                 q = norm(q, w[p + "self_attn.q_norm.weight"], None, eps)
                 k = norm(k, w[p + "self_attn.k_norm.weight"], None, eps)
@@ -505,7 +564,7 @@ class Model:
             else:
                 attn = F.scaled_dot_product_attention(q, kk, vv, attn_mask=mask, scale=scale)
             attn = attn.transpose(1, 2).reshape(1, n, c.heads * c.head_dim)
-            o = F.linear(attn, w[p + "self_attn.o_proj.weight"], w.get(p + "self_attn.o_proj.bias"))
+            o = lin(attn, w[p + "self_attn.o_proj.weight"], w.get(p + "self_attn.o_proj.bias"))
             if c.norm_style == "sandwich" or c.norm_style == "post":
                 o = norm(o, w[p + "post_attention_layernorm.weight"], None, eps)
             x = x + o * c.residual_scale if c.residual_scale != 1.0 else x + o
@@ -520,7 +579,7 @@ class Model:
                 m = norm(m, w[p + "post_feedforward_layernorm.weight"], None, eps)
             x = x + m * c.residual_scale if c.residual_scale != 1.0 else x + m
         x = norm(x[:, -1:], w["model.norm.weight"], w.get("model.norm.bias"), eps)
-        logits = F.linear(x, w["lm_head.weight"], w.get("lm_head.bias"))[0, -1].float()
+        logits = lin(x, w["lm_head.weight"], w.get("lm_head.bias"))[0, -1].float()
         if c.logits_div != 1.0:
             logits = logits / c.logits_div
         if c.final_softcap:

@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 PY_VERSION = "3.12.10"
 PY_EMBED = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-embed-amd64.zip"
 GET_PIP = "https://bootstrap.pypa.io/get-pip.py"
@@ -207,7 +207,10 @@ def install_torch(gpu: str | None, reinstall: bool = False, skip: str | None = N
     """Install the first PyTorch build that actually runs on this PC. Returns its label (cu128 … or cpu)."""
     cc = gpu_compute() if gpu else None
     cands = TORCH_GPU if gpu else []
-    if cc is not None and cc < 7.0:  # GTX 9xx/10xx: the newest CUDA 12.8 builds don't include these cards
+    if cc is not None and cc >= 10.0:  # RTX 50xx (Blackwell) and newer: only CUDA 12.8+ builds have kernels for them
+        say(f"  Your GPU is compute capability {cc} (RTX 50-series or newer) — using the CUDA 12.8+ PyTorch builds.")
+        cands = [("torch", "cu130"), ("torch", "cu129"), ("torch", "cu128")]
+    elif cc is not None and cc < 7.0:  # GTX 9xx/10xx: the newest CUDA 12.8 builds don't include these cards
         say(f"  Your GPU is compute capability {cc} — skipping PyTorch builds that no longer support it.")
         cands = [c for c in cands if c[1] != "cu128"]
     if skip:  # the build that's installed now and just failed the GPU test
