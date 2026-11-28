@@ -13,6 +13,9 @@ try { BUILTIN = JSON.parse(fs.readFileSync(path.join(__dirname, 'build-config.js
 
 const DEFAULTS = {
   provider: 'unsloth', // 'unsloth' (any OpenAI-compatible server, e.g. Launch) | 'grok' (xAI) | 'anthropic'
+  // OpenAI (api.openai.com)
+  openaiKeyEnc: null,
+  openaiModels: {}, // { [colossusId]: OpenAI model id } — empty = picked automatically
   // Grok (xAI)
   grokKeyEnc: null,
   grokModels: {}, // { [colossusId]: xAI model id }
@@ -117,6 +120,7 @@ function update(patch) {
   if ('apiKey' in next) { cache.apiKeyEnc = seal(next.apiKey); delete next.apiKey; }
   if ('unslothKey' in next) { cache.unslothKeyEnc = seal(next.unslothKey); delete next.unslothKey; }
   if ('grokKey' in next) { cache.grokKeyEnc = seal(next.grokKey); delete next.grokKey; }
+  if ('openaiKey' in next) { cache.openaiKeyEnc = seal(next.openaiKey); delete next.openaiKey; }
   Object.assign(cache, next);
   save();
   return publicView();
@@ -145,6 +149,7 @@ const GROK_DEFAULT = 'grok-code-fast-1';
 function getOpenAI() {
   load();
   if (cache.provider === 'grok') return { url: GROK_URL, key: process.env.XAI_API_KEY || unseal(cache.grokKeyEnc) || '', grok: true };
+  if (cache.provider === 'openai') return { url: 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY || unseal(cache.openaiKeyEnc) || '', openai: true };
   return getUnsloth();
 }
 
@@ -197,23 +202,24 @@ function recordUsage(modelId, { input = 0, output = 0 } = {}, mode = 'build') {
 function backendFor(modelId) {
   load();
   const m = MODELS.find((x) => x.id === modelId) || MODELS[MODELS.length - 1];
-  const serverModel = cache.provider === 'grok' ? ((cache.grokModels || {})[m.id] || GROK_DEFAULT) : (cache.unslothModels[m.id] || '');
+  const serverModel = cache.provider === 'grok' ? ((cache.grokModels || {})[m.id] || GROK_DEFAULT)
+    : cache.provider === 'openai' ? ((cache.openaiModels || {})[m.id] || '') : (cache.unslothModels[m.id] || '');
   return { ...m, backend: cache.backendOverrides[m.id] || m.backend, serverModel };
 }
 
 function isConfigured() {
   load();
   if (cache.provider === 'anthropic') return !!getApiKey();
-  if (cache.provider === 'grok') return !!getOpenAI().key;
+  if (cache.provider === 'grok' || cache.provider === 'openai') return !!getOpenAI().key;
   const u = getUnsloth();
   return !!u.url && !!u.key; // logged in (or a pasted API key)
 }
 
 function publicView() {
   load();
-  const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, daily: _d, ...rest } = cache;
+  const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, ...rest } = cache;
   const un = getUnsloth();
-  return { ...rest, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!BUILTIN.unslothURL, usingBuiltinServer: un.builtin, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
+  return { ...rest, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!BUILTIN.unslothURL, usingBuiltinServer: un.builtin, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
 }
 
 function addRecent(folder) {

@@ -345,13 +345,34 @@ class AgentManager {
     }
   }
 
+  // Is this server Launch? Launch maps Colossus models to local ones itself (its Model map), so KSTRL sends the Colossus id.
+  async isLaunch(url) {
+    if (!this.launchCache) this.launchCache = new Map();
+    if (this.launchCache.has(url)) return this.launchCache.get(url);
+    let yes = false;
+    try {
+      const r = await fetch(oai.normalizeBase(url).replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(4000) });
+      const j = r.ok ? await r.json() : {};
+      yes = j.ok === true && !!j.launch;
+    } catch {}
+    this.launchCache.set(url, yes);
+    return yes;
+  }
+
   async serverModel(model, unsloth, signal) {
     if (model.serverModel) return model.serverModel;
+    if (!unsloth.grok && !unsloth.openai && await this.isLaunch(unsloth.url)) return model.id;
     if (this.defaultModelCache.has(unsloth.url)) return this.defaultModelCache.get(unsloth.url);
     const list = await oai.listModels({ baseURL: unsloth.url, apiKey: unsloth.key, signal });
     if (!list.length) throw new oai.ProviderError(404, 'The model server did not list any models.');
-    this.defaultModelCache.set(unsloth.url, list[0]);
-    return list[0];
+    let pick = list[0];
+    if (unsloth.openai) {  // OpenAI lists every model (images, audio…): take its main chat model
+      const chat = list.filter((m) => /^(gpt-|o\d)/.test(m) && !/audio|realtime|image|search|transcribe|tts|instruct|embedding|codex|mini-tts/.test(m));
+      const rank = (m) => [/^gpt-5(\.\d+)?$/, /^gpt-5/, /^gpt-4\.1$/, /^gpt-4o$/, /^gpt-4/, /./].findIndex((r) => r.test(m));
+      pick = chat.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a))[0] || list[0];
+    }
+    this.defaultModelCache.set(unsloth.url, pick);
+    return pick;
   }
 
   // ---- one model turn, per provider. Each appends the assistant turn to its own history. ----
@@ -401,13 +422,13 @@ class AgentManager {
     const sentEst = compactor.estimate(chat.messages, system, oaiTools);
     const body = { model: modelId, messages: [{ role: 'system', content: system }, ...chat.messages], tools: oaiTools, tool_choice: 'auto', stream_options: { include_usage: true } };
     // With a context window set, give the reply whatever room the prompt leaves.
-    if (ctx.window) body.max_tokens = Math.max(1024, Math.min(16384, Math.floor(ctx.window - sentEst * (chat.ratio || 1) * 1.05 - 256)));
+    if (ctx.window) body[unsloth.openai ? 'max_completion_tokens' : 'max_tokens'] = Math.max(1024, Math.min(16384, Math.floor(ctx.window - sentEst * (chat.ratio || 1) * 1.05 - 256)));
     const r = await oai.streamChat({
       baseURL: unsloth.url,
       apiKey: unsloth.key,
       signal,
       body,
-      extraHeaders: unsloth.grok ? {} : { 'X-KSTRL-Mode': ctx.mode, 'X-KSTRL-Model': ctx.model.id },
+      extraHeaders: unsloth.grok || unsloth.openai ? {} : { 'X-KSTRL-Mode': ctx.mode, 'X-KSTRL-Model': ctx.model.id },
       onText: (delta) => this.emit(chatId, { type: 'text', runId, delta }),
       onThinking: (delta) => this.emit(chatId, { type: 'thinking', runId, delta }),
       onToolStart: (id, name) => this.emit(chatId, { type: 'tool_pending', runId, toolId: id, name }),
@@ -475,7 +496,7 @@ class AgentManager {
       client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
     } else {
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a KSTRL account (it sets up your API key automatically).', connect: !unsloth.grok }); return done(); }
+      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a KSTRL account (it sets up your API key automatically).', connect: !unsloth.grok && !unsloth.openai }); return done(); }
     }
 
     let chat = this.chats.get(chatId);
@@ -633,8 +654,8 @@ class AgentManager {
     const unsloth = settings.getOpenAI();
     const r = await oai.streamChat({
       baseURL: unsloth.url, apiKey: unsloth.key, signal,
-      extraHeaders: unsloth.grok ? {} : { 'X-KSTRL-Mode': mode, 'X-KSTRL-Model': model.id },
-      body: { model: await this.serverModel(model, unsloth, signal), max_tokens: maxTokens, temperature: 0.2, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], stream_options: { include_usage: true } },
+      extraHeaders: unsloth.grok || unsloth.openai ? {} : { 'X-KSTRL-Mode': mode, 'X-KSTRL-Model': model.id },
+      body: { model: await this.serverModel(model, unsloth, signal), [unsloth.openai ? 'max_completion_tokens' : 'max_tokens']: maxTokens, ...(unsloth.openai ? {} : { temperature: 0.2 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user }], stream_options: { include_usage: true } },
       onText: () => {}, onThinking: () => {}, onToolStart: () => {},
     });
     this.recordUsage(ctx, { input: r.usage?.prompt_tokens || 0, output: r.usage?.completion_tokens || 0 });
@@ -666,7 +687,9 @@ class AgentManager {
     const unsloth = settings.getOpenAI();
     const models = await oai.listModels({ baseURL: url ?? unsloth.url, apiKey: key ?? unsloth.key });
     this.defaultModelCache.clear();
-    return { ok: true, url: oai.normalizeBase(url ?? unsloth.url), models };
+    this.launchCache?.clear();
+    const launch = !unsloth.grok && !unsloth.openai && await this.isLaunch(url ?? unsloth.url);
+    return { ok: true, url: oai.normalizeBase(url ?? unsloth.url), models, launch };
   }
 }
 

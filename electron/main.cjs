@@ -198,6 +198,7 @@ handle('auth:logout', () => auth.logout());
 handle('auth:refresh', () => auth.refresh());
 handle('auth:signup', (a) => auth.signup(a || {}));
 handle('auth:signin', (a) => auth.signin(a || {}));
+handle('auth:findLaunch', async () => ({ url: await auth.autoConnect(true) }));
 
 // kstrl://auth?… links from the website (login). Windows passes them in argv; macOS uses open-url.
 async function handleDeepLink(url) {
@@ -287,7 +288,7 @@ else {
     auth.init(send);
     const startLink = linkFrom(process.argv);
     if (startLink) win.webContents.once('did-finish-load', () => handleDeepLink(startLink));
-    setTimeout(() => auth.ensureKey().then((got) => { if (!got) auth.refresh(); }), 2000);
+    setTimeout(() => auth.autoConnect().catch(() => {}).then(() => auth.ensureKey()).then((got) => { if (!got) auth.refresh(); }), 2000);
     setInterval(() => auth.refresh(), 10 * 60 * 1000);
     updater.init(send);
     applyTray();

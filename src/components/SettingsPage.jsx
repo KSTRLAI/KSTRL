@@ -56,97 +56,107 @@ function UpdateControl() {
   );
 }
 
-function ServerSettings({ info, settings, onChange }) {
-  const provider = ['anthropic', 'grok'].includes(settings.provider) ? settings.provider : 'unsloth';
-  const [gkey, setGkey] = useState('');
+// Where the Colossus models run: KSTRL (your Launch / KSTRL server, found automatically), OpenAI, Grok or Anthropic.
+const TABS = [['unsloth', 'KSTRL'], ['openai', 'OpenAI'], ['grok', 'Grok'], ['anthropic', 'Anthropic']];
+
+function KeyProvider({ settings, onChange, models, field, hasKey, label, placeholder, getUrl, mapKey, mapHint, defaultLabel, filter }) {
+  const [k, setK] = useState('');
+  const [test, setTest] = useState(null);
+  const run = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
+  useEffect(() => { if (hasKey) run(); }, [hasKey]); // eslint-disable-line
+  const list = test?.ok ? test.models.filter(filter || (() => true)) : [];
+  return (
+    <>
+      <div className="set-row col">
+        <div className="set-txt stack"><div className="t">{label}</div><div className="d">{hasKey ? <span className="status-ok"><CircleCheck size={13} /> Saved on this PC (encrypted)</span> : <>Get one at <button className="link" onClick={() => api.shell.openExternal(getUrl)}>{getUrl.replace('https://', '')}</button>. Stored encrypted on this PC.</>}</div></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input className="input" type="password" placeholder={hasKey ? '•••••••••••• (paste to replace)' : placeholder} value={k} onChange={(e) => setK(e.target.value)} />
+          <button className="btn light" disabled={!k.trim()} onClick={async () => { await onChange({ [field]: k.trim() }); setK(''); run(); }}><KeyRound size={13} /> Save</button>
+          {hasKey && <button className="btn" onClick={() => { onChange({ [field]: '' }); setTest(null); }}>Remove</button>}
+        </div>
+      </div>
+      {hasKey && <div className="set-row"><div className="set-txt">{test?.busy ? <div className="d"><Loader2 size={13} className="spin" /> Checking…</div> : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> Connected</span> : test ? <span className="set-error">{test.error}</span> : null}</div></div>}
+      {hasKey && models.map((m) => (
+        <div key={m.id} className="set-row">
+          <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">{m.hidden ? `${mapHint} when effort is UltraCode` : mapHint}</div></div>
+          {list.length ? (
+            <select className="input set-select mono" value={settings[mapKey]?.[m.id] || ''} onChange={(e) => onChange({ [mapKey]: { ...settings[mapKey], [m.id]: e.target.value || undefined } })}>
+              <option value="">{defaultLabel}</option>
+              {list.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          ) : <input className="input set-select mono" placeholder={defaultLabel} defaultValue={settings[mapKey]?.[m.id] || ''} onBlur={(e) => onChange({ [mapKey]: { ...settings[mapKey], [m.id]: e.target.value.trim() || undefined } })} />}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function KstrlServer({ settings, onChange, onLogin, models }) {
+  const [test, setTest] = useState(null);
+  const [adv, setAdv] = useState(false);
   const [url, setUrl] = useState(settings.unslothURL || '');
   const [key, setKey] = useState('');
-  const [akey, setAkey] = useState('');
-  const [test, setTest] = useState(null);
-  const models = info?.models || [];
-
-  const runTest = async () => {
-    setTest({ busy: true });
-    await onChange({ unslothURL: url.trim(), ...(key ? { unslothKey: key } : {}) });
-    setKey('');
-    setTest(await api.server.test({}));
-  };
-  useEffect(() => { setTest(null); if ((provider === 'unsloth' && (settings.unslothURL || settings.usingBuiltinServer)) || (provider === 'grok' && settings.hasGrokKey)) api.server.test({}).then(setTest); }, [provider]); // eslint-disable-line
+  const [finding, setFinding] = useState(false);
+  const check = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
+  useEffect(() => { if (settings.unslothURL || settings.usingBuiltinServer) check(); }, [settings.unslothURL]); // eslint-disable-line
+  const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'Couldn’t find Launch on this PC. Open Launch (its server starts with it), or enter its address below.' }); };
+  const save = async () => { setTest({ busy: true }); await onChange({ unslothURL: url.trim(), ...(key ? { unslothKey: key.trim() } : {}) }); setKey(''); setTest(await api.server.test({})); };
+  const acct = settings.account;
   const serverModels = test?.ok ? test.models : [];
+  return (
+    <>
+      <div className="set-row">
+        <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'KSTRL MAX' : 'Free'].join(' · ') : 'Sign up or log in — KSTRL connects to Launch for you.'}</div></div>
+        {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
+      </div>
+      <div className="set-row">
+        <div className="set-txt stack"><div className="t">Server</div><div className="d">{test?.busy ? 'Checking…' : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> {test.launch ? 'Launch' : 'Connected'} · <span className="mono">{test.url}</span></span> : test?.error ? <span className="set-error">{test.error}</span> : settings.unslothURL ? <span className="mono">{settings.unslothURL}</span> : 'Not connected yet'}</div></div>
+        <button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch</button>
+      </div>
+      {test?.ok && test.launch && <div className="set-row"><div className="set-txt stack"><div className="d">Which local model answers each Colossus model is set in Launch, under <b>Model map</b>.</div></div></div>}
+      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use a different server or an API key'}</button></div>
+      {adv && (
+        <>
+          <div className="set-row col">
+            <div className="set-txt stack"><div className="t">Server address</div><div className="d">Launch's public address (Server page → Access from anywhere) to connect from another network, or any OpenAI-compatible server.</div></div>
+            <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+          </div>
+          <div className="set-row col">
+            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only if you made one on Launch's API Keys page — signing up sets this up for you.</div></div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'sk-launch-…'} value={key} onChange={(e) => setKey(e.target.value)} />
+              <button className="btn light" disabled={!url.trim() || test?.busy} onClick={save}>Save &amp; connect</button>
+            </div>
+          </div>
+          {test?.ok && !test.launch && models.map((m) => (
+            <div key={m.id} className="set-row">
+              <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">Server model</div></div>
+              <select className="input set-select mono" value={settings.unslothModels?.[m.id] || ''} onChange={(e) => onChange({ unslothModels: { ...settings.unslothModels, [m.id]: e.target.value || undefined } })}>
+                <option value="">Server default{serverModels[0] ? ` (${serverModels[0]})` : ''}</option>
+                {serverModels.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
 
+function ServerSettings({ info, settings, onChange, onLogin }) {
+  const provider = ['anthropic', 'grok', 'openai'].includes(settings.provider) ? settings.provider : 'unsloth';
+  const [akey, setAkey] = useState('');
+  const models = info?.models || [];
   return (
     <div className="set-card">
       <div className="set-row">
         <div className="set-txt stack"><div className="t">Model server</div><div className="d">Where the Colossus models run.</div></div>
-        <div className="seg sm">
-          <button className={provider === 'unsloth' ? 'on' : ''} onClick={() => onChange({ provider: 'unsloth' })}><Server size={13} /> OpenAI-compatible</button>
-          <button className={provider === 'grok' ? 'on' : ''} onClick={() => onChange({ provider: 'grok' })}><Zap size={13} /> Grok</button>
-          <button className={provider === 'anthropic' ? 'on' : ''} onClick={() => onChange({ provider: 'anthropic' })}><Cloud size={13} /> Anthropic</button>
-        </div>
+        <div className="seg sm">{TABS.map(([id, label]) => <button key={id} className={provider === id ? 'on' : ''} onClick={() => onChange({ provider: id })}>{label}</button>)}</div>
       </div>
-      {provider === 'grok' ? (
-        <>
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">xAI API key</div><div className="d">{settings.hasGrokKey ? <span className="status-ok"><CircleCheck size={13} /> A key is configured</span> : <>Get one at <button className="link" onClick={() => api.shell.openExternal('https://console.x.ai')}>console.x.ai</button>. Stored encrypted on this PC; Kestrel talks to api.x.ai directly.</>}</div></div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" type="password" placeholder={settings.hasGrokKey ? '•••••••••••• (saved — paste to replace)' : 'xai-…'} value={gkey} onChange={(e) => setGkey(e.target.value)} />
-              <button className="btn light" disabled={!gkey.trim()} onClick={async () => { await onChange({ grokKey: gkey.trim() }); setGkey(''); setTest({ busy: true }); setTest(await api.server.test({})); }}><KeyRound size={13} /> Save</button>
-              {settings.hasGrokKey && <button className="btn" onClick={() => { onChange({ grokKey: '' }); setTest(null); }}>Remove</button>}
-            </div>
-          </div>
-          <div className="set-row">
-            <div className="set-txt">{test && !test.busy ? (test.ok ? <span className="status-ok"><CircleCheck size={13} /> Connected to xAI · {test.models.length} models</span> : <span className="set-error">{test.error}</span>) : <div className="d">Save a key to load the Grok models.</div>}</div>
-            <button className="btn light" disabled={!settings.hasGrokKey || test?.busy} onClick={async () => { setTest({ busy: true }); setTest(await api.server.test({})); }}>{test?.busy ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Test connection</button>
-          </div>
-          {models.map((m) => (
-            <div key={m.id} className="set-row">
-              <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">{m.hidden ? 'Grok model used when effort is set to UltraCode' : `Grok model for ${m.name}`}</div></div>
-              {serverModels.length ? (
-                <select className="input set-select mono" value={settings.grokModels?.[m.id] || ''} onChange={(e) => onChange({ grokModels: { ...settings.grokModels, [m.id]: e.target.value || undefined } })}>
-                  <option value="">Default ({settings.grokDefault})</option>
-                  {serverModels.map((x) => <option key={x} value={x}>{x}</option>)}
-                </select>
-              ) : (
-                <input className="input set-select mono" placeholder={settings.grokDefault} defaultValue={settings.grokModels?.[m.id] || ''} onBlur={(e) => onChange({ grokModels: { ...settings.grokModels, [m.id]: e.target.value.trim() || undefined } })} />
-              )}
-            </div>
-          ))}
-        </>
-      ) : provider === 'unsloth' ? (
-        <>
-          {settings.usingBuiltinServer && <div className="set-row"><div className="set-txt stack"><div className="t">Built-in server</div><div className="d">This copy of KSTRL came pre-connected. Enter a URL below to use your own server instead.</div></div><span className="status-ok"><CircleCheck size={13} /> Active</span></div>}
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Server URL</div><div className="d">Any OpenAI-compatible endpoint: Launch, Unsloth, vLLM, LM Studio, Ollama, OpenRouter… "/v1" is added automatically.</div></div>
-            <input className="input mono" placeholder="http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onBlur={() => url.trim() !== (settings.unslothURL || '') && onChange({ unslothURL: url.trim() })} onKeyDown={(e) => e.key === 'Enter' && runTest()} />
-          </div>
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Stored encrypted on this PC.</div></div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'Only if your server requires one'} value={key} onChange={(e) => setKey(e.target.value)} />
-              {settings.hasUnslothKey && <button className="btn" onClick={() => onChange({ unslothKey: '' })}>Remove</button>}
-            </div>
-          </div>
-          <div className="set-row">
-            <div className="set-txt">
-              {test && !test.busy ? (test.ok ? <span className="status-ok"><CircleCheck size={13} /> Connected · {test.models.length} model{test.models.length === 1 ? '' : 's'} on the server</span> : <span className="set-error">{test.error}</span>) : <div className="d">Test the connection to load the server's models.</div>}
-            </div>
-            <button className="btn light" disabled={!(url.trim() || settings.usingBuiltinServer) || test?.busy} onClick={runTest}>{test?.busy ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Test connection</button>
-          </div>
-          {models.map((m) => (
-            <div key={m.id} className="set-row">
-              <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">{m.hidden ? 'Server model used when effort is set to UltraCode' : `Server model for ${m.name}`}</div></div>
-              {serverModels.length ? (
-                <select className="input set-select mono" value={settings.unslothModels?.[m.id] || ''} onChange={(e) => onChange({ unslothModels: { ...settings.unslothModels, [m.id]: e.target.value || undefined } })}>
-                  <option value="">Server default{serverModels[0] ? ` (${serverModels[0]})` : ''}</option>
-                  {serverModels.map((x) => <option key={x} value={x}>{x}</option>)}
-                </select>
-              ) : (
-                <input className="input set-select mono" placeholder="Server default" defaultValue={settings.unslothModels?.[m.id] || ''} onBlur={(e) => onChange({ unslothModels: { ...settings.unslothModels, [m.id]: e.target.value.trim() || undefined } })} />
-              )}
-            </div>
-          ))}
-        </>
-      ) : (
+      {provider === 'unsloth' && <KstrlServer settings={settings} onChange={onChange} onLogin={onLogin} models={models} />}
+      {provider === 'openai' && <KeyProvider key="openai" settings={settings} onChange={onChange} models={models} field="openaiKey" hasKey={settings.hasOpenaiKey} label="OpenAI API key" placeholder="sk-…" getUrl="https://platform.openai.com/api-keys" mapKey="openaiModels" mapHint="OpenAI model" defaultLabel="Automatic (latest GPT)" filter={(m) => /^(gpt-|o\d|chatgpt)/.test(m) && !/audio|realtime|image|search|transcribe|tts|embedding/.test(m)} />}
+      {provider === 'grok' && <KeyProvider key="grok" settings={settings} onChange={onChange} models={models} field="grokKey" hasKey={settings.hasGrokKey} label="xAI API key" placeholder="xai-…" getUrl="https://console.x.ai" mapKey="grokModels" mapHint="Grok model" defaultLabel={`Default (${settings.grokDefault})`} />}
+      {provider === 'anthropic' && (
         <>
           <div className="set-row col">
             <div className="set-txt stack"><div className="t">Anthropic API key</div><div className="d">{settings.hasApiKey ? <span className="status-ok"><CircleCheck size={13} /> A key is configured</span> : 'Stored encrypted on this PC.'}</div></div>
@@ -249,7 +259,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       const on = enabled.includes(m.id);
       return { t: m.name, d: m.description, icon: <I size={14} />, c: <Toggle on={on} onChange={(v) => { const next = v ? [...new Set([...enabled, m.id])] : enabled.filter((x) => x !== m.id); if (next.length) onChange({ enabledModels: next }); }} /> };
     }) },
-    { tab: 'models', title: 'Model Server', custom: 'server', rows: [{ t: 'Model server OpenAI-compatible endpoint URL API key Grok xAI Anthropic connection', d: '' }] },
+    { tab: 'models', title: 'Model Server', custom: 'server', rows: [{ t: 'Model server KSTRL Launch OpenAI API key Grok xAI Anthropic connection', d: '' }] },
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
   ];
@@ -263,7 +273,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   const totals = usageRows.reduce((a, { u }) => ({ requests: a.requests + u.requests, inputTokens: a.inputTokens + u.inputTokens, outputTokens: a.outputTokens + u.outputTokens }), { requests: 0, inputTokens: 0, outputTokens: 0 });
 
   const renderCustom = (s) => {
-    if (s.custom === 'server') return <ServerSettings info={info} settings={settings} onChange={onChange} />;
+    if (s.custom === 'server') return <ServerSettings info={info} settings={settings} onChange={onChange} onLogin={onLogin} />;
     if (s.custom === 'plan') return (
       <div className="plan-grid">
         <div className="set-card plan">

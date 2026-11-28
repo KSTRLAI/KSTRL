@@ -109,6 +109,46 @@ async function ensureKey() {
   return registering;
 }
 
+// ---- Finding Launch by itself ----
+// Launch writes its addresses to <Launch folder>/server.json while its server runs; else try its default port.
+// A server counts as Launch when /health answers {"ok": true, "launch": "<version>"}.
+async function discover() {
+  const path = require('node:path');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const dir = process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Launch')
+    : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'Launch');
+  const urls = [];
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8'));
+    if (j.local) urls.push(j.local);
+    if (j.public) urls.push(j.public);
+  } catch {}
+  urls.push('http://127.0.0.1:8000/v1');
+  for (const u of [...new Set(urls)]) {
+    try {
+      const r = await fetch(oai.normalizeBase(u).replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(2500) });
+      const j = r.ok ? await r.json() : {};
+      if (j.ok === true && j.launch) return oai.normalizeBase(u);
+    } catch {}
+  }
+  return null;
+}
+
+// At startup (and from Settings → KSTRL → Find Launch): connect to Launch if KSTRL has no server yet.
+async function autoConnect(force = false) {
+  const s = settings.load();
+  if (s.provider !== 'unsloth' && !force) return null;
+  if (settings.getUnsloth().url && !force) return settings.getUnsloth().url;
+  const url = await discover();
+  if (url && (force || !settings.getUnsloth().url)) {
+    settings.update({ unslothURL: url, ...(force ? { provider: 'unsloth' } : {}) });
+    notify();
+    if (!settings.getUnsloth().key) await ensureKey();
+  }
+  return url;
+}
+
 // ---- KSTRL's own sign-up / log-in screen ----
 //   POST {api}/v1/kstrl/auth/signup  { name, email, password, install_id } → { key, name, email, plan }
 //   POST {api}/v1/kstrl/auth/login   { email, password, install_id }       → { key, name, email, plan }
@@ -119,8 +159,9 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' };
   if (!password) return { ok: false, error: 'Enter your password.' };
   if (kind === 'signup' && String(password).length < 8) return { ok: false, error: 'Use a password with at least 8 characters.' };
-  const apiUrl = settings.getUnsloth().url || String(url || '').trim();
-  if (!apiUrl) return { ok: false, error: 'Enter the KSTRL server address.', needsUrl: true };
+  let apiUrl = String(url || '').trim() || settings.getUnsloth().url;
+  if (!apiUrl) apiUrl = await discover() || '';  // no address needed: find Launch on this PC
+  if (!apiUrl) return { ok: false, error: 'Couldn\'t find Launch on this PC. Open Launch (its server starts with it), or enter its address from Launch\'s Server page.', needsUrl: true };
   let base;
   try { base = oai.normalizeBase(apiUrl); } catch { return { ok: false, error: 'That server address isn\'t valid.', needsUrl: true }; }
   let installId = s.installId;
@@ -144,7 +185,7 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   settings.update({
     provider: 'unsloth',
     unslothKey: j.key.trim(),
-    ...(settings.getUnsloth().url ? {} : { unslothURL: apiUrl }),
+    ...(settings.load().unslothURL === apiUrl ? {} : { unslothURL: apiUrl }),
     account: { name: String(j.name || name || ''), email: String(j.email || email), plan: j.plan === 'max' ? 'max' : 'free', usage: null, source: 'login', auto: false, fetchedAt: 0 },
   });
   await refresh();
@@ -165,4 +206,4 @@ function logout() {
   return true;
 }
 
-module.exports = { init, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };
+module.exports = { init, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };

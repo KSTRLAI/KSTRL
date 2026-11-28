@@ -46,7 +46,8 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
 
     @app.get("/health")
     def health():
-        return {"ok": True, "model": manager.model_id}
+        from . import __version__
+        return {"ok": True, "launch": __version__, "model": manager.model_id}
 
     @app.get("/v1/models")
     def models(req: Request):
@@ -241,7 +242,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return err(400, "template_error", f"Could not format the conversation: {ex}")
         ids = engine.encode(prompt)
         if len(ids) >= engine.model.max_ctx:
-            return err(400, "context_length_exceeded", f"The conversation is {len(ids)} tokens but the model is loaded with a {engine.model.max_ctx}-token context. Start a new chat, or restart Launch with a bigger --ctx.")
+            return err(400, "context_length_exceeded", f"The conversation is {len(ids)} tokens but the model is loaded with a {engine.model.max_ctx}-token context. Start a new chat, or raise Context on Launch's Server page (Save & restart).")
         stop = body.get("stop") or []
         params = SampleParams(
             max_tokens=int(body.get("max_tokens") or body.get("max_completion_tokens") or 4096),

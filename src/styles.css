@@ -784,3 +784,74 @@ html.mac .titlebar .logo { display: none; }
 .update-prompt .up-bar > div { height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); transition: width .3s; }
 .update-prompt .up-row { display: flex; gap: 8px; margin-top: 12px; width: 100%; justify-content: center; }
 .update-prompt .up-row .btn { min-width: 110px; height: 34px; justify-content: center; }
+
+/* ===================== v9: sleek, minimal, rounded ===================== */
+/* Fewer lines, softer surfaces, pill-shaped controls, more air. Layered on top of the rules above. */
+:root { --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 26px; --hair: rgba(255,255,255,.055); }
+/* chrome: no hard dividers, just tone */
+.titlebar, .toolbar { border-bottom-color: transparent; background: rgba(10,10,10,.5); }
+.home-side, .side-pane, .sidebar { border-right-color: var(--hair) !important; }
+.hs-user { border-top-color: var(--hair); }
+.toolbar .icon-btn, .icon-btn { border-radius: 999px; }
+.titlebar .menu-btn { border-radius: 999px; padding: 4px 11px; }
+/* sidebar */
+.hs-item { height: 38px; border-radius: 999px; padding: 0 14px; }
+.hs-item.active { background: rgba(255,255,255,.07); }
+.hs-project, .hs-chat { border-radius: 999px; }
+.hs-chat { padding-left: 10px; }
+.hs-acct { border-radius: 999px; }
+/* buttons, inputs, segmented controls */
+.btn { border-radius: 999px; height: 32px; padding: 0 15px; border-color: rgba(255,255,255,.09); background: rgba(255,255,255,.05); }
+.btn:hover { background: rgba(255,255,255,.09); }
+.btn.black { border-radius: 999px; }
+.input { border-radius: 12px; height: 36px; padding: 0 13px; border-color: rgba(255,255,255,.08); background: rgba(255,255,255,.035); }
+.input:focus { border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.05); }
+textarea.input { border-radius: 14px; }
+.set-select { border-radius: 999px; }
+.seg { border-radius: 999px; padding: 3px; border-color: transparent; background: rgba(255,255,255,.05); }
+.seg button { border-radius: 999px; padding: 0 14px; }
+.seg button.on { background: rgba(255,255,255,.12); border-color: transparent; }
+.chip-btn { border-radius: 999px; }
+.pill { border-color: transparent; background: rgba(255,255,255,.07); }
+.toggle { border-radius: 999px; }
+/* settings: one soft card per section, rows split by a faint hairline */
+.set-card { border-radius: var(--r-lg); border-color: var(--hair); background: rgba(255,255,255,.03); backdrop-filter: none; }
+.set-row { padding: 16px 20px; border-top-color: var(--hair); }
+.set-nav-item { border-radius: 999px; }
+.set-title { font-weight: 600; letter-spacing: -.01em; }
+.set-sec-title { color: var(--text-3); font-size: 12.5px; text-transform: none; }
+/* glass surfaces: rounder, lighter border */
+.glass-strong { border-color: rgba(255,255,255,.08); box-shadow: 0 30px 80px -30px rgba(0,0,0,.85); }
+.glass, .glass-soft { border-color: rgba(255,255,255,.07); }
+.popover { border-radius: var(--r-lg); padding: 7px; }
+.popover .opt { border-radius: var(--r-md); }
+.acct-menu .acct-item { border-radius: 12px; }
+.card { border-radius: var(--r-lg); }
+/* chat */
+.composer { border-radius: var(--r-xl) !important; padding: 10px 10px 8px 12px; border-color: rgba(255,255,255,.08) !important; }
+.composer:focus-within { border-color: rgba(255,255,255,.16) !important; box-shadow: 0 0 0 5px rgba(255,255,255,.025), 0 24px 70px -30px rgba(0,0,0,.85); }
+.composer textarea { font-size: 14px; padding: 6px 8px; }
+.send { width: 34px; height: 34px; }
+.user-bubble { border-radius: 20px 20px 6px 20px; border-color: transparent; background: rgba(255,255,255,.07); padding: 10px 15px; }
+.msg { margin-bottom: 22px; }
+.tool { border-radius: var(--r-md); border-color: var(--hair); background: rgba(255,255,255,.025); backdrop-filter: none; }
+.tool-head { padding: 8px 12px; }
+.tool-body { border-top-color: var(--hair); background: rgba(0,0,0,.35); }
+.error-box { border-radius: var(--r-md); }
+.notice.compact { border-color: transparent; background: rgba(255,255,255,.05); }
+.suggestions button, .suggest-list button { border-radius: var(--r-md); }
+/* editor */
+.tabs { border-bottom-color: var(--hair); }
+.tab { border-right-color: transparent; border-radius: 10px 10px 0 0; }
+.tab.active::after { left: 10px; right: 10px; height: 2px; border-radius: 2px; }
+/* dialogs, banners, toasts */
+.auth-card, .update-prompt, .input-dialog, .modal { border-radius: var(--r-xl) !important; }
+.auth-tabs { border-radius: 999px; border-color: transparent; background: rgba(255,255,255,.05); }
+.auth-tabs button { border-radius: 999px; }
+.auth-card .af .input { border-radius: 12px; height: 40px; }
+.auth-go { border-radius: 999px; height: 40px; }
+.toast { border-radius: 999px !important; padding-left: 16px; padding-right: 16px; }
+.update-banner, .limit-banner { border-radius: var(--r-lg); }
+/* scrollbars: slimmer */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+.user-bubble { display: inline-block; max-width: 100%; }

@@ -201,6 +201,7 @@ def start_server(o: dict):
         push(sv["log"], t, prog)
         if "Launch API on" in t:
             sv.update(running=True, starting=False, url=f"http://127.0.0.1:{port}/v1")
+            publish_address()
             bg(refresh_engine)
             if cfg().get("tunnel_on"):
                 bg(lambda: (time.sleep(0.5), start_tunnel_safe()))
@@ -213,6 +214,7 @@ def start_server(o: dict):
         SERVER_PROC = None
         err = None if STOPPING or code == 0 else f"The server stopped (exit {code}). See the log below."
         sv.update(running=False, starting=False, url=None, error=err, model=None, engine={})
+        publish_address()
         push(sv["log"], "Server stopped." if not err else err)
     bg(run)
 
@@ -301,9 +303,11 @@ def start_tunnel():
             m = rx.search(t)
             if m and not named:
                 tn.update(url=m.group(0) + "/v1", starting=False, on=True, status="")
+                publish_address()
             if named and ("Registered tunnel connection" in t or "Connection registered" in t):
                 host = (c.get("tunnel_host") or "").strip().removeprefix("https://").strip("/")
                 tn.update(url=(f"https://{host}/v1" if host else None), starting=False, on=True, status="" if host else "Connected — enter your hostname to show the address.")
+                publish_address()
 
         def started(p):
             global TUNNEL
@@ -313,6 +317,19 @@ def start_tunnel():
         tn.update(on=False, starting=False, url=None, status="",
                   error=None if TUNNEL_STOPPING else f"The tunnel stopped (exit {code}). See the server log; check your internet connection{' and tunnel token' if named else ''}.")
     bg(run)
+
+
+def publish_address():
+    """server.json in Launch's folder: KSTRL on this PC reads it to connect (and sign up) without asking for an address."""
+    sv, tn = S["server"], S["tunnel"]
+    try:
+        p = B.BASE / "server.json"
+        if sv.get("running"):
+            p.write_text(json.dumps({"local": sv.get("url"), "public": tn.get("url"), "port": sv.get("port"), "updated": time.time()}))
+        elif p.exists():
+            p.unlink()
+    except OSError:
+        pass
 
 
 def start_tunnel_safe():
@@ -328,6 +345,7 @@ def stop_tunnel():
         TUNNEL_STOPPING = True
         TUNNEL.terminate()
     S["tunnel"].update(on=False, starting=False, url=None, status="")
+    publish_address()
 
 
 def stop_server():
