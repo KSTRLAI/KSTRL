@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, Tray, nativeImage, protocol } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const settings = require('./settings.cjs');
@@ -11,6 +11,12 @@ const updater = require('./updater.cjs');
 const auth = require('./auth.cjs');
 const gitOps = require('./git.cjs');
 const crash = require('./crash.cjs');
+const media = require('./media.cjs');
+
+// The app is called Super now, but its data (settings, chats, logins) stays in the KSTRL folder it always used.
+app.setName('Super');
+app.setPath('userData', path.join(app.getPath('appData'), 'KSTRL'));
+protocol.registerSchemesAsPrivileged([{ scheme: 'supermedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 const isDev = !!process.env.KSTRL_DEV;
 let win = null; // Agents home window
@@ -24,12 +30,12 @@ function applyTray() {
   if (want && !tray) {
     const img = nativeImage.createFromPath(path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(img);
-    tray.setToolTip('KSTRL');
+    tray.setToolTip('Super');
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Show KSTRL', click: () => focusHome() },
+      { label: 'Show Super', click: () => focusHome() },
       { label: 'New Chat', click: () => focusHome('newchat') },
       { type: 'separator' },
-      { label: 'Quit KSTRL', click: () => app.quit() },
+      { label: 'Quit Super', click: () => app.quit() },
     ]));
     tray.on('click', () => focusHome());
   } else if (!want && tray) { tray.destroy(); tray = null; }
@@ -41,7 +47,7 @@ nativeTheme.themeSource = 'dark';
 // Every window gets every event; each renderer only acts on its own chats and terminals.
 const send = (channel, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload); };
 const focused = () => BrowserWindow.getFocusedWindow() || win || ideWin;
-const wsTitle = () => (ws.getRoot() ? `${path.basename(ws.getRoot())} — KSTRL` : 'KSTRL');
+const wsTitle = () => (ws.getRoot() ? `${path.basename(ws.getRoot())} — Super` : 'Super');
 const agent = new AgentManager(send);
 const terms = new TerminalManager(send);
 
@@ -52,13 +58,13 @@ function createWindow(kind = 'home') {
     minWidth: 900,
     minHeight: 560,
     title: wsTitle(),
-    backgroundColor: kind === 'ide' ? '#1b1b1b' : '#0e0e0e',
+    backgroundColor: kind === 'ide' ? '#1b1b1b' : '#0b0c10',
     icon: path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png'),
     show: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform === 'darwin'
       ? { trafficLightPosition: { x: 14, y: 12 } }
-      : { titleBarOverlay: { color: kind === 'ide' ? '#161616' : '#0b0b0b', symbolColor: '#e5e5e5', height: 38 } }),
+      : { titleBarOverlay: { color: kind === 'ide' ? '#161616' : '#0b0c10', symbolColor: '#e5e5e5', height: 38 } }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -236,7 +242,7 @@ handle('workspace:pick', async (opts) => {
 });
 handle('workspace:open', (dir) => openWorkspace(dir));
 handle('workspace:current', () => (ws.getRoot() ? { root: ws.getRoot(), name: path.basename(ws.getRoot()) } : null));
-handle('workspace:close', () => { ws.setRoot(null); watch(null); settings.update({ lastFolder: null }); for (const w of BrowserWindow.getAllWindows()) w.setTitle('KSTRL'); send('workspace:changed', null); return true; });
+handle('workspace:close', () => { ws.setRoot(null); watch(null); settings.update({ lastFolder: null }); for (const w of BrowserWindow.getAllWindows()) w.setTitle('Super'); send('workspace:changed', null); return true; });
 
 handle('fs:readDir', (p) => ws.readDir(p));
 handle('fs:readFile', (p) => ws.readFile(p));
@@ -262,6 +268,16 @@ handle('server:test', async (opts) => {
   catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
+handle('media:state', () => media.state());
+handle('media:image', (o) => media.image(o || {}));
+handle('media:video', (o) => media.video(o || {}));
+handle('media:remove', (id) => media.remove(id));
+handle('media:saveAs', (id) => media.saveAs(id));
+handle('media:reveal', (id) => media.reveal(id));
+handle('media:copy', (id) => media.copy(id));
+handle('media:data', (id) => media.dataOf(id));
+handle('media:retry', (id) => media.retry(id));
+
 handle('update:state', () => updater.getState());
 handle('update:check', () => updater.check());
 handle('update:install', () => updater.install());
@@ -284,6 +300,8 @@ else {
     const argDir = process.argv.slice(1).find((a) => !a.startsWith('-') && path.resolve(a) !== appPath && fs.existsSync(a) && fs.statSync(a).isDirectory());
     try { if (argDir) openWorkspace(argDir); else if (s.reopenLastProject !== false && s.lastFolder && fs.existsSync(s.lastFolder)) openWorkspace(s.lastFolder); } catch {}
     crash.init();
+    protocol.handle('supermedia', (req) => media.serve(req));
+    media.init(send);
     createWindow('home');
     auth.init(send);
     const startLink = linkFrom(process.argv);

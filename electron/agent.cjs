@@ -1,4 +1,4 @@
-// Kestrel agent: a streaming tool-use loop over either
+// Super agent: a streaming tool-use loop over either
 //  • an OpenAI-compatible server (Launch, Unsloth, vLLM… — /v1/chat/completions) or Grok (xAI), or
 //  • the Anthropic Messages API.
 // Every file/command action is confined to the open workspace.
@@ -131,10 +131,10 @@ function systemPrompt(model, mode, effort, provider) {
   const root = ws.getRoot();
   const shell = process.platform === 'win32' ? 'PowerShell' : require('node:path').basename(process.env.SHELL || 'bash');
   return [
-    `You are Kestrel, the AI coding agent built into KSTRL, an AI-native code editor. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by KSTRL.`,
+    `You are Super, the AI assistant built into Super — an all-in-one AI app for chat, coding, images and video. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Super.`,
     root
       ? `The user's project is open at: ${root}\nAll tool paths are relative to that folder. The OS is ${os.type()} ${os.release()} and commands run in ${shell}.`
-      : 'No project folder is open yet. You can still answer questions; ask the user to open or create a project folder before working with files.',
+      : 'This is SuperChat and no project folder is open: be a helpful general assistant — answer questions, write, explain, brainstorm and research (use the web tools when facts may be recent). Write code in fenced blocks when asked. If the user wants you to build or change files, ask them to open or create a project (or switch to the Code tab). Images and videos are made in the Image and Video tabs; point the user there when they ask for one.',
     {
       build: 'You are in Build mode: you can read, create and edit files and run commands to complete the task end to end. Look at the relevant code before changing it, make focused edits with edit_file, and verify your work (build, tests, or re-reading the file) when it is practical. When you finish, give a short summary of what changed and anything the user should do next.',
       plan: 'You are in Plan mode: help the user plan and brainstorm before any code is written. You can read and search the project but not change it. Explore the relevant code, ask clarifying questions when the goal is ambiguous, weigh options briefly with a recommendation, and end with a concrete, numbered implementation plan (files to touch, steps, risks). Do not write the full implementation. When the plan is ready, tell the user they can switch to Build mode to have it built.',
@@ -153,8 +153,8 @@ function LIMIT_MSG(short) {
   const t = new Date(u.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   if (short) return `Usage resets at ${t}.`;
   return u.plan === 'max'
-    ? `You've used all of today's KSTRL MAX usage. It resets at ${t}.`
-    : `You've used all of today's free usage. It resets at ${t} — or upgrade to KSTRL MAX for 20× more.`;
+    ? `You've used all of today's Super MAX usage. It resets at ${t}.`
+    : `You've used all of today's free usage. It resets at ${t} — or upgrade to Super MAX for 20× more.`;
 }
 
 // Rebuild a conversation from saved turns (after a restart the model context is gone).
@@ -345,7 +345,7 @@ class AgentManager {
     }
   }
 
-  // Is this server Launch? Launch maps Colossus models to local ones itself (its Model map), so KSTRL sends the Colossus id.
+  // Is this server Launch? Launch maps Colossus models to local ones itself (its Model map), so Super sends the Colossus id.
   async isLaunch(url) {
     if (!this.launchCache) this.launchCache = new Map();
     if (this.launchCache.has(url)) return this.launchCache.get(url);
@@ -496,7 +496,7 @@ class AgentManager {
       client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
     } else {
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a KSTRL account (it sets up your API key automatically).', connect: !unsloth.grok && !unsloth.openai }); return done(); }
+      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a Super account (it sets up your API key automatically).', connect: !unsloth.grok && !unsloth.openai }); return done(); }
     }
 
     let chat = this.chats.get(chatId);
@@ -523,7 +523,7 @@ class AgentManager {
       if (provider === 'unsloth') ctx.modelId = await this.serverModel(model, unsloth, controller.signal);
       while (true) {
         const maxSteps = Math.max(5, Math.min(500, s.maxSteps || 60));
-        if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Kestrel stopped here. ' + LIMIT_MSG(true) }); break; }
+        if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Super stopped here. ' + LIMIT_MSG(true) }); break; }
         if (++turns > maxSteps) { this.emit(chatId, { type: 'error', runId, message: `Stopped after ${maxSteps} steps. Send a follow-up to continue (limit is in Settings → Agents).` }); break; }
         this.emit(chatId, { type: 'turn_start', runId });
         await this.compact(chat, ctx);
@@ -552,7 +552,7 @@ class AgentManager {
         if (turn.stop === 'pause') continue;
         if (turn.stop === 'max_tokens') {
           if (provider === 'unsloth' && turn.calls.length) this.pushResults(chat, turn.calls.map((c) => ({ id: c.id, content: 'Output limit reached before this call was complete; it was not run.', isError: true })));
-          this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Kestrel to continue in smaller steps.' });
+          this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Super to continue in smaller steps.' });
           break;
         }
         if (turn.stop === 'end') break;
@@ -607,7 +607,7 @@ class AgentManager {
     const model = settings.backendFor(modelId);
     if (!settings.hasUsageLeft()) throw new Error(LIMIT_MSG());
     const ctx = { model, mode: 'build' };
-    const system = 'You are the inline code editor inside KSTRL. Rewrite the selected code according to the instruction. Reply with ONLY the replacement code for the selection — no explanations and no Markdown fences. Preserve the surrounding indentation style.';
+    const system = 'You are the inline code editor inside Super. Rewrite the selected code according to the instruction. Reply with ONLY the replacement code for the selection — no explanations and no Markdown fences. Preserve the surrounding indentation style.';
     const user = `File: ${filePath || 'untitled'} (${language})\n\n<before_selection>\n${before}\n</before_selection>\n<selection>\n${code}\n</selection>\n<after_selection>\n${after}\n</after_selection>\n\nInstruction: ${instruction}`;
     let out;
     try {
@@ -623,7 +623,7 @@ class AgentManager {
         out = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       } else {
         const unsloth = settings.getOpenAI();
-        if (!settings.isConfigured()) throw new Error('You\'re not logged in yet. Click Log in to connect KSTRL.');
+        if (!settings.isConfigured()) throw new Error('You\'re not logged in yet. Click Log in to connect Super.');
         const r = await oai.streamChat({
           baseURL: unsloth.url, apiKey: unsloth.key,
           body: { model: await this.serverModel(model, unsloth), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },

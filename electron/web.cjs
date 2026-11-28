@@ -1,4 +1,4 @@
-// Web tools for Kestrel: search the web and read a page as text.
+// Web tools for Super: search the web and read a page as text.
 const dns = require('node:dns').promises;
 const net = require('node:net');
 
@@ -23,7 +23,7 @@ function htmlToText(html) {
     .trim();
 }
 
-// Don't let a page or prompt point Kestrel at this PC or the local network.
+// Don't let a page or prompt point Super at this PC or the local network.
 function privateIp(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split('.').map(Number);

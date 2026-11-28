@@ -11,7 +11,7 @@
   launch keys plan <key|prefix|install_id> free|max
   launch keys revoke <key|prefix|install_id>
   launch keys ban <key|prefix|install_id>
-  launch users list                  accounts made from KSTRL's sign-up screen
+  launch users list                  accounts made from Super's sign-up screen
   launch users plan <email> free|max
   launch users ban <email>
   (add --json to list commands for machine-readable output)
@@ -97,7 +97,7 @@ def cmd_serve(a):
         mgr.get(a.model)
     app = create_app(mgr, Store(), auth=not a.no_auth, admin_token=os.environ.get("LAUNCH_ADMIN_TOKEN"))
     if not a.no_auth:
-        print("API keys are required (Authorization: Bearer …). KSTRL installs get one automatically from /v1/kstrl/register.")
+        print("API keys are required (Authorization: Bearer …). Super installs get one automatically from /v1/kstrl/register.")
     if not a.model:
         print("Models load on the first request (or from the Launch window).")
     print(f"Launch API on http://{a.host}:{a.port}/v1", flush=True)

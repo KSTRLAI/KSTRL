@@ -1,4 +1,4 @@
-// Skills: reusable instructions Kestrel loads when a task calls for them (built-in + the user's own).
+// Skills: reusable instructions Super loads when a task calls for them (built-in + the user's own).
 const BUILTIN = [
   {
     id: 'frontend-design', name: 'Frontend Design', description: 'Polished, modern UI: layout, spacing, typography, color and responsive design.',

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, ArrowUpRight, Ellipsis, PanelRight, Plus, PanelBottom, MessageSquare } from 'lucide-react';
+import { Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, Ellipsis, Plus, PanelBottom, MessageSquare, MessageCircle, Code2, Image as ImageIcon, Clapperboard } from 'lucide-react';
 import TitleBar from './components/TitleBar.jsx';
 import Explorer from './components/Explorer.jsx';
 import SearchPanel from './components/SearchPanel.jsx';
@@ -14,6 +14,9 @@ import GitPanel from './components/GitPanel.jsx';
 import SkillsPage from './components/SkillsPage.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 import AutomationsPage, { useAutomationScheduler } from './components/Automations.jsx';
+import Studio from './components/Studio.jsx';
+import AgentSoon from './components/AgentSoon.jsx';
+import { imageItem } from './components/ChatView.jsx';
 import { resolveModel, modelLabel, runLabel } from './components/ModelPicker.jsx';
 import { languageFor } from './lib/lang.js';
 import { mod } from './lib/keys.js';
@@ -39,8 +42,41 @@ function chime(attention) {
 }
 
 const api = window.kstrl;
-// The IDE opens in its own window, which loads this same app with #ide.
+// Everything lives in one window now (tabs). #ide is the old separate code window, kept working for links that still open it.
 const IDE = window.location.hash === '#ide';
+
+// The tabs along the top of the window.
+const TABS = [
+  { id: 'chat', label: 'SuperChat', I: MessageCircle, kbd: 'Ctrl+1' },
+  { id: 'code', label: 'Code', I: Code2, kbd: 'Ctrl+2' },
+  { id: 'image', label: 'Image', I: ImageIcon, kbd: 'Ctrl+3' },
+  { id: 'video', label: 'Video', I: Clapperboard, kbd: 'Ctrl+4' },
+  { id: 'agent', label: 'Agent', I: Bot, kbd: 'Ctrl+5', soon: true },
+];
+
+function Tabs({ value, onChange }) {
+  const refs = useRef({});
+  const [pill, setPill] = useState(null);
+  useLayoutEffectSafe(() => {
+    const el = refs.current[value];
+    setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+  }, [value]);
+  return (
+    <div className="top-tabs" role="tablist">
+      {pill && <span className="tt-pill" style={{ transform: `translateX(${pill.left}px)`, width: pill.width }} />}
+      {TABS.map((t) => (
+        <button key={t.id} ref={(el) => { refs.current[t.id] = el; }} role="tab" aria-selected={value === t.id} className={'tt' + (value === t.id ? ' on' : '')} title={`${t.label} (${t.kbd})`} onClick={() => onChange(t.id)}>
+          <t.I size={14} strokeWidth={2.1} /><span>{t.label}</span>{t.soon && <em>Soon</em>}
+        </button>
+      ))}
+    </div>
+  );
+}
+function useLayoutEffectSafe(fn, deps) {
+  // re-measure after fonts load and on resize so the sliding pill lines up
+  React.useLayoutEffect(fn, deps); // eslint-disable-line
+  useEffect(() => { const r = () => fn(); window.addEventListener('resize', r); document.fonts?.ready?.then(r); return () => window.removeEventListener('resize', r); }, deps); // eslint-disable-line
+}
 const cleanErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 function useDrag(onMove) {
@@ -61,7 +97,11 @@ export default function App() {
   const [settings, setSettings] = useState({ model: 'colossus-3', effort: 'normal', mode: 'build', fontSize: 14, recentFolders: [], provider: 'unsloth' });
   const [workspace, setWorkspace] = useState(null);
   const [files, setFiles] = useState([]);
-  const mainView = IDE ? 'ide' : 'home';
+  const [mainView, setMainView] = useState(IDE ? 'code' : 'chat'); // chat | code | image | video | agent
+  const [codeMounted, setCodeMounted] = useState(IDE); // the Code tab stays mounted once opened (editors, terminals)
+  useEffect(() => { if (mainView === 'code') setCodeMounted(true); }, [mainView]);
+  const inCode = mainView === 'code';
+  const switchTab = useCallback((t) => { setSettingsOpen(null); setMainView(t); }, []);
   const [connectOpen, setConnectOpen] = useState(false); // Connect API dialog
   const [dialog, setDialog] = useState(null); // text input dialog (Electron has no window.prompt)
   const [ssh, setSsh] = useState(null); // { target, port, key } — opens an SSH terminal
@@ -138,26 +178,26 @@ export default function App() {
     if (ws) adopt(ws); else { resetEditors(); setWorkspace(null); }
     // eslint-disable-next-line
   }), []);
-  useEffect(() => { if (IDE) { document.title = 'KSTRL'; document.body.style.background = '#1b1b1b'; } }, []);
+  useEffect(() => { document.title = workspace && inCode ? `${workspace.name} — Super` : 'Super'; }, [workspace, inCode]);
 
   useEffect(() => { setAutocomplete(settings.tabAutocomplete); }, [settings.tabAutocomplete]);
 
   // Changed-file count for the Source Control badge (IDE window).
   const [gitCount, setGitCount] = useState(0);
   useEffect(() => {
-    if (!IDE || !workspace) { setGitCount(0); return undefined; }
+    if (!codeMounted || !workspace) { setGitCount(0); return undefined; }
     let t;
     const check = () => api.git.status().then((st) => setGitCount(st?.repo ? st.files.length : 0)).catch(() => setGitCount(0));
     check();
     const off = api.fs.onTree(() => { clearTimeout(t); t = setTimeout(check, 1200); });
     window.addEventListener('focus', check);
     return () => { off(); clearTimeout(t); window.removeEventListener('focus', check); };
-  }, [workspace]);
+  }, [workspace, codeMounted]);
 
   // Appearance
   useEffect(() => { document.documentElement.style.zoom = String((settings.uiScale || 100) / 100); }, [settings.uiScale]);
 
-  // Notifications + completion sound when Kestrel finishes or needs approval
+  // Notifications + completion sound when Super finishes or needs approval
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   useEffect(() => api.agent.onEvent((ev) => {
@@ -165,7 +205,7 @@ export default function App() {
     const s = settingsRef.current;
     const chat = useChatsSnapshot().chats.find((c) => c.id === ev.chatId);
     if (!chat) return; // another window's chat
-    const title = ev.type === 'approval' ? 'Kestrel needs approval' : 'Kestrel finished';
+    const title = ev.type === 'approval' ? 'Super needs approval' : 'Super finished';
     const body = ev.type === 'approval' ? `Run: ${ev.command}` : chat?.title || 'Your task is done';
     if (s.completionSound) chime(ev.type === 'approval');
     if (s.systemNotifications !== false && !document.hasFocus()) {
@@ -174,7 +214,7 @@ export default function App() {
   }), []);
 
   useEffect(() => api.onCommand((c) => {
-    if (c === 'newchat' && !IDE) { setSettingsOpen(null); setHomePage('chat'); store.newChat(null); }
+    if (c === 'newchat' && !IDE) { setSettingsOpen(null); setMainView('chat'); setHomePage('chat'); store.newChat(null); }
     if (c?.type === 'ide-open' && IDE) ideOpenRef.current?.(c);
     if (c?.type === 'auth' && !IDE && !c.ok) toast(c.error || 'Login failed');
   }), []);
@@ -189,7 +229,7 @@ export default function App() {
 
   // ---------- files & tabs ----------
   const openFile = useCallback(async (path, line) => {
-    if (!IDE) { api.windows.openIde({ file: path, line }); return; } // files open in the IDE window
+    setSettingsOpen(null); setMainView('code'); // files open in the Code tab
     if (!docs.has(path)) {
       try { ensureDoc(path, await api.fs.readFile(path)); }
       catch (e) { toast(`Can't open ${path}: ${cleanErr(e)}`); return; }
@@ -237,6 +277,8 @@ export default function App() {
   }), [toast, setDirty]);
 
   // ---------- workspace ----------
+  const mainViewRef = useRef(mainView);
+  mainViewRef.current = mainView;
   const resetEditors = () => { for (const p of [...docs.keys()]) disposeDoc(p); setTabs([]); setActive(null); };
   const adopt = async (ws) => { resetEditors(); setWorkspace(ws); store.setProject(ws.root); setSettings(await api.settings.get()); };
   const pickFolder = useCallback(async (opts) => {
@@ -245,7 +287,7 @@ export default function App() {
   }, [toast]);
   const newProject = useCallback(async () => {
     const ws = await pickFolder({ title: 'Choose or create an empty folder for your new project', button: 'Use This Folder' });
-    if (ws) { store.newChat(ws.root); if (IDE) setAgentOpen(true); setTimeout(() => (IDE ? agentRef : homeChatRef).current?.focus(), 60); }
+    if (ws) { store.newChat(ws.root); if (mainViewRef.current === 'code') setAgentOpen(true); setTimeout(() => (mainViewRef.current === 'code' ? agentRef : homeChatRef).current?.focus(), 60); }
   }, [pickFolder]);
   const openRecent = useCallback(async (dir) => {
     try { await adopt(await api.workspace.open(dir)); } catch (e) { toast(cleanErr(e)); }
@@ -292,12 +334,12 @@ export default function App() {
     const { model, auto } = resolveModel(info, eff, { text: a.prompt, mode: a.mode });
     const effort = (info?.efforts || []).find((e) => e.id === s.effort);
     store.send({ text: a.prompt, title: `⚡ ${a.name}`, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: a.mode, project: ws?.root ?? null });
-    if (why === 'manual') { setSettingsOpen(null); setHomePage('chat'); }
+    if (why === 'manual') { setSettingsOpen(null); setMainView('chat'); setHomePage('chat'); }
     else toast(`Automation started: ${a.name}`);
   }, [workspace, info, toast, updateSettings]);
   useAutomationScheduler(IDE ? NO_AUTOMATIONS : settings, runAutomation); // only the home window runs automations
 
-  // Log in / Sign up: KSTRL's own screen (no website).
+  // Log in / Sign up: Super's own screen (no website).
   const connectApi = useCallback((tab) => setConnectOpen(tab === 'signup' ? 'signup' : 'login'), []);
   // First launch: offer the sign-up screen once (home window only). Automatic Free keys keep the app usable if they skip it.
   useEffect(() => {
@@ -314,7 +356,7 @@ export default function App() {
     catch {
       try {
         await api.fs.create(p, false);
-        await api.fs.writeFile(p, '# Project rules for Kestrel\n\nKestrel follows these in every chat in this project. Examples:\n\n- Use TypeScript and functional React components\n- Run `npm test` after changes\n- Never edit files in /generated\n');
+        await api.fs.writeFile(p, '# Project rules for Super\n\nKestrel follows these in every chat in this project. Examples:\n\n- Use TypeScript and functional React components\n- Run `npm test` after changes\n- Never edit files in /generated\n');
       } catch (e) { toast(cleanErr(e)); return; }
     }
     setSettingsOpen(null);
@@ -322,8 +364,8 @@ export default function App() {
   }, [workspace, toast, openFile]);
 
   // ---------- windows ----------
-  const goIde = useCallback((payload) => { if (!IDE) api.windows.openIde(payload); }, []);
-  const goHome = useCallback(() => { if (IDE) api.windows.focusHome(); }, []);
+  const goIde = useCallback((payload) => { setSettingsOpen(null); setMainView('code'); if (payload) setTimeout(() => ideOpenRef.current?.(payload), 80); }, []);
+  const goHome = useCallback(() => { if (IDE) api.windows.focusHome(); else { setSettingsOpen(null); setMainView('chat'); } }, []);
   // Actions the home window asks the IDE window to do.
   const ideOpenRef = useRef(null);
   ideOpenRef.current = (c) => {
@@ -337,9 +379,21 @@ export default function App() {
   useEffect(() => { if (IDE) api.windows.idePending().then((c) => c && setTimeout(() => ideOpenRef.current(c), 200)); }, []);
 
   // ---------- chat helpers ----------
-  const focusChat = useCallback(() => setTimeout(() => (mainView === 'home' ? homeChatRef : agentRef).current?.focus(), 40), [mainView]);
-  const newChat = useCallback(() => { setSettingsOpen(null); setHomePage('chat'); store.newChat(workspace?.root ?? null); if (mainView === 'ide') setAgentOpen(true); focusChat(); }, [workspace, mainView, focusChat]);
-  const showAgent = useCallback(() => { if (mainView === 'ide') setAgentOpen(true); focusChat(); }, [mainView, focusChat]);
+  const focusChat = useCallback(() => setTimeout(() => (mainViewRef.current === 'code' ? agentRef : homeChatRef).current?.focus(), 40), []);
+  const newChat = useCallback(() => { setSettingsOpen(null); setHomePage('chat'); store.newChat(workspace?.root ?? null); if (mainView === 'code') setAgentOpen(true); else setMainView('chat'); focusChat(); }, [workspace, mainView, focusChat]);
+  const showAgent = useCallback(() => { if (mainView === 'code') setAgentOpen(true); else { setSettingsOpen(null); setMainView('chat'); } focusChat(); }, [mainView, focusChat]);
+  // Image → SuperChat: attach a finished image to the chat composer.
+  const imageToChat = useCallback(async (id) => {
+    try {
+      const d = await api.media.data(id);
+      const bytes = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
+      const item = await imageItem(new File([bytes], d.name + '.png', { type: d.mediaType }));
+      setSettingsOpen(null); setMainView('chat'); setHomePage('chat');
+      setTimeout(() => homeChatRef.current?.addContext({ ...item, name: d.name }), 60);
+    } catch (e) { toast(cleanErr(e)); }
+  }, [toast]);
+  const toStudio = useCallback((kind, prompt) => { setSettingsOpen(null); setMainView(kind); if (prompt) setStudioSeed({ kind, prompt, n: Date.now() }); }, []);
+  const [studioSeed, setStudioSeed] = useState(null);
   const addSelectionToChat = useCallback(() => {
     const sel = editorRef.current?.getSelection();
     setAgentOpen(true);
@@ -352,9 +406,12 @@ export default function App() {
 
   // ---------- commands ----------
   const commands = useMemo(() => [
-    { id: 'newchat', label: 'Kestrel: New Chat', kbd: 'Ctrl+N', run: newChat },
-    { id: 'home', label: 'View: Agents Home', kbd: 'Ctrl+Shift+H', run: goHome },
-    { id: 'ide', label: 'View: Open IDE Window', kbd: 'Ctrl+E', run: () => goIde() },
+    { id: 'newchat', label: 'Super: New Chat', kbd: 'Ctrl+N', run: newChat },
+    { id: 'home', label: 'View: SuperChat', kbd: 'Ctrl+1', run: () => switchTab('chat') },
+    { id: 'ide', label: 'View: Code', kbd: 'Ctrl+2', run: () => switchTab('code') },
+    { id: 'tab-image', label: 'View: Image', kbd: 'Ctrl+3', run: () => switchTab('image') },
+    { id: 'tab-video', label: 'View: Video', kbd: 'Ctrl+4', run: () => switchTab('video') },
+    { id: 'tab-agent', label: 'View: Agent (coming soon)', kbd: 'Ctrl+5', run: () => switchTab('agent') },
     { id: 'newproject', label: 'File: New Project from Scratch…', run: newProject },
     { id: 'open', label: 'File: Open Folder…', kbd: 'Ctrl+O', run: () => pickFolder() },
     { id: 'new', label: 'File: New File…', kbd: 'Ctrl+Alt+N', run: newUntitled },
@@ -363,28 +420,28 @@ export default function App() {
     { id: 'closetab', label: 'View: Close Editor', kbd: 'Ctrl+W', run: () => active && closeTab(active) },
     { id: 'closefolder', label: 'File: Close Folder', run: closeFolder },
     { id: 'quick', label: 'Go to File…', kbd: 'Ctrl+P', run: () => setPalette('files') },
-    { id: 'search', label: 'Search: Find in Files', kbd: 'Ctrl+Shift+F', run: () => (IDE ? (setView('search'), setSearchFocus((n) => n + 1)) : goIde({ action: 'search' })) },
-    { id: 'git', label: 'View: Source Control', kbd: 'Ctrl+Shift+G', run: () => (IDE ? setView('git') : goIde({ action: 'git' })) },
-    { id: 'explorer', label: 'View: Show Explorer', kbd: 'Ctrl+Shift+E', run: () => (IDE ? setView('explorer') : goIde({ action: 'explorer' })) },
-    { id: 'sidebar', label: 'View: Toggle Sidebar', kbd: 'Ctrl+B', run: () => (mainView === 'home' ? setHomeSide((v) => !v) : setView((v) => (v ? null : 'explorer'))) },
-    { id: 'terminal', label: 'View: Toggle Terminal', kbd: 'Ctrl+`', run: () => (IDE ? setPanelOpen((o) => !o) : goIde({ action: 'terminal' })) },
-    { id: 'clone', label: 'Git: Clone Repository…', run: () => (IDE ? cloneRepo() : goIde()) },
-    { id: 'ssh', label: 'Remote: Connect via SSH…', run: () => (IDE ? connectSsh() : goIde()) },
-    { id: 'agent', label: 'Kestrel: Focus Chat', kbd: 'Ctrl+I', run: showAgent },
-    { id: 'agentToggle', label: 'Kestrel: Toggle Agent Panel', kbd: 'Ctrl+Alt+B', run: () => setAgentOpen((o) => !o) },
-    { id: 'inline', label: 'Kestrel: Edit Selection Inline', kbd: 'Ctrl+K', run: () => editorRef.current?.openInline() },
-    { id: 'addsel', label: 'Kestrel: Add Selection to Chat', kbd: 'Ctrl+L', run: addSelectionToChat },
-    { id: 'mode', label: 'Kestrel: Next Mode (Build / Plan / Ask)', kbd: 'Ctrl+.', run: () => updateSettings({ mode: nextMode(settings.mode) }) },
-    ...MODES.map((m) => ({ id: 'mode-' + m.id, label: `Kestrel: ${m.name} Mode`, run: () => updateSettings({ mode: m.id }) })),
-    ...(info?.models || []).filter((m) => !m.hidden).map((m) => ({ id: 'model-' + m.id, label: `Kestrel: Use ${m.name} (${m.tag})`, run: () => updateSettings({ model: m.id }) })),
-    ...(info?.efforts || []).map((e) => ({ id: 'effort-' + e.id, label: `Kestrel: Effort ${e.name}`, run: () => updateSettings({ effort: e.id }) })),
+    { id: 'search', label: 'Search: Find in Files', kbd: 'Ctrl+Shift+F', run: () => (inCode ? (setView('search'), setSearchFocus((n) => n + 1)) : goIde({ action: 'search' })) },
+    { id: 'git', label: 'View: Source Control', kbd: 'Ctrl+Shift+G', run: () => (inCode ? setView('git') : goIde({ action: 'git' })) },
+    { id: 'explorer', label: 'View: Show Explorer', kbd: 'Ctrl+Shift+E', run: () => (inCode ? setView('explorer') : goIde({ action: 'explorer' })) },
+    { id: 'sidebar', label: 'View: Toggle Sidebar', kbd: 'Ctrl+B', run: () => (mainView === 'chat' ? setHomeSide((v) => !v) : inCode ? setView((v) => (v ? null : 'explorer')) : null) },
+    { id: 'terminal', label: 'View: Toggle Terminal', kbd: 'Ctrl+`', run: () => (inCode ? setPanelOpen((o) => !o) : goIde({ action: 'terminal' })) },
+    { id: 'clone', label: 'Git: Clone Repository…', run: () => { goIde(); setTimeout(cloneRepo, 120); } },
+    { id: 'ssh', label: 'Remote: Connect via SSH…', run: () => { goIde(); setTimeout(connectSsh, 120); } },
+    { id: 'agent', label: 'Super: Focus Chat', kbd: 'Ctrl+I', run: showAgent },
+    { id: 'agentToggle', label: 'Super: Toggle Agent Panel', kbd: 'Ctrl+Alt+B', run: () => setAgentOpen((o) => !o) },
+    { id: 'inline', label: 'Super: Edit Selection Inline', kbd: 'Ctrl+K', run: () => editorRef.current?.openInline() },
+    { id: 'addsel', label: 'Super: Add Selection to Chat', kbd: 'Ctrl+L', run: addSelectionToChat },
+    { id: 'mode', label: 'Super: Next Mode (Build / Plan / Ask)', kbd: 'Ctrl+.', run: () => updateSettings({ mode: nextMode(settings.mode) }) },
+    ...MODES.map((m) => ({ id: 'mode-' + m.id, label: `Super: ${m.name} Mode`, run: () => updateSettings({ mode: m.id }) })),
+    ...(info?.models || []).filter((m) => !m.hidden).map((m) => ({ id: 'model-' + m.id, label: `Super: Use ${m.name} (${m.tag})`, run: () => updateSettings({ model: m.id }) })),
+    ...(info?.efforts || []).map((e) => ({ id: 'effort-' + e.id, label: `Super: Effort ${e.name}`, run: () => updateSettings({ effort: e.id }) })),
     { id: 'settings', label: 'Preferences: Open Settings', kbd: 'Ctrl+,', run: () => setSettingsOpen('general') },
     { id: 'server', label: 'Preferences: Model Server', run: () => setSettingsOpen('server') },
     { id: 'zoomin', label: 'View: Increase Editor Font Size', kbd: 'Ctrl+=', run: () => updateSettings({ fontSize: Math.min(28, settings.fontSize + 1) }) },
     { id: 'zoomout', label: 'View: Decrease Editor Font Size', kbd: 'Ctrl+-', run: () => updateSettings({ fontSize: Math.max(10, settings.fontSize - 1) }) },
-    { id: 'about', label: 'Help: About KSTRL', run: () => setSettingsOpen('about') },
+    { id: 'about', label: 'Help: About Super', run: () => setSettingsOpen('about') },
     { id: 'site', label: 'Help: Visit kstrlsi', run: () => api.shell.openExternal('https://kstrlsi.base44.app/') },
-  ], [newChat, newProject, pickFolder, newUntitled, active, saveFile, tabs, closeTab, closeFolder, mainView, showAgent, addSelectionToChat, updateSettings, settings, info, goIde, goHome, cloneRepo, connectSsh]);
+  ], [newChat, newProject, pickFolder, newUntitled, active, saveFile, tabs, closeTab, closeFolder, mainView, inCode, switchTab, showAgent, addSelectionToChat, updateSettings, settings, info, goIde, goHome, cloneRepo, connectSsh]);
 
   const cmd = (id) => commands.find((c) => c.id === id)?.run();
 
@@ -400,7 +457,11 @@ export default function App() {
         [e.shiftKey && k === 'e', 'explorer'],
         [e.shiftKey && k === 'g', 'git'],
         [e.shiftKey && k === 'h', 'home'],
-        [!e.shiftKey && !e.altKey && k === 'e', 'ide'],
+        [!e.shiftKey && !e.altKey && (k === 'e' || k === '2'), 'ide'],
+        [!e.shiftKey && !e.altKey && k === '1', 'home'],
+        [!e.shiftKey && !e.altKey && k === '3', 'tab-image'],
+        [!e.shiftKey && !e.altKey && k === '4', 'tab-video'],
+        [!e.shiftKey && !e.altKey && k === '5', 'tab-agent'],
         [!e.shiftKey && !e.altKey && k === 'b', 'sidebar'],
         [e.altKey && k === 'b', 'agentToggle'],
         [k === '`', 'terminal'],
@@ -450,19 +511,19 @@ export default function App() {
       { label: 'Redo', kbd: 'Ctrl+Y', run: () => document.execCommand('redo') },
       '-',
       { label: 'Find in Files', kbd: 'Ctrl+Shift+F', run: () => cmd('search') },
-      { label: 'Edit Selection with Kestrel', kbd: 'Ctrl+K', run: () => cmd('inline'), disabled: !active || mainView !== 'ide' },
+      { label: 'Edit Selection with Super', kbd: 'Ctrl+K', run: () => cmd('inline'), disabled: !active || !inCode },
     ] },
     { label: 'View', items: [
-      ...(IDE ? [{ label: 'Agents Home', kbd: 'Ctrl+Shift+H', run: goHome }] : [{ label: 'Open IDE Window', kbd: 'Ctrl+E', run: () => goIde() }]),
+      ...TABS.map((t) => ({ label: t.soon ? `${t.label} (coming soon)` : t.label, kbd: t.kbd, run: () => switchTab(t.id) })),
       '-',
       { label: 'Command Palette…', kbd: 'Ctrl+Shift+P', run: () => setPalette('commands') },
       { label: 'Go to File…', kbd: 'Ctrl+P', run: () => setPalette('files') },
       '-',
       { label: 'Toggle Sidebar', kbd: 'Ctrl+B', run: () => cmd('sidebar') },
       { label: 'Toggle Terminal', kbd: 'Ctrl+`', run: () => cmd('terminal') },
-      { label: 'Toggle Kestrel Panel', kbd: 'Ctrl+Alt+B', run: () => cmd('agentToggle') },
+      { label: 'Toggle Super Panel', kbd: 'Ctrl+Alt+B', run: () => cmd('agentToggle') },
     ] },
-    ...(IDE ? [
+    ...(inCode ? [
       { label: 'Go', items: [
         { label: 'Go to File…', kbd: 'Ctrl+P', run: () => setPalette('files') },
         { label: 'Find in Files', kbd: 'Ctrl+Shift+F', run: () => cmd('search') },
@@ -476,7 +537,7 @@ export default function App() {
       { label: 'Visit kstrlsi', run: () => cmd('site') },
       { label: 'All Commands & Shortcuts', run: () => setPalette('commands') },
       '-',
-      { label: 'About KSTRL', run: () => setSettingsOpen('about') },
+      { label: 'About Super', run: () => setSettingsOpen('about') },
     ] },
   ];
 
@@ -485,61 +546,54 @@ export default function App() {
   const [dragAgent, startAgent] = useDrag((e) => setAgentW(Math.min(window.innerWidth * 0.6, Math.max(320, window.innerWidth - e.clientX))));
   const [dragPanel, startPanel] = useDrag((e) => setPanelH(Math.min(window.innerHeight * 0.75, Math.max(120, window.innerHeight - e.clientY - 24))));
 
-  const currentModel = info?.models.find((m) => m.id === settings.model);
-  const isHome = mainView === 'home';
+  const isChat = mainView === 'chat';
   const chatProps = {
     info, settings, onSettings: updateSettings, workspace, activePath: active, files, onOpenFile: openFile, onOpenDiff: setDiff,
     onOpenSettings: () => setSettingsOpen(settings.configured ? 'general' : 'server'), onToast: toast, onManageModels: () => setSettingsOpen('models'),
     onNewProject: newProject, onOpenFolder: () => pickFolder(), onOpenRecent: openRecent, onUsage: () => setSettingsOpen('plan'), onConnect: () => connectApi(),
+    onStudio: toStudio, onCode: () => switchTab('code'),
   };
   const upgradeVisible = settings.usageToday?.plan !== 'max';
+  const show = (on) => ({ display: !settingsOpen && on ? 'flex' : 'none' });
 
   return (
-    <div className={'app' + (IDE ? ' ide-window' : '') + (settings.reduceTransparency ? ' reduce-transparency' : '')}>
+    <div className={'app' + (inCode ? ' ide-window' : '') + (settings.reduceTransparency ? ' reduce-transparency' : '')}>
       <div className="bg-orbs" aria-hidden="true"><span className="o1" /><span className="o2" /><span className="o3" /></div>
-      {IDE ? (
-        <TitleBar
-          menus={menus}
-          brand={false}
-          title={workspace ? `${workspace.name} — KSTRL` : 'KSTRL'}
-          left={<>
-            <span className="tb-sep" />
-            <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" disabled={!workspace} onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
-            <button className="icon-btn" title="Agents Home (Ctrl+Shift+H)" onClick={goHome}><ArrowLeft size={15} /></button>
-          </>}
-          right={<>
-            {upgradeVisible && <button className="tb-upgrade" onClick={() => setSettingsOpen('plan')}>Upgrade</button>}
-            <button className="icon-btn" title="New Chat (Ctrl+N)" onClick={newChat}><Plus size={17} /></button>
-            <button className="icon-btn" title="Toggle Terminal (Ctrl+`)" style={panelOpen ? { color: '#fff' } : null} onClick={() => setPanelOpen((o) => !o)}><PanelBottom size={16} /></button>
-            <button className="icon-btn" title="Toggle Kestrel Panel (Ctrl+Alt+B)" style={agentOpen && workspace ? { color: '#fff' } : null} onClick={() => { setAgentOpen((o) => !o); }}><MessageSquare size={15} /></button>
-            <button className="icon-btn" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen((v) => (v ? null : 'general'))}><SettingsIcon size={16} /></button>
-          </>}
-        />
-      ) : (
-        <>
-          <TitleBar menus={menus} />
-          <div className="toolbar">
-            <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
-            <button className="icon-btn" title="Search (Ctrl+P)" onClick={() => setPalette('files')}><Search size={15} /></button>
-            <span style={{ flex: `0 0 ${Math.max(0, (homeSide ? homeW : 0) - 132)}px` }} />
-            <button className="icon-btn" title="Back" disabled={!store.canBack(chatState)} onClick={() => store.back()}><ArrowLeft size={15} /></button>
-            <button className="icon-btn" title="Forward" disabled={!store.canForward(chatState)} onClick={() => store.forward()}><ArrowRight size={15} /></button>
-            <span className="toolbar-title">{activeChat(chatState).items.length ? activeChat(chatState).title : ''}</span>
-            <button className="view-toggle" title="Open the IDE in a new window (Ctrl+E)" onClick={() => goIde()}>
-              IDE <ArrowUpRight size={13} />
-            </button>
-            <button className="icon-btn" title="More" onClick={(e) => setMoreMenu(e.currentTarget)}><Ellipsis size={16} /></button>
-            <button className="icon-btn" title="Open Kestrel in the IDE" onClick={() => goIde({ action: 'agent' })}><PanelRight size={16} /></button>
-          </div>
-        </>
+      <TitleBar menus={menus} center={IDE ? null : <Tabs value={settingsOpen ? null : mainView} onChange={switchTab} />} />
+
+      {!settingsOpen && isChat && (
+        <div className="toolbar">
+          <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
+          <button className="icon-btn" title="Search (Ctrl+P)" onClick={() => setPalette('files')}><Search size={15} /></button>
+          <span style={{ flex: `0 0 ${Math.max(0, (homeSide ? homeW : 0) - 132)}px` }} />
+          <button className="icon-btn" title="Back" disabled={!store.canBack(chatState)} onClick={() => store.back()}><ArrowLeft size={15} /></button>
+          <button className="icon-btn" title="Forward" disabled={!store.canForward(chatState)} onClick={() => store.forward()}><ArrowRight size={15} /></button>
+          <span className="toolbar-title">{activeChat(chatState).items.length ? activeChat(chatState).title : ''}</span>
+          <button className="icon-btn" title="New Chat (Ctrl+N)" onClick={newChat}><Plus size={17} /></button>
+          <button className="icon-btn" title="More" onClick={(e) => setMoreMenu(e.currentTarget)}><Ellipsis size={16} /></button>
+        </div>
+      )}
+      {!settingsOpen && inCode && (
+        <div className="toolbar code-toolbar">
+          <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" disabled={!workspace} onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
+          <button className="icon-btn" title="Go to File (Ctrl+P)" disabled={!workspace} onClick={() => setPalette('files')}><Search size={15} /></button>
+          <span className="toolbar-title">{workspace ? workspace.name : 'No folder open'}</span>
+          {upgradeVisible && <button className="tb-upgrade" onClick={() => setSettingsOpen('plan')}>Upgrade</button>}
+          <button className="icon-btn" title="New Chat (Ctrl+N)" onClick={newChat}><Plus size={17} /></button>
+          <button className="icon-btn" title="Toggle Terminal (Ctrl+`)" style={panelOpen ? { color: '#fff' } : null} onClick={() => setPanelOpen((o) => !o)}><PanelBottom size={16} /></button>
+          <button className="icon-btn" title="Toggle Super Panel (Ctrl+Alt+B)" style={agentOpen && workspace ? { color: '#fff' } : null} onClick={() => setAgentOpen((o) => !o)}><MessageSquare size={15} /></button>
+          <button className="icon-btn" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen('general')}><SettingsIcon size={16} /></button>
+        </div>
       )}
 
-      {settingsOpen ? (
+      {settingsOpen && (
         <div className="body">
           <SettingsPage info={info} settings={settings} onChange={updateSettings} onBack={() => setSettingsOpen(null)} initialTab={settingsOpen} commands={commands} onLogin={connectApi} onProjectRules={editProjectRules} />
         </div>
-      ) : isHome ? (
-        <div className="body">
+      )}
+
+      {!IDE && (
+        <div className="body" style={show(isChat)}>
           {homeSide && (
             <>
               <HomeSidebar
@@ -576,13 +630,15 @@ export default function App() {
               : <ChatView ref={homeChatRef} variant="home" {...chatProps} />}
           </main>
         </div>
-      ) : (
-        <div className="body">
+      )}
+
+      {codeMounted && (
+        <div className="body" style={show(inCode)}>
           {workspace && <div className="activitybar glass-pane">
             <button className={'act' + (view === 'explorer' ? ' active' : '')} title="Explorer (Ctrl+Shift+E)" onClick={() => setView((v) => (v === 'explorer' ? null : 'explorer'))}><Files size={20} /></button>
             <button className={'act' + (view === 'search' ? ' active' : '')} title="Search (Ctrl+Shift+F)" onClick={() => { setView((v) => (v === 'search' ? null : 'search')); setSearchFocus((n) => n + 1); }}><Search size={20} /></button>
             <button className={'act' + (view === 'git' ? ' active' : '')} title="Source Control (Ctrl+Shift+G)" onClick={() => setView((v) => (v === 'git' ? null : 'git'))}><GitBranch size={20} />{gitCount > 0 && <span className="badge">{gitCount > 99 ? '99+' : gitCount}</span>}</button>
-            <button className={'act' + (agentOpen ? ' active' : '')} title="Kestrel Agent (Ctrl+I)" onClick={() => setAgentOpen((o) => !o)}><Bot size={20} /></button>
+            <button className={'act' + (agentOpen ? ' active' : '')} title="Super Agent Panel (Ctrl+I)" onClick={() => setAgentOpen((o) => !o)}><Bot size={20} /></button>
             <button className={'act' + (panelOpen ? ' active' : '')} title="Terminal (Ctrl+`)" onClick={() => setPanelOpen((o) => !o)}><TerminalSquare size={20} /></button>
             <div className="spacer" />
             <button className="act" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen('general')}><SettingsIcon size={20} /></button>
@@ -606,7 +662,6 @@ export default function App() {
                 ) : (
                   <SearchPanel workspace={workspace} onOpenAt={openFile} focusKey={searchFocus} />
                 )}
-                {!workspace && view === 'explorer' && <div style={{ padding: 14 }}><button className="btn light" style={{ width: '100%' }} onClick={() => pickFolder()}>Open Folder</button></div>}
               </div>
               <div className={'resizer' + (dragSide ? ' dragging' : '')} onMouseDown={startSide} />
             </>
@@ -618,6 +673,7 @@ export default function App() {
                 settings={settings} workspace={workspace}
                 onOpenFolder={() => pickFolder()} onClone={cloneRepo} onSsh={connectSsh} onOpenRecent={openRecent}
                 onUpgrade={() => setSettingsOpen('plan')} onFiles={() => setPalette('files')} onChat={showAgent} onTerminal={() => setPanelOpen(true)}
+                onNewProject={newProject}
               />
             )}
             <div style={{ display: tabs.length ? 'flex' : 'none', flex: 1, minHeight: 0, flexDirection: 'column' }}>
@@ -638,13 +694,20 @@ export default function App() {
         </div>
       )}
 
-      {IDE && <div className="statusbar">
+      {!IDE && (mainView === 'image' || mainView === 'video') && !settingsOpen && (
+        <div className="body"><Studio key={mainView} kind={mainView} settings={settings} seed={studioSeed?.kind === mainView ? studioSeed : null} onToast={toast} onConnect={() => setSettingsOpen('studio')} onToChat={imageToChat} /></div>
+      )}
+      {!IDE && mainView === 'agent' && !settingsOpen && (
+        <div className="body"><AgentSoon settings={settings} onChange={updateSettings} onTab={switchTab} /></div>
+      )}
+
+      {inCode && !settingsOpen && <div className="statusbar">
         <span className="item"><GitBranch size={12} /> {workspace ? workspace.name : 'No folder'}</span>
-        {!isHome && active && <span className="item">{languageFor(active)}</span>}
+        {active && <span className="item">{languageFor(active)}</span>}
         <span className="spacer" />
         <button className="item" onClick={() => (settings.configured ? setSettingsOpen('server') : connectApi())} title="Model server">
           {settings.configured ? <CircleCheck size={12} color="var(--ok)" /> : <CircleAlert size={12} color="var(--warn)" />}
-          {settings.configured ? (settings.provider === 'anthropic' ? 'Anthropic API' : 'KSTRL API') : 'Log in'}
+          {settings.configured ? ({ anthropic: 'Anthropic API', openai: 'OpenAI API', grok: 'Grok API' }[settings.provider] || 'Super API') : 'Log in'}
         </button>
         <button className="item" onClick={() => setSettingsOpen('server')}><Sparkles size={12} color="var(--accent)" /><span>{modelLabel(info, settings)}</span></button>
         {update?.status === 'downloading' && <span className="item">Downloading update {update.percent ?? 0}%</span>}
@@ -657,12 +720,12 @@ export default function App() {
         <div className="overlay center">
           <div className="update-prompt glass-strong">
             <img src="./icon.png" alt="" />
-            <h3>{update.status === 'ready' ? `KSTRL ${update.version} is ready` : update.status === 'error' ? 'The update didn\u2019t work' : 'Update available'}</h3>
+            <h3>{update.status === 'ready' ? `Super ${update.version} is ready` : update.status === 'error' ? 'The update didn\u2019t work' : 'Update available'}</h3>
             <p>{update.status === 'error'
               ? <>{update.error || 'Something went wrong.'} You can download the new version from the releases page instead.</>
-              : update.status === 'downloading' ? <>Downloading KSTRL {update.version}… KSTRL restarts by itself when it’s done.</>
+              : update.status === 'downloading' ? <>Downloading Super {update.version}… Super restarts by itself when it’s done.</>
               : update.status === 'ready' ? <>Restart to finish updating. Chats in progress will stop.</>
-              : <>KSTRL {update.version} is out — you have {update.current}. {update.manual ? 'Download it from the releases page.' : 'Update now and KSTRL restarts in the new version.'}</>}</p>
+              : <>Super {update.version} is out — you have {update.current}. {update.manual ? 'Download it from the releases page.' : 'Update now and Super restarts in the new version.'}</>}</p>
             {update.status === 'downloading' && <div className="up-bar"><div style={{ width: `${update.percent ?? 0}%` }} /></div>}
             <div className="up-row">
               <button className="btn ghost" onClick={() => { setUpdateDismissed(update.version); setUpdateTried(false); }}>{update.status === 'downloading' ? 'Hide' : 'Later'}</button>
@@ -682,16 +745,18 @@ export default function App() {
             ['Command Palette', () => setPalette('commands')],
             ['Model Server', () => setSettingsOpen('server')],
             ['Settings', () => setSettingsOpen('general')],
-            ['Open IDE Window', () => goIde()],
+            ['Open Code', () => goIde()],
             ['Open Terminal', () => goIde({ action: 'terminal' })],
-            ['About KSTRL', () => setSettingsOpen('about')],
+            ['Create an Image', () => switchTab('image')],
+            ['Make a Video', () => switchTab('video')],
+            ['About Super', () => setSettingsOpen('about')],
           ].map(([label, run]) => (
             <button key={label} className="opt" onClick={() => { setMoreMenu(null); run(); }}><div className="n" style={{ fontFamily: 'var(--sans)', fontWeight: 500 }}>{label}</div></button>
           ))}
         </Popover>
       )}
       {palette && <Palette mode={palette} files={files} commands={commands} onClose={() => setPalette(null)} onOpenFile={openFile} />}
-      {connectOpen && <AuthScreen settings={settings} initial={connectOpen} onClose={() => setConnectOpen(false)} onDone={(a, how) => toast(how === 'key' ? 'Connected — you’re ready to chat' : how === 'signup' ? `Welcome to KSTRL, ${a?.name || a?.email}` : `Logged in as ${a?.email}`)} />}
+      {connectOpen && <AuthScreen settings={settings} initial={connectOpen} onClose={() => setConnectOpen(false)} onDone={(a, how) => toast(how === 'key' ? 'Connected — you’re ready to chat' : how === 'signup' ? `Welcome to Super, ${a?.name || a?.email}` : `Logged in as ${a?.email}`)} />}
       {dialog && <InputDialog {...dialog} onClose={() => setDialog(null)} onError={(e) => toast(cleanErr(e))} />}
       {diff && <DiffModal diff={diff} onClose={() => setDiff(null)} onOpenFile={openFile} />}
       <div className="toast-wrap">{toasts.map((t) => <div key={t.id} className="toast glass-strong">{t.text}</div>)}</div>

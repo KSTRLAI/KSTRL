@@ -158,7 +158,7 @@ export default function Explorer({ workspace, activePath, onOpenFile, onToast, o
           {menu.entry.dir && <button className="item" onClick={() => startNew('new-file', menu.entry.path)}>New File…</button>}
           {menu.entry.dir && <button className="item" onClick={() => startNew('new-dir', menu.entry.path)}>New Folder…</button>}
           {!menu.entry.dir && <button className="item" onClick={() => { onOpenFile(menu.entry.path); setMenu(null); }}>Open</button>}
-          {!menu.entry.dir && <button className="item" onClick={() => { onAddToChat(menu.entry.path); setMenu(null); }}>Add to Kestrel Chat <span className="kbd">@</span></button>}
+          {!menu.entry.dir && <button className="item" onClick={() => { onAddToChat(menu.entry.path); setMenu(null); }}>Add to Super Chat <span className="kbd">@</span></button>}
           <div className="sep" />
           <button className="item" onClick={() => { api.shell.reveal(menu.entry.path); setMenu(null); }}>Reveal in File Explorer</button>
           <button className="item" onClick={() => { navigator.clipboard.writeText(menu.entry.path); setMenu(null); }}>Copy Relative Path</button>

@@ -58,8 +58,8 @@ const EditorArea = forwardRef(function EditorArea({ tabs, active, onActivate, on
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => activeRef.current && onSave(activeRef.current));
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => openInline());
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL, () => onAddSelection());
-    editor.addAction({ id: 'kstrl.inline', label: 'Kestrel: Edit Selection (Ctrl+K)', contextMenuGroupId: '0_kestrel', contextMenuOrder: 1, run: () => openInline() });
-    editor.addAction({ id: 'kstrl.addchat', label: 'Kestrel: Add Selection to Chat (Ctrl+L)', contextMenuGroupId: '0_kestrel', contextMenuOrder: 2, run: () => onAddSelection() });
+    editor.addAction({ id: 'kstrl.inline', label: 'Super: Edit Selection (Ctrl+K)', contextMenuGroupId: '0_kestrel', contextMenuOrder: 1, run: () => openInline() });
+    editor.addAction({ id: 'kstrl.addchat', label: 'Super: Add Selection to Chat (Ctrl+L)', contextMenuGroupId: '0_kestrel', contextMenuOrder: 2, run: () => onAddSelection() });
 
     const sub = editor.onDidChangeModelContent(() => activeRef.current && onDirtyChange(activeRef.current, isDirty(activeRef.current)));
     return () => { sub.dispose(); editor.dispose(); };
@@ -202,7 +202,7 @@ const EditorArea = forwardRef(function EditorArea({ tabs, active, onActivate, on
                     }}
                   />
                 </div>
-                <div className="row"><span className="hint">{inline.phase === 'busy' ? 'Kestrel is writing…' : 'Enter to generate · Esc to cancel'}</span></div>
+                <div className="row"><span className="hint">{inline.phase === 'busy' ? 'Super is writing…' : 'Enter to generate · Esc to cancel'}</span></div>
               </>
             )}
           </div>

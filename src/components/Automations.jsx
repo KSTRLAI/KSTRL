@@ -3,7 +3,7 @@ import { Plus, Play, Pencil, Trash2, Bot, Clock, Folder, X, Zap } from 'lucide-r
 
 const SCHEDULES = [
   ['manual', 'Only when I run it'],
-  ['startup', 'When KSTRL starts'],
+  ['startup', 'When Super starts'],
   ['hourly', 'Every hour'],
   ['daily', 'Every day at…'],
   ['weekdays', 'Weekdays at…'],
@@ -18,7 +18,7 @@ export function describeSchedule(a) {
 
 const base = (p) => (p ? p.split(/[\\/]/).pop() : 'No project');
 
-// Decides which automations are due. Runs every 30s while KSTRL is open.
+// Decides which automations are due. Runs every 30s while Super is open.
 export function useAutomationScheduler(settings, run) {
   const ref = useRef({ settings, run, started: false });
   ref.current.settings = settings;
@@ -57,7 +57,7 @@ function Editor({ initial, info, settings, onSave, onCancel }) {
     <div className="auto-editor glass-strong">
       <div className="auto-ed-head"><span className="label">{initial.name ? 'Edit automation' : 'New automation'}</span><button className="icon-btn" onClick={onCancel}><X size={15} /></button></div>
       <input className="input" autoFocus placeholder="Name, e.g. Morning dependency check" value={a.name} onChange={(e) => up({ name: e.target.value })} />
-      <textarea className="input" rows={4} placeholder="What should Kestrel do? e.g. Check for outdated npm packages, update the safe ones, run the tests and summarize what changed." value={a.prompt} onChange={(e) => up({ prompt: e.target.value })} />
+      <textarea className="input" rows={4} placeholder="What should Super do? e.g. Check for outdated npm packages, update the safe ones, run the tests and summarize what changed." value={a.prompt} onChange={(e) => up({ prompt: e.target.value })} />
       <div className="auto-grid">
         <label><span className="label">Project</span>
           <select className="input" value={a.project || ''} onChange={(e) => up({ project: e.target.value || null })}>
@@ -83,7 +83,7 @@ function Editor({ initial, info, settings, onSave, onCancel }) {
           </select>
         </label>
       </div>
-      <div className="auto-note">Scheduled runs happen while KSTRL is open. In Build mode, commands still ask for approval unless auto-run is on in Settings → Agents.</div>
+      <div className="auto-note">Scheduled runs happen while Super is open. In Build mode, commands still ask for approval unless auto-run is on in Settings → Agents.</div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
         <button className="btn" onClick={onCancel}>Cancel</button>
         <button className="btn light" disabled={!a.name.trim() || !a.prompt.trim()} onClick={() => onSave({ ...a, name: a.name.trim(), prompt: a.prompt.trim() })}>Save</button>
@@ -111,7 +111,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
         <div className="auto-head">
           <div>
             <h1 className="set-title" style={{ margin: 0 }}>Automations</h1>
-            <div className="set-note">Let Kestrel do recurring work for you on a schedule.</div>
+            <div className="set-note">Let Super do recurring work for you on a schedule.</div>
           </div>
           {!editing && <button className="btn light" onClick={() => setEditing(blank())}><Plus size={14} /> New Automation</button>}
         </div>

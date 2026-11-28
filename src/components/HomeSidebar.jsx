@@ -43,9 +43,9 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
   const loose = s.chats.filter((c) => !c.project && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())));
 
   const steps = [
-    { done: !!settings.configured, label: 'Log in to KSTRL', action: 'Log in', run: onServer, Icon: LogIn },
+    { done: !!settings.configured, label: 'Log in to Super', action: 'Log in', run: onServer, Icon: LogIn },
     { done: !!workspace || (settings.recentFolders || []).length > 0, label: 'Open a project', action: 'Open a Project', run: onOpenFolder, Icon: FolderOpen },
-    { done: !!settings.onboarded, label: 'Send your first message', action: 'Ask Kestrel', run: onNewChat, Icon: SquarePen },
+    { done: !!settings.onboarded, label: 'Send your first message', action: 'Ask Super', run: onNewChat, Icon: SquarePen },
   ];
   const doneCount = steps.filter((x) => x.done).length;
   const next = steps.find((x) => !x.done);
@@ -136,7 +136,7 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
           <Avatar size={28} />
           <span className="name">{settings.loggedIn ? (settings.account?.email || settings.account?.name || 'Connected with an API key') : 'Not logged in'}</span>
         </button>
-        {(update?.status === 'ready' || update?.status === 'available') && <button className="btn grad update-btn" title={`KSTRL ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={13} /> Update</button>}
+        {(update?.status === 'ready' || update?.status === 'available') && <button className="btn grad update-btn" title={`Super ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={13} /> Update</button>}
         <button className="icon-btn" title="Settings (Ctrl+,)" onClick={onSettings}><SettingsIcon size={15} /></button>
       </div>
       {acct && (
@@ -160,7 +160,7 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
               [MessageCircle, 'Contact Us', '', () => window.kstrl.shell.openExternal(SITE)],
               '-',
               ...(settings.loggedIn ? [[LogOut, 'Log Out', '', async () => { await window.kstrl.auth.logout(); onToast?.('Logged out'); }]] : [[LogIn, 'Log In', '', () => onLogin('login')], [UserPlus, 'Sign Up', '', () => onLogin('signup')]]),
-              [Power, 'Quit KSTRL', '', () => window.close()],
+              [Power, 'Quit Super', '', () => window.close()],
             ].map((it, i) => it === '-' ? <div key={i} className="acct-sep" /> : (
               <button key={it[1]} className="acct-item" onClick={() => { setAcct(null); it[3](); }}>
                 {React.createElement(it[0], { size: 16 })}

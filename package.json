@@ -1,8 +1,8 @@
 {
   "name": "kstrl",
-  "productName": "KSTRL",
-  "version": "1.10.1",
-  "description": "KSTRL \u2014 the AI coding environment powered by the Colossus models.",
+  "productName": "Super",
+  "version": "2.0.0",
+  "description": "Super \u2014 chat, code, images and video in one AI app, powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
   "private": true,
@@ -42,8 +42,8 @@
   },
   "build": {
     "appId": "ai.kstrl.app",
-    "productName": "KSTRL",
-    "copyright": "Copyright \u00a9 2026 KSTRL",
+    "productName": "Super",
+    "copyright": "Copyright \u00a9 2026 Super",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -83,17 +83,17 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "KSTRL",
+      "shortcutName": "Super",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "artifactName": "KSTRL-Setup.${ext}"
+      "artifactName": "Super-Setup.${ext}"
     },
     "asarUnpack": [
       "node_modules/node-pty/**"
     ],
     "npmRebuild": false,
     "portable": {
-      "artifactName": "KSTRL-Portable.${ext}"
+      "artifactName": "Super-Portable.${ext}"
     },
     "publish": [
       {
@@ -122,17 +122,17 @@
         }
       ],
       "icon": "build/icon.png",
-      "category": "public.app-category.developer-tools",
+      "category": "public.app-category.productivity",
       "identity": "-",
-      "artifactName": "KSTRL-mac-${arch}.${ext}",
+      "artifactName": "Super-mac-${arch}.${ext}",
       "files": [
         "!node_modules/node-pty/prebuilds/win32-*/**",
         "!node_modules/node-pty/third_party/**"
       ]
     },
     "dmg": {
-      "title": "KSTRL",
-      "artifactName": "KSTRL-mac-${arch}.${ext}"
+      "title": "Super",
+      "artifactName": "Super-mac-${arch}.${ext}"
     }
   },
   "optionalDependencies": {

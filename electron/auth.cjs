@@ -1,8 +1,8 @@
-// KSTRL account: log in through the website and get the plan and daily usage from the server.
+// Super account: log in through the website and get the plan and daily usage from the server.
 //
 // 1. Log in opens  {SITE}app-login?state=…&redirect_uri=kstrl://auth
 // 2. The website (if the user is logged in there) redirects to  kstrl://auth?state=…&key=<api key>
-// 3. KSTRL checks the state, stores the key (encrypted) and asks the API who this is:
+// 3. Super checks the state, stores the key (encrypted) and asks the API who this is:
 //      GET {api}/v1/kstrl/account  (Authorization: Bearer <key>)
 //      → { name, email, plan: 'free'|'max', usage: { used, limit, resetsAt } }
 // See docs/website-login.md for the full contract.
@@ -135,7 +135,7 @@ async function discover() {
   return null;
 }
 
-// At startup (and from Settings → KSTRL → Find Launch): connect to Launch if KSTRL has no server yet.
+// At startup (and from Settings → Super → Find Launch): connect to Launch if Super has no server yet.
 async function autoConnect(force = false) {
   const s = settings.load();
   if (s.provider !== 'unsloth' && !force) return null;
@@ -149,10 +149,10 @@ async function autoConnect(force = false) {
   return url;
 }
 
-// ---- KSTRL's own sign-up / log-in screen ----
+// ---- Super's own sign-up / log-in screen ----
 //   POST {api}/v1/kstrl/auth/signup  { name, email, password, install_id } → { key, name, email, plan }
 //   POST {api}/v1/kstrl/auth/login   { email, password, install_id }       → { key, name, email, plan }
-// The password goes straight to the API over the network and is never stored by KSTRL; only the returned key is (encrypted).
+// The password goes straight to the API over the network and is never stored by Super; only the returned key is (encrypted).
 async function account(kind, { name = '', email = '', password = '', url = '' } = {}) {
   const s = settings.load();
   email = String(email).trim();
@@ -174,11 +174,11 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
       body: JSON.stringify({ name: String(name).trim().slice(0, 80), email, password: String(password), install_id: installId }),
       signal: AbortSignal.timeout(20000),
     });
-  } catch { return { ok: false, error: 'Couldn\'t reach the KSTRL server. Check your connection and try again.', needsUrl: !settings.getUnsloth().url }; }
+  } catch { return { ok: false, error: 'Couldn\'t reach the Super server. Check your connection and try again.', needsUrl: !settings.getUnsloth().url }; }
   let j = null;
   try { j = await res.json(); } catch {}
   if (!res.ok) {
-    if (res.status === 404 || res.status === 405) return { ok: false, error: 'This server doesn\'t support KSTRL accounts yet.' };
+    if (res.status === 404 || res.status === 405) return { ok: false, error: 'This server doesn\'t support Super accounts yet.' };
     return { ok: false, error: (j && j.error && (j.error.message || j.error)) || `Server error (${res.status})`, code: j && j.error && j.error.code };
   }
   if (!j || typeof j.key !== 'string' || !j.key.trim()) return { ok: false, error: 'The server didn\'t send a key.' };

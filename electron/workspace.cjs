@@ -139,7 +139,7 @@ function runCommand(command, { timeoutMs = 120000, onData } = {}) {
     };
     child.stdout.on('data', push);
     child.stderr.on('data', push);
-    const timer = setTimeout(() => { push(`\n[KSTRL] Command timed out after ${timeoutMs / 1000}s and was stopped.\n`); child.kill(); }, timeoutMs);
+    const timer = setTimeout(() => { push(`\n[Super] Command timed out after ${timeoutMs / 1000}s and was stopped.\n`); child.kill(); }, timeoutMs);
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, output: out + String(e) }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, output: out }); });
   });

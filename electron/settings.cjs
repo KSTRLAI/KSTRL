@@ -153,6 +153,13 @@ function getOpenAI() {
   return getUnsloth();
 }
 
+// Keys for the Image and Video studios (they always talk to OpenAI / xAI directly, whatever chat uses).
+function mediaKey(p) {
+  load();
+  if (p === 'grok') return { url: process.env.SUPER_XAI_URL || GROK_URL, key: process.env.XAI_API_KEY || unseal(cache.grokKeyEnc) || '' };
+  return { url: process.env.SUPER_OPENAI_URL || 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY || unseal(cache.openaiKeyEnc) || '' };
+}
+
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function daily() {
@@ -229,4 +236,4 @@ function addRecent(folder) {
   save();
 }
 
-module.exports = { load, update, getApiKey, getUnsloth, getOpenAI, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };
+module.exports = { load, update, getApiKey, getUnsloth, getOpenAI, mediaKey, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };

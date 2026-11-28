@@ -98,7 +98,7 @@ class Store:
             r["usage_id"] = r["hash"]
         return r
 
-    # ---- accounts (email + password, for the KSTRL sign-up / log-in screen) ----
+    # ---- accounts (email + password, for the Super sign-up / log-in screen) ----
     @staticmethod
     def hash_pw(password: str, salt: bytes | None = None) -> str:
         salt = salt or secrets.token_bytes(16)

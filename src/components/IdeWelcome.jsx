@@ -1,21 +1,21 @@
 import React from 'react';
-import { FolderOpen, GitBranchPlus, SquareTerminal, FileSearch, MessageSquarePlus, TerminalSquare } from 'lucide-react';
+import { FolderOpen, FolderPlus, GitBranchPlus, SquareTerminal, FileSearch, MessageSquarePlus, TerminalSquare } from 'lucide-react';
 
 const base = (p) => p.split(/[\\/]/).pop();
 
-// Empty IDE window, Cursor-style: wordmark, plan line and three action cards.
-export default function IdeWelcome({ settings, workspace, onOpenFolder, onClone, onSsh, onOpenRecent, onUpgrade, onFiles, onChat, onTerminal }) {
+// Empty Code tab: wordmark, plan line and action cards.
+export default function IdeWelcome({ settings, workspace, onOpenFolder, onClone, onSsh, onOpenRecent, onUpgrade, onFiles, onChat, onTerminal, onNewProject }) {
   const max = settings.usageToday?.plan === 'max';
   const cards = workspace
-    ? [[FileSearch, 'Go to file', onFiles], [MessageSquarePlus, 'Ask Kestrel', onChat], [TerminalSquare, 'New terminal', onTerminal]]
-    : [[FolderOpen, 'Open project', onOpenFolder], [GitBranchPlus, 'Clone repo', onClone], [SquareTerminal, 'Connect via SSH', onSsh]];
+    ? [[FileSearch, 'Go to file', onFiles], [MessageSquarePlus, 'Ask Super', onChat], [TerminalSquare, 'New terminal', onTerminal]]
+    : [[FolderPlus, 'New project', onNewProject], [FolderOpen, 'Open project', onOpenFolder], [GitBranchPlus, 'Clone repo', onClone], [SquareTerminal, 'Connect via SSH', onSsh]];
   const recent = workspace ? [] : (settings.recentFolders || []).slice(0, 5);
   return (
     <div className="ide-welcome">
       <div className="ide-welcome-inner">
-        <div className="ide-brand"><img src="./logo.png" alt="" /><span className="wm">KSTRL</span></div>
+        <div className="ide-brand"><img src="./logo.png" alt="" /><span className="wm">Super</span></div>
         <div className="ide-plan">
-          {max ? 'KSTRL MAX' : <>Free Plan · <button onClick={onUpgrade}>Upgrade</button></>}
+          {max ? 'Super MAX' : <>Free Plan · <button onClick={onUpgrade}>Upgrade</button></>}
         </div>
         <div className="ide-cards">
           {cards.map(([I, t, run]) => (

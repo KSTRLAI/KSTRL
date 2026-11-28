@@ -1,4 +1,4 @@
-"""Launch's window: a KSTRL-style web UI served from 127.0.0.1 and shown in an app window (Microsoft Edge app mode).
+"""Launch's window: a Super-style web UI served from 127.0.0.1 and shown in an app window (Microsoft Edge app mode).
 
 Launch.exe starts a private control server on a random local port (only this PC, and every request must carry
 a per-run token), opens webui/index.html in a chromeless Edge window, and closes when that window closes.
@@ -187,7 +187,7 @@ def start_server(o: dict):
     if not port_free(host, port):
         who = port_owner(port)
         raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Launch or another AI server. "
-                       "Close it, or pick another port below and press Save & restart (then use the new address in KSTRL).")
+                       "Close it, or pick another port below and press Save & restart (then use the new address in Super).")
     args = ["serve", *([model] if model else []), "--port", str(port), "--host", host, "--ctx", str(ctx)] + ([] if auth else ["--no-auth"])
     STOPPING = False
     sv.update(starting=True, running=False, url=None, model=None, error=None, public=public, auth=auth, port=port)
@@ -320,7 +320,7 @@ def start_tunnel():
 
 
 def publish_address():
-    """server.json in Launch's folder: KSTRL on this PC reads it to connect (and sign up) without asking for an address."""
+    """server.json in Launch's folder: Super on this PC reads it to connect (and sign up) without asking for an address."""
     sv, tn = S["server"], S["tunnel"]
     try:
         p = B.BASE / "server.json"

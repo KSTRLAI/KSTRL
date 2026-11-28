@@ -1,4 +1,4 @@
-// Crash and error log: always written to <userData>/logs/kstrl.log; sent to the KSTRL API only if the user turns on crash reports.
+// Crash and error log: always written to <userData>/logs/kstrl.log; sent to the Super API only if the user turns on crash reports.
 const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -48,7 +48,7 @@ function init() {
   process.on('unhandledRejection', (e) => report('main', e));
   app.on('render-process-gone', (_e, _wc, d) => report('renderer', new Error(`Window crashed (${d.reason}, exit ${d.exitCode})`)));
   app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') report('process', new Error(`${d.type} process gone (${d.reason})`)); });
-  write('INFO', 'app', `KSTRL ${app.getVersion()} started on ${process.platform} ${os.release()}`);
+  write('INFO', 'app', `Super ${app.getVersion()} started on ${process.platform} ${os.release()}`);
 }
 
 module.exports = { init, report, log: (source, message) => write('info', source, message), logsDir: dir, lastError: () => lastError };
