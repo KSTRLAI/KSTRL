@@ -265,12 +265,19 @@ def discover(q: str):
         mid = m.get("id") or m.get("modelId") or ""
         low = mid.lower()
         lora = bool(tags & {"peft", "lora"}) or "lora" in mid.lower()
-        quant = bool(tags & {"gguf", "awq", "gptq", "mlx", "onnx", "exl2", "fp8", "bitsandbytes"}) or any(x in low for x in ("gguf", "-awq", "gptq", "bnb", "4bit", "8bit", "-mlx", "fp8", "exl2", "onnx"))
+        # Only flag what the engine really can't read. bitsandbytes 4/8-bit (Unsloth's -bnb-4bit uploads) works; a repo with
+        # safetensors weights works even if it also carries GGUF/ONNX extras. When unsure, allow it — the download checks the real files.
+        has_st = bool(tags & {"safetensors", "pytorch"})
+        only_other = bool(tags & {"gguf", "mlx", "onnx", "exl2"}) and not has_st
+        other_quant = bool(tags & {"awq", "gptq", "fp8", "exl2", "compressed-tensors"}) or any(x in low for x in ("-awq", "gptq", "-fp8", "exl2", "-mlx"))
+        quant = only_other or other_quant
         arch = next((t for t in tags if t in ARCHS), None)
         if lora and not arch:
             arch = "LoRA adapter"
+        if not arch and has_st and not quant:
+            arch = None  # unknown architecture tag: let the user try; the engine says clearly if it can't run it
         out.append({"id": mid, "downloads": m.get("downloads", 0), "likes": m.get("likes", 0), "gated": bool(m.get("gated")),
-                    "supported": (not quant or lora) and arch is not None, "arch": arch, "quant": quant and not lora})
+                    "supported": (not quant or lora), "unknown": arch is None and not quant, "arch": arch, "quant": quant and not lora})
     return out
 
 
@@ -317,12 +324,12 @@ def add_folder(path: str | None = None) -> str:
             raise ApiError("That folder needs a config.json and .safetensors (or pytorch_model.bin) weights — a Hugging Face model folder. "
                            "LoRA adapter folders (adapter_config.json) work too.")
         try:
-            q = json.loads((src / "config.json").read_text()).get("quantization_config")
+            q = json.loads((src / "config.json").read_text()).get("quantization_config") or {}
         except ValueError:
-            q = None
-        if q:
-            raise ApiError("That model is saved 4-bit/8-bit (quantized). Save the 16-bit merged version instead "
-                           "(Unsloth: save_pretrained_merged(..., save_method='merged_16bit')).")
+            q = {}
+        if q and q.get("quant_method", "bitsandbytes") != "bitsandbytes":
+            raise ApiError(f"That model is quantized with {q.get('quant_method')}, which Launch can't read. Save it at 16-bit, or as "
+                           "bitsandbytes 4-bit (Unsloth's merged_4bit), and add that.")
         if not (src / "tokenizer.json").exists():
             raise ApiError("That folder has no tokenizer.json — save the tokenizer with the model (tokenizer.save_pretrained).")
     MODELS_DIR.mkdir(parents=True, exist_ok=True)

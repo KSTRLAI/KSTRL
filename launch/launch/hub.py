@@ -173,8 +173,9 @@ def pull(repo: str, token: str | None = None) -> Path:
         pull_adapter_base(dest, token)
         return dest
     cfg = json.loads((dest / "config.json").read_text())
-    if cfg.get("quantization_config"):
-        print("Warning: this is a pre-quantized checkpoint; the Launch engine needs the full-precision version.", flush=True)
+    qm = (cfg.get("quantization_config") or {}).get("quant_method")
+    if qm and qm != "bitsandbytes":
+        print(f"Warning: this checkpoint is quantized with {qm}, which the Launch engine can't read. Use the full-precision or -bnb-4bit version.", flush=True)
     return dest
 
 

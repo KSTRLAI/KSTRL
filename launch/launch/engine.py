@@ -78,6 +78,7 @@ class Config:
     moe_layers: list[bool] = field(default_factory=list)
     moe_inter: int = 0
     shared_expert: bool = False
+    bnb: str | None = None                # bitsandbytes checkpoint: "4bit" (NF4/FP4) or "8bit"
 
     @staticmethod
     def load(path: Path) -> "Config":
@@ -88,9 +89,10 @@ class Config:
                              "or the text version of this model if there is one.")
         if arch not in SUPPORTED:
             raise ValueError(f"Launch can't run '{arch}' models yet. Supported: {NAMES}.")
-        if c.get("quantization_config"):
-            raise ValueError("This checkpoint is pre-quantized (bitsandbytes/GPTQ/AWQ/FP8). Launch needs the regular full-precision "
-                             "version, e.g. Qwen/Qwen2.5-Coder-7B-Instruct instead of a -bnb-4bit / -AWQ / -GPTQ repo.")
+        qc = c.get("quantization_config") or {}
+        if qc and qc.get("quant_method", "bitsandbytes") != "bitsandbytes":
+            raise ValueError(f"This checkpoint is quantized with {qc.get('quant_method')}, which Launch can't read yet (it reads full-precision "
+                             "and bitsandbytes 4-bit/8-bit models, like Unsloth's). Use the regular or -bnb-4bit version.")
         heads = c["num_attention_heads"]
         head_dim = c.get("head_dim") or c["hidden_size"] // heads
         # Newer checkpoints keep rotary settings in "rope_parameters"; older ones use rope_theta + rope_scaling.
@@ -115,6 +117,7 @@ class Config:
         eos_ids = eos if isinstance(eos, list) else ([eos] if eos is not None else [])
         layers = c["num_hidden_layers"]
         cfg = Config(
+            bnb=("4bit" if qc.get("load_in_4bit") or qc.get("_load_in_4bit") else "8bit" if qc.get("load_in_8bit") or qc.get("_load_in_8bit") else None) if qc else None,
             arch=arch,
             vocab_size=c["vocab_size"],
             hidden=c["hidden_size"],
@@ -216,9 +219,11 @@ def weight_numel(path: Path) -> int:
         with open(f, "rb") as fh:
             hlen = int.from_bytes(fh.read(8), "little")
             meta = json.loads(fh.read(hlen))
+        packed = {k.split(".quant_state.")[0] for k in meta if ".quant_state." in k}
         for k, v in meta.items():
-            if k != "__metadata__":
-                n += math.prod(v["shape"])
+            if k == "__metadata__" or any(x in k for x in (".absmax", ".quant_map", ".nested_", ".quant_state.")) or k.endswith((".SCB", ".weight_format")):
+                continue
+            n += math.prod(v["shape"]) * (2 if k in packed else 1)
     if not n:
         n = sum(f.stat().st_size for f in path.glob("pytorch_model*.bin")) // 2
     return n
@@ -251,7 +256,7 @@ def _pick_device(want, cfg, path, max_ctx, force):
             if cfg.norm_kind == "gemma" and not bf16:
                 dtype = torch.float32  # Gemma overflows in fp16
             el = 4 if dtype == torch.float32 else 2
-            size = (numel + kv) * el + 400 * 2**20
+            size = numel * (0.55 if cfg.bnb == "4bit" else el) + kv * el + 400 * 2**20  # bitsandbytes 4-bit stays 4-bit on the GPU
             q_size = numel + kv * el + big * el + 600 * 2**20  # 8-bit weights + the biggest matrix dequantized
             free, _ = torch.cuda.mem_get_info()
             if size <= free * 0.95 and force != "int8":
@@ -324,7 +329,76 @@ class QW:
         return self.q.shape
 
 
+class QW4:
+    """A bitsandbytes 4-bit (NF4/FP4) matrix kept packed on the GPU: two 4-bit codes per byte, one scale per block.
+    About a quarter of bf16's memory; expanded a slice of rows at a time inside each matmul."""
+    __slots__ = ("p", "qmap", "absmax", "bs")
+
+    def __init__(self, p, qmap, absmax, bs):
+        self.p, self.qmap, self.absmax, self.bs = p, qmap, absmax, bs  # p [rows, cols/2] uint8, absmax [rows, cols/bs]
+
+    @property
+    def shape(self):
+        return (self.p.shape[0], self.p.shape[1] * 2)
+
+    def to(self, device) -> "QW4":
+        return QW4(self.p.to(device), self.qmap.to(device), self.absmax.to(device), self.bs)
+
+    def deq(self, dtype, r0=0, r1=None) -> torch.Tensor:
+        p = self.p[r0:r1]
+        idx = torch.stack((p >> 4, p & 15), -1).view(p.shape[0], -1).long()
+        v = self.qmap.to(dtype)[idx]
+        return (v.view(p.shape[0], -1, self.bs) * self.absmax[r0:r1].to(dtype)[:, :, None]).view(p.shape[0], -1)
+
+    def rows(self, idx, dtype) -> torch.Tensor:
+        return QW4(self.p[idx].reshape(-1, self.p.shape[1]), self.qmap, self.absmax[idx].reshape(-1, self.absmax.shape[1]), self.bs).deq(dtype).view(*idx.shape, -1)
+
+    def split(self, sizes, dim=0):
+        return [QW4(p, self.qmap, a, self.bs) for p, a in zip(self.p.split(sizes), self.absmax.split(sizes))]
+
+    def chunk(self, n, dim=0):
+        return [QW4(p, self.qmap, a, self.bs) for p, a in zip(self.p.chunk(n), self.absmax.chunk(n))]
+
+
+def bnb_load(raw: dict) -> dict:
+    """bitsandbytes tensors → {name: float tensor | ("4bit", packed, quant_map, absmax[float], blocksize, shape)}."""
+    states = {k.split(".quant_state.")[0]: k for k in raw if ".quant_state." in k}
+    out = {}
+    for k, t in raw.items():
+        if any(x in k for x in (".absmax", ".quant_map", ".nested_", ".quant_state.")) or k.endswith((".SCB", ".weight_format")):
+            continue
+        if k in states:
+            qs = json.loads(bytes(raw[states[k]].tolist()).decode())
+            absmax = raw[k + ".absmax"]
+            if k + ".nested_absmax" in raw:  # double quantization: the block scales are themselves 8-bit
+                nb = qs["nested_blocksize"]
+                a = raw[k + ".nested_quant_map"].float()[absmax.long()]
+                pad = (-a.numel()) % nb
+                a = (F.pad(a, (0, pad)).view(-1, nb) * raw[k + ".nested_absmax"].float()[:, None]).view(-1)[: absmax.numel()]
+                absmax = a + qs.get("nested_offset", 0.0)
+            out[k] = ("4bit", t, raw[k + ".quant_map"].float(), absmax.float(), qs["blocksize"], tuple(qs["shape"]))
+        elif k.endswith(".weight") and k[: -len("weight")] + "SCB" in raw:  # LLM.int8: int8 rows with a scale each
+            out[k] = t.float() * (raw[k[: -len("weight")] + "SCB"].float()[:, None] / 127.0)
+        else:
+            out[k] = t
+    return out
+
+
+def unpack4(spec) -> torch.Tensor:
+    _, p, qmap, absmax, bs, shape = spec
+    pf = p.view(-1)
+    v = qmap[torch.stack((pf >> 4, pf & 15), 1).view(-1).long()]
+    n = math.prod(shape)
+    v = F.pad(v[:n], (0, (-n) % bs)).view(-1, bs) * absmax[:, None]
+    return v.view(-1)[:n].view(shape)
+
+
 def lin(x: torch.Tensor, w, b=None) -> torch.Tensor:
+    if isinstance(w, QW4):  # expand ~16M weights at a time so big matrices (lm_head) don't need a full bf16 copy
+        rows, cols = w.shape
+        step = max(1, (1 << 24) // cols)
+        out = torch.cat([F.linear(x, w.deq(x.dtype, r, r + step)) for r in range(0, rows, step)], dim=-1)
+        return out + b if b is not None else out
     return F.linear(x, w.deq(x.dtype) if isinstance(w, QW) else w, b)
 
 
@@ -524,8 +598,12 @@ class Model:
             from safetensors import safe_open
             for f in files:
                 with safe_open(str(f), framework="pt", device="cpu") as sf:
-                    for k in sf.keys():
-                        w[k] = self._place(k, sf.get_tensor(k))
+                    if self.cfg.bnb:
+                        for k, t in bnb_load({k: sf.get_tensor(k) for k in sf.keys()}).items():
+                            w[k] = self._place_bnb(k, t)
+                    else:
+                        for k in sf.keys():
+                            w[k] = self._place(k, sf.get_tensor(k))
             return w
         bins = sorted(self.path.glob("pytorch_model*.bin"))
         if not bins:
@@ -534,6 +612,15 @@ class Model:
             for k, v in torch.load(str(f), map_location="cpu", weights_only=True).items():
                 w[k] = self._place(k, v)
         return w
+
+    def _place_bnb(self, name: str, t):
+        if isinstance(t, tuple):  # 4-bit: keep it packed on the GPU when the rows line up with the blocks, else expand
+            _, p, qmap, absmax, bs, shape = t
+            if (self.device.type == "cuda" or os.environ.get("LAUNCH_KEEP4")) and not self.adapter and len(shape) == 2 and shape[1] % bs == 0:
+                rows, cols = shape
+                return QW4(p.view(rows, cols // 2), qmap, absmax.view(rows, cols // bs), bs).to(self.device)
+            t = unpack4(t)
+        return self._place(name, t)
 
     def _place(self, name: str, t: torch.Tensor):
         """Move one tensor to the device: 8-bit for big weight matrices when int8 is on, else the model dtype."""
@@ -612,7 +699,7 @@ class Model:
         if start + n > self.max_ctx:
             raise ValueError(f"Context is full ({self.max_ctx} tokens).")
         emb, idx = w["model.embed_tokens.weight"], torch.tensor(ids, device=self.device)
-        x = (emb.rows(idx, self.dtype) if isinstance(emb, QW) else emb[idx]).unsqueeze(0)  # [1, n, hidden]
+        x = (emb.rows(idx, self.dtype) if isinstance(emb, (QW, QW4)) else emb[idx]).unsqueeze(0)  # [1, n, hidden]
         if c.embed_scale != 1.0:
             x = x * torch.tensor(c.embed_scale, dtype=x.dtype)
         norm, eps = self.norm, c.eps

@@ -339,9 +339,9 @@ function pageDiscover() {
   const d = S.download, res = disc.res;
   const have = new Set((Array.isArray(lists.models) ? lists.models : []).map((m) => m.id));
   const rowFor = (id, note, info = {}) => `<div class="row"><div class="txt"><div class="t mono" style="font-size:14.5px">${esc(id)}</div><div class="d">${note}</div></div>
-    ${have.has(id) ? '<span class="pill ok">Downloaded</span>' : info.supported === false ? `<span class="pill ${info.quant ? 'bad' : 'warn'}">${info.quant ? 'Quantized — not supported' : 'Architecture not supported'}</span>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
+    ${have.has(id) ? '<span class="pill ok">Downloaded</span>' : info.supported === false ? `<span class="pill bad" title="Quantized with a format the Launch engine can't read (GGUF, AWQ, GPTQ, FP8, MLX)">Format not supported</span> <button class="btn ghost sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>Try anyway</button>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
   return `<div class="inner">
-    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Launch engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. GGUF and 4-bit uploads aren't supported — pick the original repo. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
+    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Launch engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. Full-precision and bitsandbytes 4-bit/8-bit models (like Unsloth's) work; GGUF, AWQ and GPTQ don't. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
     ${d.busy || d.error || d.done ? (d.done && !d.busy && !d.error ? `<div class="card"><div class="row"><div class="txt"><div class="t ok">Downloaded ${esc(d.done)}</div><div class="d">It's on the Models page. Map it to a Colossus model in the sidebar to use it from KSTRL.</div></div><button class="btn sm" data-go="models">Open Models</button></div></div>` : dlCard()) : ''}
     <div class="search"><input class="input" id="q" placeholder="Search models, e.g. qwen coder, gemma, phi" value="${esc(disc.q)}"><button class="btn light" data-act="search">${disc.busy ? icon('loader', 'spin sm') : icon('search', 'sm')} Search</button></div>
     <div class="card"><div class="row"><div class="txt"><div class="t">Repo id or link</div><div class="d">Paste any Hugging Face model, like owner/name.</div></div><input class="input w-md mono" id="repo" placeholder="owner/name"><button class="btn sm" data-act="pull-typed" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button></div>
@@ -349,7 +349,7 @@ function pageDiscover() {
     <div class="sub-h">${disc.q ? `Results for “${esc(disc.q)}”` : 'Popular picks'}</div>
     <div class="card">${disc.q
       ? (disc.err ? `<div class="empty err">${esc(disc.err)}</div>` : !res ? '<div class="empty">Searching…</div>' : !res.length ? '<div class="empty">No text models found.</div>' :
-          res.map((m) => rowFor(m.id, `${m.arch ? esc(m.arch) + ' · ' : ''}${fmtN(m.downloads)} downloads · ${fmtN(m.likes)} likes${m.gated ? ' · gated' : ''}`, m)).join(''))
+          res.map((m) => rowFor(m.id, `${m.arch ? esc(m.arch) + ' · ' : m.unknown ? 'architecture not tagged · ' : ''}${fmtN(m.downloads)} downloads · ${fmtN(m.likes)} likes${m.gated ? ' · gated' : ''}`, m)).join(''))
       : PICKS.map(([id, note]) => rowFor(id, esc(note))).join('')}</div></div>`;
 }
 function pageServer() {
