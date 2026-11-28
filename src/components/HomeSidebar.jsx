@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
-import { SquarePen, Search, SlidersHorizontal, Bot, ArrowUpCircle, Folder, FolderOpen, FolderPlus, ListFilter, MessageSquare, Loader2, X, Settings as SettingsIcon, Server, Check, ChevronRight, ChevronDown, Square, Sparkles } from 'lucide-react';
+import { SquarePen, Search, Blocks, Bot, ArrowUpCircle, Folder, FolderOpen, FolderPlus, ListFilter, MessageSquare, Loader2, X, Settings as SettingsIcon, Server, Check, ChevronRight, ChevronDown, Square, Sparkles } from 'lucide-react';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
@@ -18,13 +18,13 @@ function Ring({ value, total }) {
     <svg width="18" height="18" viewBox="0 0 18 18" style={{ transform: 'rotate(-90deg)' }}>
       <circle cx="9" cy="9" r={r} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="2" />
       <circle cx="9" cy="9" r={r} fill="none" stroke="url(#ringg)" strokeWidth="2" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / total)} />
-      <defs><linearGradient id="ringg" x1="0" x2="1"><stop offset="0" stopColor="#86efac" /><stop offset="1" stopColor="#4ade80" /></linearGradient></defs>
+      <defs><linearGradient id="ringg" x1="0" x2="1"><stop offset="0" stopColor="#6ee7a0" /><stop offset="1" stopColor="#34c46c" /></linearGradient></defs>
     </svg>
   );
 }
 
-export default function HomeSidebar({ settings, workspace, width, onNewChat, onOpenFolder, onNewProject, onOpenRecent, onCustomize, onSettings, onServer, onSearch, homePage, onAutomations, onChats, update, onUpdate, onShortcuts, onToast, onLogin, onSkills, onCheckUpdate }) {
-  const [acct, setAcct] = useState(null);
+export default function HomeSidebar(props) {
+  const { settings, workspace, width, onNewChat, onOpenFolder, onNewProject, onOpenRecent, onCustomize, homePage, onAutomations, onChats } = props;
   const s = useChats();
   const current = activeChat(s);
   const [filter, setFilter] = useState(null);
@@ -42,14 +42,6 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
 
   const loose = s.chats.filter((c) => !c.project && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())));
 
-  const steps = [
-    { done: !!settings.configured, label: 'Log in to Super', action: 'Log in', run: onServer, Icon: LogIn },
-    { done: !!workspace || (settings.recentFolders || []).length > 0, label: 'Open a project', action: 'Open a Project', run: onOpenFolder, Icon: FolderOpen },
-    { done: !!settings.onboarded, label: 'Send your first message', action: 'Ask Super', run: onNewChat, Icon: SquarePen },
-  ];
-  const doneCount = steps.filter((x) => x.done).length;
-  const next = steps.find((x) => !x.done);
-
   const chatRow = (c, indent) => (
     <div key={c.id} className={'hs-chat' + (c.id === current.id ? ' active' : '')} style={{ paddingLeft: indent }} onClick={() => { store.setActive(c.id); onChats(); }} title={c.title}>
       {c.running ? <Loader2 size={12} className="spin" color="var(--accent)" /> : <MessageSquare size={12} />}
@@ -59,13 +51,11 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
   );
 
   return (
-    <aside className="home-side glass-pane" style={{ width }}>
+    <aside className="home-side" style={{ width }}>
       <nav className="hs-nav">
-        <button className={'hs-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} onClick={onNewChat}><SquarePen size={16} /> New Chat <span className="kbd">{fmtKbd('Ctrl+N')}</span></button>
-        <button className="hs-item" onClick={onSearch}><Search size={16} /> Search <span className="kbd">{fmtKbd('Ctrl+P')}</span></button>
+        <button className={'hs-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New Chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New Chat</button>
         <button className={'hs-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={16} /> Automations {(settings.automations || []).some((a) => a.enabled && a.schedule?.type !== 'manual') && <span className="hs-dot" title="Scheduled automations active" />}</button>
-        <button className={'hs-item' + (homePage === 'skills' ? ' active' : '')} onClick={onSkills}><Sparkles size={16} /> Skills</button>
-        <button className="hs-item" onClick={onCustomize}><SlidersHorizontal size={16} /> Customize</button>
+        <button className={'hs-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Blocks size={16} /> Customize</button>
       </nav>
 
       {s.chats.some((c) => c.running) && (
@@ -97,7 +87,7 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
         {projects.length === 0 && loose.length === 0 && (
           <div className="hs-empty">
             No projects yet.
-            <button className="btn glass-soft" style={{ marginTop: 10, width: '100%' }} onClick={onOpenFolder}><FolderOpen size={13} /> Open Folder</button>
+            <button className="btn" style={{ marginTop: 10, width: '100%' }} onClick={onOpenFolder}><FolderOpen size={13} /> Open Folder</button>
           </div>
         )}
         {projects.map((p) => {
@@ -119,48 +109,58 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
         {loose.map((c) => chatRow(c, 14))}
       </div>
 
+      <SideFooter {...props} />
+    </aside>
+  );
+}
+
+// Bottom of the sidebar (home and settings): Getting Started while it's unfinished, then the account row.
+export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewChat, update, onUpdate, onSettings, onLogin, onToast, onShortcuts, onCheckUpdate }) {
+  const [acct, setAcct] = useState(null);
+  const steps = [
+    { done: !!settings.configured, action: 'Log In', run: onServer, Icon: LogIn },
+    { done: !!workspace || (settings.recentFolders || []).length > 0, action: 'Open a Project', run: onOpenFolder, Icon: FolderOpen },
+    { done: !!settings.onboarded, action: 'Send Your First Message', run: onNewChat, Icon: SquarePen },
+  ];
+  const doneCount = steps.filter((x) => x.done).length;
+  const next = steps.find((x) => !x.done);
+  const who = settings.loggedIn ? (settings.account?.email || settings.account?.name || 'API key') : '';
+  return (
+    <>
       {next && (
-        <div className="gs-card glass">
+        <div className="gs-card">
           <div className="gs-head"><span>Getting Started</span><span className="gs-count">{doneCount}/3 <Ring value={doneCount} total={3} /></span></div>
-          <div className="gs-steps">
-            {steps.map((x) => (
-              <div key={x.label} className={'gs-step' + (x.done ? ' done' : '')}>{x.done ? <Check size={11} /> : <span className="dot" />}{x.label}</div>
-            ))}
-          </div>
-          <button className="btn grad" style={{ width: '100%', height: 32 }} onClick={next.run}><next.Icon size={14} /> {next.action}</button>
+          <button className="btn gs-btn" onClick={next.run}><next.Icon size={14} /> {next.action}</button>
         </div>
       )}
-
       <div className="hs-user">
         <button className="hs-acct" title="Account" onClick={(e) => setAcct(acct ? null : e.currentTarget)}>
-          <Avatar size={28} />
-          <span className="name">{settings.loggedIn ? (settings.account?.email || settings.account?.name || 'Connected with an API key') : 'Not logged in'}</span>
+          <Avatar size={26} name={who} />
+          <span className="name">{settings.loggedIn ? who : 'Log in'}</span>
         </button>
-        {(update?.status === 'ready' || update?.status === 'available') && <button className="btn grad update-btn" title={`Super ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={13} /> Update</button>}
-        <button className="icon-btn" title="Settings (Ctrl+,)" onClick={onSettings}><SettingsIcon size={15} /></button>
+        {(update?.status === 'ready' || update?.status === 'available') && <button className="btn grad update-btn" title={`Kestrel Code ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={13} /> Update</button>}
+        <button className="icon-btn" title={`Settings (${fmtKbd('Ctrl+,')})`} onClick={onSettings}><SettingsIcon size={16} /></button>
       </div>
       {acct && (
         <Popover anchor={acct} onClose={() => setAcct(null)} width={250}>
           <div className="acct-menu">
             {settings.loggedIn && (
               <div className="acct-head">
-                <Avatar size={30} />
-                <div style={{ minWidth: 0 }}><div className="nm">{settings.account?.email || settings.account?.name || 'API key'}</div>{settings.account?.name && settings.account?.email && <div className="em">{settings.account.name}</div>}</div>
+                <Avatar size={30} name={who} />
+                <div style={{ minWidth: 0 }}><div className="nm">{who}</div>{settings.account?.name && settings.account?.email && <div className="em">{settings.account.name}</div>}</div>
                 <span className={'pl' + (settings.usageToday?.plan === 'max' ? ' max' : '')}>{settings.usageToday?.plan === 'max' ? 'MAX' : 'Free'}</span>
               </div>
             )}
             {settings.loggedIn && <div className="acct-sep" />}
             {[
               [SettingsIcon, 'Settings', 'Ctrl+,', onSettings],
-              '-',
               [RefreshCw, 'Check for Updates', '', () => onCheckUpdate?.()],
-              [BookOpen, 'Docs', '', () => window.kstrl.shell.openExternal(SITE)],
               [Keyboard, 'Shortcuts', '', onShortcuts],
+              [BookOpen, 'Docs', '', () => window.kstrl.shell.openExternal(SITE)],
               [TriangleAlert, 'Report Issue', '', () => window.kstrl.shell.openExternal(ISSUES)],
-              [MessageCircle, 'Contact Us', '', () => window.kstrl.shell.openExternal(SITE)],
               '-',
               ...(settings.loggedIn ? [[LogOut, 'Log Out', '', async () => { await window.kstrl.auth.logout(); onToast?.('Logged out'); }]] : [[LogIn, 'Log In', '', () => onLogin('login')], [UserPlus, 'Sign Up', '', () => onLogin('signup')]]),
-              [Power, 'Quit Super', '', () => window.close()],
+              [Power, 'Quit', '', () => window.close()],
             ].map((it, i) => it === '-' ? <div key={i} className="acct-sep" /> : (
               <button key={it[1]} className="acct-item" onClick={() => { setAcct(null); it[3](); }}>
                 {React.createElement(it[0], { size: 16 })}
@@ -171,6 +171,6 @@ export default function HomeSidebar({ settings, workspace, width, onNewChat, onO
           </div>
         </Popover>
       )}
-    </aside>
+    </>
   );
 }

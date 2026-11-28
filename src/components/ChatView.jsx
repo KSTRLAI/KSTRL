@@ -4,14 +4,16 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Clapperboard, Lightbulb,
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
 import { ModelMenu, resolveModel, modelParts, runLabel } from './ModelPicker.jsx';
+import PluginIcon from './PluginIcon.jsx';
 
 const api = window.kstrl;
+const pluginNames = {}; // tool prefix → plugin display name, filled from the MCP status
 const EFFORT_ICON = { flash: Zap, normal: Gauge, high: Flame, max: Rocket, ultracode: Code2 };
 export const MODES = [
   { id: 'build', name: 'Build', I: Hammer, d: 'Builds it: edits files and runs commands to finish the task.' },
@@ -20,7 +22,7 @@ export const MODES = [
 ];
 export const nextMode = (m) => MODES[(MODES.findIndex((x) => x.id === m) + 1) % MODES.length].id;
 
-// White dots that pulse while Super is thinking.
+// White dots that pulse while Kestrel is thinking.
 export function ThinkingDots({ label = 'Thinking' }) {
   return <div className="thinking-dots" role="status"><span className="dots"><i /><i /><i /></span>{label && <span className="lbl">{label}</span>}</div>;
 }
@@ -29,7 +31,7 @@ const TOOL_ICON = { list_files: FolderTree, read_file: FileCode2, search: Search
 const TOOL_VERB = { list_files: 'List', read_file: 'Read', search: 'Search', codebase_search: 'Search code', write_file: 'Write', edit_file: 'Edit', run_command: 'Run', web_search: 'Web search', fetch_url: 'Read page' };
 
 // Pasted screenshots: shrink to at most 1568px (what vision models use) and keep a small thumbnail for the chat.
-export async function imageItem(file) {
+async function imageItem(file) {
   const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
   const draw = (max, type, q) => {
@@ -82,7 +84,8 @@ function Markdown({ text }) {
 
 function ToolCard({ block, onApprove, onOpenDiff, onOpenFile }) {
   const [open, setOpen] = useState(block.name === 'run_command');
-  const Icon = TOOL_ICON[block.name] || FileCode2;
+  const plug = block.name?.startsWith('mcp__') ? block.name.split('__') : null;
+  const Icon = plug ? Plug : TOOL_ICON[block.name] || FileCode2;
   const st = block.status;
   const stat = block.diff ? lineDiffStat(block.diff.before, block.diff.after) : null;
   const arg = toolArg(block.name, block.input);
@@ -93,20 +96,20 @@ function ToolCard({ block, onApprove, onOpenDiff, onOpenFile }) {
           {st === 'ok' ? <CircleCheck size={13} /> : st === 'err' ? <CircleX size={13} /> : st === 'approval' ? <CircleAlert size={13} color="var(--warn)" /> : <Loader2 size={13} className="spin" />}
         </span>
         <Icon size={13} color="var(--text-3)" />
-        <span className="nm">{TOOL_VERB[block.name] || block.name}</span>
-        <span className="arg">{arg || (st === 'pending' ? '…' : '')}</span>
+        <span className="nm">{plug ? pluginNames[plug[1]] || plug[1].replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : TOOL_VERB[block.name] || block.name}</span>
+        <span className="arg">{plug ? plug.slice(2).join('__').replace(/_/g, ' ') : arg || (st === 'pending' ? '…' : '')}</span>
         {stat ? <span className="diffstat"><span className="a">+{stat.added}</span> <span className="r">-{stat.removed}</span></span> : block.summary && <span className="sum">{block.summary}</span>}
         {block.name === 'run_command' && <ChevronDown size={13} style={{ transform: open ? 'rotate(180deg)' : 'none', color: 'var(--text-3)' }} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />}
       </div>
       {block.approval && (
         <div className="approval">
-          <div className="label" style={{ color: 'var(--accent)' }}>{block.approvalKind === 'web' ? 'Allow web access?' : 'Run this command?'}</div>
+          <div className="label" style={{ color: 'var(--accent)' }}>{block.approvalKind === 'web' ? 'Allow web access?' : block.approvalKind === 'plugin' ? 'Allow this plugin action?' : 'Run this command?'}</div>
           <code>{block.approvalText || block.input?.command}</code>
           <div className="row">
-            <button className="btn light" onClick={() => onApprove(block, true)}>{block.approvalKind === 'web' ? 'Allow' : 'Run'}</button>
+            <button className="btn light" onClick={() => onApprove(block, true)}>{block.approvalKind === 'web' || block.approvalKind === 'plugin' ? 'Allow' : 'Run'}</button>
             <button className="btn" onClick={() => onApprove(block, false)}>Skip</button>
             <span style={{ flex: 1 }} />
-            <span style={{ fontSize: 11, color: 'var(--text-3)', alignSelf: 'center' }}>{block.approvalKind === 'web' ? 'Web access can be set to Always in Settings' : 'Auto-run can be enabled in Settings'}</span>
+            <span style={{ fontSize: 11, color: 'var(--text-3)', alignSelf: 'center' }}>{block.approvalKind === 'web' ? 'Web access can be set to Always in Settings' : block.approvalKind === 'plugin' ? 'Plugin actions can be set to Always in Settings → Agents' : 'Auto-run can be enabled in Settings'}</span>
           </div>
         </div>
       )}
@@ -179,27 +182,25 @@ export function Popover({ anchor, onClose, children, width = 300, below = false,
 }
 
 const TIPS = [
-  ['Ctrl+K', 'in the editor rewrites the selected code inline'],
-  ['Ctrl+L', 'sends your selection to Super'],
-  ['@', 'attaches files from your project to a message'],
-  ['Ctrl+.', 'cycles between Build, Plan and Ask'],
-  ['Plan', 'mode brainstorms with you first and uses less of your daily usage'],
-  ['Auto', 'in the model picker chooses the right Colossus model for you'],
-  ['Automations', 'run Super on a schedule — find them in the sidebar'],
-  ['Ctrl+1–5', 'switch between SuperChat, Code, Image, Video and Agent'],
-  ['Image', 'tab makes pictures from a description — try it from the quick actions'],
-  ['Ctrl+Shift+P', 'opens the command palette with every action'],
+  ['@', 'to attach files from your project'],
+  ['/', 'to run a skill or one of your commands'],
+  ['⇧Tab', 'to plan a new idea before building it'],
+  ['Ctrl+E', 'to open the IDE in its own window'],
+  ['Ctrl+K', 'in the editor to rewrite the selected code'],
+  ['Ctrl+L', 'to send the editor selection to Kestrel'],
+  ['Ctrl+Shift+P', 'for every command and shortcut'],
+  ['Customize', 'to connect plugins like Canva, Gmail and GitHub'],
 ];
 
 function Tip() {
   const [i, setI] = useState(() => Math.floor(Math.random() * TIPS.length));
   useEffect(() => { const t = setInterval(() => setI((x) => (x + 1) % TIPS.length), 9000); return () => clearInterval(t); }, []);
   const [k, d] = TIPS[i];
-  return <div className="tip">Tip: <b>{k}</b> {d}</div>;
+  return <div className="tip">Use <code>{k}</code> {d}</div>;
 }
 
 const SUGGESTIONS = [
-  { I: Hammer, t: 'Build a prototype', d: 'Describe an app and Super scaffolds it', prompt: 'Build a prototype of ', mode: 'build' },
+  { I: Hammer, t: 'Build a prototype', d: 'Describe an app and Kestrel scaffolds it', prompt: 'Build a prototype of ', mode: 'build' },
   { I: ListChecks, t: 'Start with a plan', d: 'Brainstorm and agree on a plan before writing code', prompt: 'Help me plan: ', mode: 'plan' },
   { I: Bug, t: 'Debug an issue', d: 'Find root causes and fix tricky bugs', prompt: 'Help me debug this issue: ', mode: 'build' },
   { I: Compass, t: 'Explain this codebase', d: 'Get a tour of how the project fits together', prompt: 'Give me a tour of this codebase: the structure, the main modules and how they fit together.', mode: 'ask', send: true },
@@ -214,6 +215,13 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const [pop, setPop] = useState(null);
   const [mention, setMention] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [slash, setSlash] = useState(null); // { sel } while typing /name at the start
+  const [skillList, setSkillList] = useState([]);
+  const [plugs, setPlugs] = useState([]);
+  const [catalog, setCatalog] = useState([]);
+  useEffect(() => { api.skills.list().then(setSkillList).catch(() => {}); }, [settings.skills, settings.skillsOff]);
+  useEffect(() => { api.mcp.catalog().then(setCatalog).catch(() => {}); api.mcp.status().then(setPlugs).catch(() => {}); return api.mcp.onChanged(setPlugs); }, []);
+  useEffect(() => { for (const p of plugs) pluginNames[p.id.toLowerCase().replace(/[^a-z0-9]+/g, '_')] = p.name; }, [plugs]);
   const taRef = useRef(null);
   const scrollRef = useRef(null);
   const stick = useRef(true);
@@ -277,9 +285,23 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     return files.filter((f) => f.toLowerCase().includes(q)).sort((a, b) => a.length - b.length).slice(0, 8);
   }, [mention, files]);
 
+  const slashQuery = /^\/([^\s]*)$/.exec(input)?.[1];
+  const slashItems = useMemo(() => {
+    if (slashQuery == null) return [];
+    const q = slashQuery.toLowerCase();
+    const items = [
+      ...MODES.map((m) => ({ key: 'mode-' + m.id, I: m.I, name: m.id, label: `${m.name} mode`, d: m.d, run: () => { onSettings({ mode: m.id }); setInput(''); } })),
+      ...(settings.commands || []).map((c) => ({ key: 'cmd-' + c.name, I: Slash, name: c.name, label: c.name, d: c.prompt.slice(0, 80), run: () => setInput(c.prompt + (c.prompt.endsWith(' ') ? '' : ' ')) })),
+      ...skillList.filter((k) => k.enabled).map((k) => ({ key: 'skill-' + k.id, I: Sparkles, name: k.name.toLowerCase().replace(/\s+/g, '-'), label: k.name, d: k.description, run: () => setInput(`Use the ${k.name} skill to `) })),
+    ];
+    return items.filter((x) => !q || x.name.includes(q) || x.label.toLowerCase().includes(q)).slice(0, 9);
+  }, [slashQuery, settings.commands, skillList, onSettings]);
+  const pickSlash = (x) => { x.run(); setSlash(null); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(ta.value.length, ta.value.length); }, 0); };
+
   const onInput = (e) => {
     const v = e.target.value;
     setInput(v);
+    setSlash(/^\/[^\s]*$/.test(v) ? { sel: 0 } : null);
     const m = v.slice(0, e.target.selectionStart).match(/(?:^|\s)@([^\s@]*)$/);
     setMention(m && workspace ? { query: m[1], sel: 0 } : null);
   };
@@ -292,6 +314,13 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   };
 
   const onKeyDown = (e) => {
+    if (slash && slashItems.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSlash((m) => ({ sel: Math.min(slashItems.length - 1, m.sel + 1) })); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setSlash((m) => ({ sel: Math.max(0, m.sel - 1) })); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickSlash(slashItems[Math.min(slash.sel, slashItems.length - 1)]); return; }
+      if (e.key === 'Escape') { setSlash(null); return; }
+    }
+    if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); onSettings({ mode: mode === 'plan' ? 'build' : 'plan' }); return; }
     if (mention && mentionResults.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setMention((m) => ({ ...m, sel: Math.min(mentionResults.length - 1, m.sel + 1) })); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setMention((m) => ({ ...m, sel: Math.max(0, m.sel - 1) })); return; }
@@ -318,12 +347,24 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     </div>
   );
 
+  const slashList = slash && slashItems.length > 0 && (
+    <div className="mention-list slash-list">
+      {slashItems.map((x, i) => (
+        <button key={x.key} className="action" style={{ background: i === slash.sel ? 'var(--accent-soft)' : undefined }} onMouseDown={(e) => { e.preventDefault(); pickSlash(x); }}>
+          <x.I size={13} color="var(--text-3)" />
+          <span className="sl-n">/{x.name}</span>
+          <span className="sl-d">{x.d}</span>
+        </button>
+      ))}
+    </div>
+  );
+
   const limitBanner = outOfUsage && (
     <div className="limit-banner glass-soft">
       <CircleAlert size={15} />
       <div style={{ flex: 1 }}>
         <div className="t">You're out of usage for today</div>
-        <div className="d">Chat is back at {new Date(usage.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.{usage.plan !== 'max' && ' Super MAX gives you 20× the daily usage.'}</div>
+        <div className="d">Chat is back at {new Date(usage.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.{usage.plan !== 'max' && ' Kestrel MAX gives you 20× the daily usage.'}</div>
       </div>
       <button className="btn light" onClick={() => props.onUsage?.()}>{usage.plan !== 'max' ? 'Upgrade' : 'View usage'}</button>
     </div>
@@ -351,17 +392,17 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : hero ? 'Ask Super anything…' : { build: 'Ask Super to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Super… (@ for context)', ask: isHome ? 'Message Super… (@ for files)' : 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : hero ? 'Plan, Build, / for skills, @ for context' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
       <div className="row">
-        <button className="plus-btn" title="Add context" onClick={openAt('add')}><Plus size={17} /></button>
-        <button className="chip-btn on" title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
+        <button className="plus-btn" title="Add files or images" onClick={openAt('add')}><Plus size={17} /></button>
+        {(!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
           <modeDef.I size={13} />
           {modeDef.name} <ChevronDown size={11} />
-        </button>
+        </button>}
         <span className="spacer" />
         <button className="model-btn" title={mode === 'plan' ? 'Plan mode uses Colossus 2.1' : 'Model and effort'} onClick={openAt('model')}>
           <span className="mn">{parts.name}</span>{parts.effort && <span className="me">{parts.effort}</span>}
@@ -451,7 +492,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           <div className="head label">Environment</div>
           <button className="opt sel" onClick={() => setPop(null)}>
             <Monitor size={14} style={{ marginTop: 2, color: 'var(--accent)' }} />
-            <div style={{ flex: 1 }}><div className="n">This PC</div><div className="d">Super edits files and runs commands locally{info?.platform === 'win32' ? ' in PowerShell' : ''}, inside the open project only.</div></div>
+            <div style={{ flex: 1 }}><div className="n">This PC</div><div className="d">Kestrel edits files and runs commands locally{info?.platform === 'win32' ? ' in PowerShell' : ''}, inside the open project only.</div></div>
             <Check size={14} className="check" />
           </button>
         </Popover>
@@ -459,53 +500,43 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     </>
   );
 
-  // ---------- SuperChat hero (new chat) ----------
+  // ---------- Home hero (new chat) ----------
   if (hero) {
-    const first = String(settings.account?.name || settings.userName || '').trim().split(/\s+/)[0];
-    const hr = new Date().getHours();
-    const greet = hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-    const draft = input.trim();
-    const preset = (prompt, m) => { if (m && m !== mode) onSettings({ mode: m }); setInput(prompt); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(prompt.length, prompt.length); }, 0); };
-    const QUICK = [
-      { I: ImageIcon, t: 'Create an image', d: draft ? 'From what you typed' : 'GPT Image or Grok', run: () => props.onStudio?.('image', draft) },
-      { I: Clapperboard, t: 'Make a video', d: draft ? 'From what you typed' : 'Sora 2, with sound', run: () => props.onStudio?.('video', draft) },
-      { I: Code2, t: 'Build an app', d: 'Super writes and runs the code', run: () => (workspace ? preset('Build ', 'build') : props.onNewProject?.()) },
-      { I: ListChecks, t: 'Plan something', d: 'Think it through together first', run: () => preset('Help me plan ', 'plan') },
-      { I: Globe, t: 'Research a topic', d: 'Searches the web and sums it up', run: () => preset('Research and summarize: ', 'ask') },
-      workspace
-        ? { I: Compass, t: 'Explain this codebase', d: workspace.name, run: () => send('Give me a tour of this codebase: the structure, the main modules and how they fit together.', 'ask') }
-        : { I: Lightbulb, t: 'Explain anything', d: 'Clear answers, with examples', run: () => preset('Explain ', 'ask') },
-    ];
+    const pluginSugs = plugs.filter((p) => p.status === 'connected' && p.plugin).map((p) => catalog.find((c) => c.id === p.plugin)).filter((c) => c?.suggestion)
+      .map((c) => ({ icon: c.icon, t: c.suggestion.t, d: c.suggestion.d, prompt: c.suggestion.prompt, mode: 'build' }));
+    const sugs = [...pluginSugs, ...SUGGESTIONS].slice(0, 4);
     return (
       <div className="home-center">
         <div className="hero-wrap">
-          <div className="hero-brand">
-            <img className="hero-logo" src="./logo.png" alt="" />
-            <h1>{greet}{first ? `, ${first}` : ''}</h1>
-            <p>Chat, code, images and video — all in one place.</p>
-          </div>
           <div className="hero-chips">
             <button className="chip-btn" onClick={openAt('project')}>
-              {workspace ? <Folder size={13} /> : <FolderPlus size={13} />}
-              {workspace ? workspace.name : 'No project'} <ChevronDown size={11} />
+              {workspace ? workspace.name : 'Start from scratch'} <ChevronDown size={12} />
             </button>
-            <button className="chip-btn" onClick={openAt('env')}><Monitor size={13} /> This PC <ChevronDown size={11} /></button>
+            <button className="chip-btn" onClick={openAt('env')}><Monitor size={13} /> This PC <ChevronDown size={12} /></button>
           </div>
           {mentionList}
+          {slashList}
           {limitBanner}
           {composer}
-          <div className="quick-grid">
-            {QUICK.map((x) => (
-              <button key={x.t} className="quick" onClick={x.run}>
-                <span className="qi"><x.I size={16} /></span>
-                <span className="qt">{x.t}</span>
-                <span className="qd">{x.d}</span>
+          <div className="hero-under">
+            <button className={'plan-chip' + (mode === 'plan' ? ' on' : '')} title="Plan before building (Shift+Tab)" onClick={() => { onSettings({ mode: mode === 'plan' ? 'build' : 'plan' }); focus(); }}>
+              {mode === 'plan' ? 'Planning' : 'Plan New Idea'} <span className="k">⇧Tab</span>
+            </button>
+          </div>
+          <div className="suggest-list">
+            {sugs.map((x) => (
+              <button key={x.t} className="suggest-row" onClick={() => {
+                if (x.mode !== mode) onSettings({ mode: x.mode });
+                if (x.send) send(x.prompt, x.mode); else { setInput(x.prompt); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(x.prompt.length, x.prompt.length); }, 0); }
+              }}>
+                {x.icon ? <PluginIcon icon={x.icon} size={22} /> : <span className="suggest-ic"><x.I size={16} /></span>}
+                <span className="t">{x.t}</span>
+                <span className="d">{x.d}</span>
               </button>
             ))}
           </div>
         </div>
-        {settings.showTips !== false && <Tip />}
-        <div className="home-foot">{settings.configured ? `Super · ${label} · ${({ anthropic: 'Anthropic API', openai: 'OpenAI API', grok: 'Grok API' })[settings.provider] || 'Super API'}` : <button className="link" onClick={() => props.onConnect?.()}>Log in to start chatting →</button>}</div>
+        <div className="home-foot">{settings.configured ? (settings.showTips !== false ? <Tip /> : null) : <button className="link" onClick={() => props.onConnect?.()}>Log in to start chatting →</button>}</div>
         {popovers}
       </div>
     );
@@ -518,8 +549,8 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         {chat.items.length === 0 && (
           <div className="empty-chat">
             <img src="./logo.png" alt="" />
-            <h2>Super</h2>
-            <p>{{ build: 'Build mode — Super can read, edit and run code in your project.', plan: 'Plan mode — brainstorm and plan with Super before anything is built.', ask: 'Ask mode — Super reads your project and answers, without changing it.' }[mode]}</p>
+            <h2>Kestrel</h2>
+            <p>{{ build: 'Build mode — Kestrel can read, edit and run code in your project.', plan: 'Plan mode — brainstorm and plan with Kestrel before anything is built.', ask: 'Ask mode — Kestrel reads your project and answers, without changing it.' }[mode]}</p>
             <div className="suggestions">
               {SUGGESTIONS.map((x) => <button key={x.t} className="glass-soft" onClick={() => { if (x.mode !== mode) onSettings({ mode: x.mode }); if (x.send) send(x.prompt, x.mode); else { setInput(x.prompt); setTimeout(focus, 0); } }}>{x.t}</button>)}
             </div>
@@ -536,7 +567,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ) : (
           <div className="msg" key={i}>
             <div className="msg-role kestrel">
-              <img src="./logo.png" alt="" /> Super <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
+              <img src="./logo.png" alt="" /> Kestrel <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
             </div>
             {it.blocks.map((b, j) => {
               if (b.kind === 'thinking') {
@@ -581,7 +612,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       {!isHome && (
         <div className="agent-head">
           <img src="./logo.png" alt="" style={{ width: 16, height: 16 }} />
-          <span className="label title" style={{ color: 'var(--text)' }}>{chat.items.length ? chat.title : 'Super'}</span>
+          <span className="label title" style={{ color: 'var(--text)' }}>{chat.items.length ? chat.title : 'Kestrel'}</span>
           <button className="icon-btn" title="New Chat" onClick={() => store.newChat(workspace?.root ?? null)}><Plus size={15} /></button>
           <button className="icon-btn" title="Chat History" onClick={() => setShowHistory((v) => !v)} style={showHistory ? { color: 'var(--accent)' } : null}><History size={14} /></button>
           <button className="icon-btn" title="Close Panel (Ctrl+Alt+B)" onClick={onClosePanel}><PanelRightClose size={15} /></button>
@@ -601,9 +632,10 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       ) : messages}
       <div className={'composer-wrap' + (isHome ? ' thread' : '')}>
         {mentionList}
+        {slashList}
         {limitBanner}
         {composer}
-        <div className="composer-foot">Super can make mistakes. Review changes before shipping.</div>
+        <div className="composer-foot">Kestrel can make mistakes. Review changes before shipping.</div>
       </div>
       {popovers}
     </div>

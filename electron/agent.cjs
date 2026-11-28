@@ -1,4 +1,4 @@
-// Super agent: a streaming tool-use loop over either
+// Kestrel agent: a streaming tool-use loop over either
 //  • an OpenAI-compatible server (Launch, Unsloth, vLLM… — /v1/chat/completions) or Grok (xAI), or
 //  • the Anthropic Messages API.
 // Every file/command action is confined to the open workspace.
@@ -12,6 +12,7 @@ const codeindex = require('./codeindex.cjs');
 const web = require('./web.cjs');
 const skills = require('./skills.cjs');
 const compactor = require('./compactor.cjs');
+const mcp = require('./mcp.cjs');
 const fs = require('node:fs');
 
 // Anthropic backends that accept the server-side refusal fallback parameter.
@@ -108,8 +109,8 @@ const toOpenAITools = (tools) => tools.map((t) => ({ type: 'function', function:
 
 function validate(tool, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return 'input is not an object';
-  for (const key of tool.input_schema.required) if (!(key in input)) return `missing required field "${key}"`;
-  for (const [key, spec] of Object.entries(tool.input_schema.properties)) {
+  for (const key of tool.input_schema.required || []) if (!(key in input)) return `missing required field "${key}"`;
+  for (const [key, spec] of Object.entries(tool.input_schema.properties || {})) {
     if (!(key in input) || input[key] == null) continue;
     const v = input[key];
     if (spec.type === 'string' && typeof v !== 'string') return `"${key}" must be a string`;
@@ -126,15 +127,15 @@ const EFFORT_HINT = {
   max: 'Effort: Max. Be exhaustive: investigate deeply, consider edge cases and verify thoroughly.',
 };
 
-function systemPrompt(model, mode, effort, provider) {
+function systemPrompt(model, mode, effort, provider, plugins = []) {
   const s = settings.load();
   const root = ws.getRoot();
   const shell = process.platform === 'win32' ? 'PowerShell' : require('node:path').basename(process.env.SHELL || 'bash');
   return [
-    `You are Super, the AI assistant built into Super — an all-in-one AI app for chat, coding, images and video. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Super.`,
+    `You are Kestrel, the AI coding agent built into Kestrel Code, an AI-native code editor. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Kestrel Code.`,
     root
       ? `The user's project is open at: ${root}\nAll tool paths are relative to that folder. The OS is ${os.type()} ${os.release()} and commands run in ${shell}.`
-      : 'This is SuperChat and no project folder is open: be a helpful general assistant — answer questions, write, explain, brainstorm and research (use the web tools when facts may be recent). Write code in fenced blocks when asked. If the user wants you to build or change files, ask them to open or create a project (or switch to the Code tab). Images and videos are made in the Image and Video tabs; point the user there when they ask for one.',
+      : 'No project folder is open yet. You can still answer questions; ask the user to open or create a project folder before working with files.',
     {
       build: 'You are in Build mode: you can read, create and edit files and run commands to complete the task end to end. Look at the relevant code before changing it, make focused edits with edit_file, and verify your work (build, tests, or re-reading the file) when it is practical. When you finish, give a short summary of what changed and anything the user should do next.',
       plan: 'You are in Plan mode: help the user plan and brainstorm before any code is written. You can read and search the project but not change it. Explore the relevant code, ask clarifying questions when the goal is ambiguous, weigh options briefly with a recommendation, and end with a concrete, numbered implementation plan (files to touch, steps, risks). Do not write the full implementation. When the plan is ready, tell the user they can switch to Build mode to have it built.',
@@ -145,6 +146,7 @@ function systemPrompt(model, mode, effort, provider) {
     s.customInstructions ? `User's custom instructions:\n${s.customInstructions}` : '',
     projectRules(),
     skillList(s),
+    plugins.length ? `Plugins connected (their tools start with mcp__<plugin>__): ${plugins.join(', ')}. Use them when the user asks for something in those apps. Actions that change data ask the user first.` : '',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -153,8 +155,8 @@ function LIMIT_MSG(short) {
   const t = new Date(u.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   if (short) return `Usage resets at ${t}.`;
   return u.plan === 'max'
-    ? `You've used all of today's Super MAX usage. It resets at ${t}.`
-    : `You've used all of today's free usage. It resets at ${t} — or upgrade to Super MAX for 20× more.`;
+    ? `You've used all of today's Kestrel MAX usage. It resets at ${t}.`
+    : `You've used all of today's free usage. It resets at ${t} — or upgrade to Kestrel MAX for 20× more.`;
 }
 
 // Rebuild a conversation from saved turns (after a restart the model context is gone).
@@ -267,6 +269,18 @@ class AgentManager {
     return new Promise((resolve) => this.approvals.set(id, resolve));
   }
 
+  // A plugin (MCP) tool. Read-only tools run straight away; anything else asks first unless allowed in Settings → Agents.
+  async execPlugin(chatId, toolId, def, input) {
+    if (!def.mcp.readOnly && (settings.load().pluginActions || 'ask') === 'ask') {
+      const args = JSON.stringify(input || {});
+      const ok = await this.askApproval(chatId, toolId, `${def.mcp.serverName} → ${def.mcp.tool}${args !== '{}' ? `\n${args.length > 600 ? args.slice(0, 600) + '…' : args}` : ''}`, 'plugin');
+      if (!ok) return { text: 'The user declined this action.', summary: 'declined', declined: true };
+    }
+    const r = await mcp.call(def, input);
+    if (r.isError) throw new Error(r.text);
+    return { text: r.text, summary: r.text.split('\n')[0].slice(0, 80) };
+  }
+
   async execTool(chatId, runId, name, input, toolId, signal) {
     switch (name) {
       case 'list_files': {
@@ -345,7 +359,7 @@ class AgentManager {
     }
   }
 
-  // Is this server Launch? Launch maps Colossus models to local ones itself (its Model map), so Super sends the Colossus id.
+  // Is this server Launch? Launch maps Colossus models to local ones itself (its Model map), so Kestrel Code sends the Colossus id.
   async isLaunch(url) {
     if (!this.launchCache) this.launchCache = new Map();
     if (this.launchCache.has(url)) return this.launchCache.get(url);
@@ -496,7 +510,7 @@ class AgentManager {
       client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
     } else {
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a Super account (it sets up your API key automatically).', connect: !unsloth.grok && !unsloth.openai }); return done(); }
+      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a Kestrel Code account (it sets up your API key automatically).', connect: !unsloth.grok && !unsloth.openai }); return done(); }
     }
 
     let chat = this.chats.get(chatId);
@@ -512,9 +526,12 @@ class AgentManager {
     else if (provider === 'anthropic') chat.messages.push({ role: 'user', content: [...pics.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } })), { type: 'text', text }] });
     else chat.messages.push({ role: 'user', content: [{ type: 'text', text }, ...pics.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mediaType};base64,${im.data}` } }))] });
 
-    const tools = [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(s.webAccess === 'off' ? [] : WEB_TOOLS)];
+    let plugTools = [];
+    try { plugTools = await mcp.toolsForAgent(mode); } catch {}
+    const tools = [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(s.webAccess === 'off' ? [] : WEB_TOOLS), ...plugTools.map(({ mcp: _m, ...t }) => t)];
     const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    const system = systemPrompt(model, mode, effort, provider);
+    const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
+    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))]);
     let retries = 0;
     let turns = 0;
 
@@ -523,7 +540,7 @@ class AgentManager {
       if (provider === 'unsloth') ctx.modelId = await this.serverModel(model, unsloth, controller.signal);
       while (true) {
         const maxSteps = Math.max(5, Math.min(500, s.maxSteps || 60));
-        if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Super stopped here. ' + LIMIT_MSG(true) }); break; }
+        if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Kestrel stopped here. ' + LIMIT_MSG(true) }); break; }
         if (++turns > maxSteps) { this.emit(chatId, { type: 'error', runId, message: `Stopped after ${maxSteps} steps. Send a follow-up to continue (limit is in Settings → Agents).` }); break; }
         this.emit(chatId, { type: 'turn_start', runId });
         await this.compact(chat, ctx);
@@ -552,7 +569,7 @@ class AgentManager {
         if (turn.stop === 'pause') continue;
         if (turn.stop === 'max_tokens') {
           if (provider === 'unsloth' && turn.calls.length) this.pushResults(chat, turn.calls.map((c) => ({ id: c.id, content: 'Output limit reached before this call was complete; it was not run.', isError: true })));
-          this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Super to continue in smaller steps.' });
+          this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Kestrel to continue in smaller steps.' });
           break;
         }
         if (turn.stop === 'end') break;
@@ -573,7 +590,9 @@ class AgentManager {
             continue;
           }
           try {
-            const r = await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal);
+            const r = plugByName[call.name]
+              ? await this.execPlugin(chatId, call.id, plugByName[call.name], call.input)
+              : await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal);
             results.push({ id: call.id, content: r.text });
             this.emit(chatId, { type: 'tool_end', runId, toolId: call.id, ok: !r.declined, summary: r.summary, diff: r.diff, output: call.name === 'run_command' ? r.text : undefined });
           } catch (e) {
@@ -607,7 +626,7 @@ class AgentManager {
     const model = settings.backendFor(modelId);
     if (!settings.hasUsageLeft()) throw new Error(LIMIT_MSG());
     const ctx = { model, mode: 'build' };
-    const system = 'You are the inline code editor inside Super. Rewrite the selected code according to the instruction. Reply with ONLY the replacement code for the selection — no explanations and no Markdown fences. Preserve the surrounding indentation style.';
+    const system = 'You are the inline code editor inside Kestrel Code. Rewrite the selected code according to the instruction. Reply with ONLY the replacement code for the selection — no explanations and no Markdown fences. Preserve the surrounding indentation style.';
     const user = `File: ${filePath || 'untitled'} (${language})\n\n<before_selection>\n${before}\n</before_selection>\n<selection>\n${code}\n</selection>\n<after_selection>\n${after}\n</after_selection>\n\nInstruction: ${instruction}`;
     let out;
     try {
@@ -623,7 +642,7 @@ class AgentManager {
         out = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       } else {
         const unsloth = settings.getOpenAI();
-        if (!settings.isConfigured()) throw new Error('You\'re not logged in yet. Click Log in to connect Super.');
+        if (!settings.isConfigured()) throw new Error('You\'re not logged in yet. Click Log in to connect Kestrel Code.');
         const r = await oai.streamChat({
           baseURL: unsloth.url, apiKey: unsloth.key,
           body: { model: await this.serverModel(model, unsloth), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },

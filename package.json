@@ -1,8 +1,8 @@
 {
   "name": "kstrl",
-  "productName": "Super",
-  "version": "2.0.0",
-  "description": "Super \u2014 chat, code, images and video in one AI app, powered by the Colossus models.",
+  "productName": "Kestrel Code",
+  "version": "2.1.0",
+  "description": "Kestrel Code — the AI coding environment powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
   "private": true,
@@ -37,13 +37,14 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.34.0",
+    "simple-icons": "^16.38.1",
     "vite": "^8.4.0",
     "wait-on": "^8.0.0"
   },
   "build": {
     "appId": "ai.kstrl.app",
-    "productName": "Super",
-    "copyright": "Copyright \u00a9 2026 Super",
+    "productName": "Kestrel Code",
+    "copyright": "Copyright © 2026 Kestrel Code",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -83,17 +84,17 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Super",
+      "shortcutName": "Kestrel Code",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "artifactName": "Super-Setup.${ext}"
+      "artifactName": "Kestrel-Code-Setup.${ext}"
     },
     "asarUnpack": [
       "node_modules/node-pty/**"
     ],
     "npmRebuild": false,
     "portable": {
-      "artifactName": "Super-Portable.${ext}"
+      "artifactName": "Kestrel-Code-Portable.${ext}"
     },
     "publish": [
       {
@@ -122,17 +123,17 @@
         }
       ],
       "icon": "build/icon.png",
-      "category": "public.app-category.productivity",
+      "category": "public.app-category.developer-tools",
       "identity": "-",
-      "artifactName": "Super-mac-${arch}.${ext}",
+      "artifactName": "Kestrel-Code-mac-${arch}.${ext}",
       "files": [
         "!node_modules/node-pty/prebuilds/win32-*/**",
         "!node_modules/node-pty/third_party/**"
       ]
     },
     "dmg": {
-      "title": "Super",
-      "artifactName": "Super-mac-${arch}.${ext}"
+      "title": "Kestrel Code",
+      "artifactName": "Kestrel-Code-mac-${arch}.${ext}"
     }
   },
   "optionalDependencies": {

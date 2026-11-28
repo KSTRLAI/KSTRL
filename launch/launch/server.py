@@ -1,4 +1,4 @@
-"""Launch API server: OpenAI-compatible chat completions + Super account endpoints."""
+"""Launch API server: OpenAI-compatible chat completions + Kestrel Code account endpoints."""
 from __future__ import annotations
 
 import asyncio
@@ -90,7 +90,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         await asyncio.to_thread(manager.unload)
         return manager.status()
 
-    # ---- Super: automatic keys ----
+    # ---- Kestrel Code: automatic keys ----
     @app.post("/v1/kstrl/register")
     async def register(req: Request):
         try:
@@ -111,7 +111,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         key = store.create(plan="free", install_id=install, ip=ip)
         return {"key": key, "plan": "free"}
 
-    # ---- Super: sign up / log in from the app's own screen ----
+    # ---- Kestrel Code: sign up / log in from the app's own screen ----
     EMAIL_RE = __import__("re").compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
     attempts: dict[str, list[float]] = {}
 
@@ -122,7 +122,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         return len(recent) > limit
 
     def session(user, ip, install):
-        keys = store.user_keys(user["id"], ip)  # every account has a Free and a MAX key; Super gets the one for its plan
+        keys = store.user_keys(user["id"], ip)  # every account has a Free and a MAX key; Kestrel Code gets the one for its plan
         return {"key": keys[user["plan"] if user["plan"] in keys else "free"], "name": user["name"], "email": user["email"], "plan": user["plan"]}
 
     async def read_auth(req: Request):
@@ -187,7 +187,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return {"name": "", "email": "", "plan": "max", "usage": {"used": 0, "limit": 50000, "resetsAt": next_reset_ms()}}
         out = {"name": row["name"] or "", "email": row["email"] or "", "plan": row["plan"],
                "usage": {"used": round(store.used(row["usage_id"]), 1), "limit": store.limit(row), "resetsAt": next_reset_ms()}}
-        if row.get("standby") or (row.get("user_id") and not row.get("slot")):  # plan changed (or an old key): hand Super the right key
+        if row.get("standby") or (row.get("user_id") and not row.get("slot")):  # plan changed (or an old key): hand Kestrel Code the right key
             out["key"] = store.user_keys(row["user_id"], client_ip(req))[row["plan"] if row["plan"] in ("free", "max") else "free"]
         return out
 
@@ -217,7 +217,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return e
         if row is not None and row.get("standby"):
             return err(403, "plan_key_changed", f"This account is on the {'MAX' if row['plan'] == 'max' else 'Free'} plan now, so this key is "
-                       "paused. Super switches to the right key by itself — send your message again.")
+                       "paused. Kestrel Code switches to the right key by itself — send your message again.")
         if row is not None and store.used(row["usage_id"]) >= store.limit(row):
             return err(429, "usage_limit", "Daily usage limit reached")
         try:

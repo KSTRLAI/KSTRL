@@ -1,7 +1,7 @@
-"""Which model the server runs: loads models on demand, one at a time, and maps Super's Colossus models to local ones.
+"""Which model the server runs: loads models on demand, one at a time, and maps Kestrel Code's Colossus models to local ones.
 
 The model map lives in ~/.launch/map.json: {"colossus-3": "Qwen/Qwen2.5-Coder-7B-Instruct", ...}. A request for a
-Colossus model (Super sends X-Super-Model) runs its mapped model; a request naming a downloaded model runs that one;
+Colossus model (Kestrel Code sends X-KSTRL-Model) runs its mapped model; a request naming a downloaded model runs that one;
 anything else runs whatever is loaded, or the map's default.
 """
 from __future__ import annotations

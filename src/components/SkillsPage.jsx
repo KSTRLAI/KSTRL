@@ -3,8 +3,8 @@ import { Plus, Sparkles, Pencil, Trash2, MessageSquarePlus, X } from 'lucide-rea
 
 const api = window.kstrl;
 
-// Skills: reusable instructions Super loads when a task matches. Built-in ones plus your own.
-export default function SkillsPage({ settings, onChange, onUse }) {
+// Skills: reusable instructions Kestrel loads when a task matches. Built-in ones plus your own.
+export default function SkillsPage({ settings, onChange, onUse, embedded, query }) {
   const [list, setList] = useState([]);
   const [edit, setEdit] = useState(null); // { id?, name, description, instructions }
   const [q, setQ] = useState('');
@@ -25,7 +25,8 @@ export default function SkillsPage({ settings, onChange, onUse }) {
   };
   const remove = (s) => { if (confirm(`Delete the skill “${s.name}”?`)) onChange({ skills: (settings.skills || []).filter((x) => x.id !== s.id) }); };
 
-  const shown = list.filter((s) => !q || `${s.name} ${s.description}`.toLowerCase().includes(q.toLowerCase()));
+  const term = embedded ? query || '' : q;
+  const shown = list.filter((s) => !term || `${s.name} ${s.description}`.toLowerCase().includes(term.toLowerCase()));
   const group = (title, items) => items.length > 0 && (
     <>
       <div className="sk-group">{title}</div>
@@ -51,31 +52,31 @@ export default function SkillsPage({ settings, onChange, onUse }) {
   );
 
   return (
-    <div className="sk-page">
+    <div className={'sk-page' + (embedded ? ' embedded' : '')}>
       <div className="sk-head">
         <div>
-          <h1>Skills</h1>
-          <p>Instructions Super loads when a task matches: how you like tests written, your design style, your deploy steps. Turn them on or off, or make your own.</p>
+          {!embedded && <h1>Skills</h1>}
+          <p>Instructions Kestrel loads when a task matches — or run one yourself with <span className="mono">/</span> in chat.</p>
         </div>
-        <button className="btn light" onClick={() => setEdit({ name: '', description: '', instructions: '' })}><Plus size={14} /> New Skill</button>
+        <button className="btn sm" onClick={() => setEdit({ name: '', description: '', instructions: '' })}><Plus size={14} /> New Skill</button>
       </div>
-      <input className="input sk-search" placeholder="Search skills" value={q} onChange={(e) => setQ(e.target.value)} />
+      {!embedded && <input className="input sk-search" placeholder="Search skills" value={q} onChange={(e) => setQ(e.target.value)} />}
       {group('Your skills', shown.filter((s) => s.custom))}
       {group('Built-in', shown.filter((s) => s.builtin))}
 
       {edit && (
         <div className="overlay center" onMouseDown={() => setEdit(null)}>
-          <div className="input-dialog sk-edit glass-strong" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="input-dialog sk-edit" onMouseDown={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center' }}><h3 style={{ flex: 1 }}>{edit.id ? 'Edit Skill' : 'New Skill'}</h3><button className="icon-btn" onClick={() => setEdit(null)}><X size={15} /></button></div>
             <label className="sk-l">Name</label>
             <input className="input" autoFocus placeholder="e.g. Our API style" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
             <label className="sk-l">When to use it</label>
             <input className="input" placeholder="e.g. Adding or changing REST endpoints" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
             <label className="sk-l">Instructions</label>
-            <textarea className="input mono" rows={12} placeholder={'Step-by-step instructions Super follows, e.g.\n- Use Zod to validate request bodies\n- Return errors as { error: { code, message } }\n- Add an integration test for each endpoint'} value={edit.instructions} onChange={(e) => setEdit({ ...edit, instructions: e.target.value })} />
+            <textarea className="input mono" rows={12} placeholder={'Step-by-step instructions Kestrel follows, e.g.\n- Use Zod to validate request bodies\n- Return errors as { error: { code, message } }\n- Add an integration test for each endpoint'} value={edit.instructions} onChange={(e) => setEdit({ ...edit, instructions: e.target.value })} />
             <div className="row">
               <button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button>
-              <button className="btn light" disabled={!edit.name.trim() || !edit.instructions.trim()} onClick={save}>Save Skill</button>
+              <button className="btn grad" disabled={!edit.name.trim() || !edit.instructions.trim()} onClick={save}>Save Skill</button>
             </div>
           </div>
         </div>

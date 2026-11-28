@@ -32,7 +32,7 @@ class TerminalManager {
     }
     const id = this.nextId++;
     const dir = cwd || os.homedir();
-    const env = { ...process.env, TERM_PROGRAM: 'Super', COLORTERM: 'truecolor' };
+    const env = { ...process.env, TERM_PROGRAM: 'Kestrel Code', COLORTERM: 'truecolor' };
     if (pty) {
       const p = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: dir, env, useConpty: true });
       p.onData((d) => this.send('term:data', { id, data: d }));

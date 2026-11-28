@@ -1,10 +1,10 @@
 // Updates from GitHub Releases (KSTRLAI/KSTRL), with a prompt.
 //
-// Super checks shortly after it starts and every 4 hours. When a newer version exists the app shows
+// Kestrel Code checks shortly after it starts and every 4 hours. When a newer version exists the app shows
 // "Update available" — Update now downloads it and restarts into the new version (silent install).
 //
 // The feed is the "latest" release's latest.yml, fetched through github.com/…/releases/latest/download/,
-// which always points at the newest Super release (never a Launch pre-release) and needs no GitHub API.
+// which always points at the newest Kestrel Code release (never a Launch pre-release) and needs no GitHub API.
 // Works for the installed (NSIS) build; the portable .exe can't replace itself.
 const { app, shell } = require('electron');
 
@@ -108,7 +108,7 @@ async function check() {
   return getState();
 }
 
-// Silent install (no setup wizard), then Super reopens by itself — it feels like a restart.
+// Silent install (no setup wizard), then Kestrel Code reopens by itself — it feels like a restart.
 function install() {
   if (autoUpdater && state.status === 'ready') setImmediate(() => autoUpdater.quitAndInstall(true, true));
 }

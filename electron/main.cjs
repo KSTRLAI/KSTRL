@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, Tray, nativeImage, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, Tray, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const settings = require('./settings.cjs');
@@ -11,12 +11,11 @@ const updater = require('./updater.cjs');
 const auth = require('./auth.cjs');
 const gitOps = require('./git.cjs');
 const crash = require('./crash.cjs');
-const media = require('./media.cjs');
+const mcp = require('./mcp.cjs');
 
-// The app is called Super now, but its data (settings, chats, logins) stays in the KSTRL folder it always used.
-app.setName('Super');
+// The app is called Kestrel Code; its data (settings, chats, logins) stays in the KSTRL folder it has always used.
+app.setName('Kestrel Code');
 app.setPath('userData', path.join(app.getPath('appData'), 'KSTRL'));
-protocol.registerSchemesAsPrivileged([{ scheme: 'supermedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 const isDev = !!process.env.KSTRL_DEV;
 let win = null; // Agents home window
@@ -30,12 +29,12 @@ function applyTray() {
   if (want && !tray) {
     const img = nativeImage.createFromPath(path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(img);
-    tray.setToolTip('Super');
+    tray.setToolTip('Kestrel Code');
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Show Super', click: () => focusHome() },
+      { label: 'Show Kestrel Code', click: () => focusHome() },
       { label: 'New Chat', click: () => focusHome('newchat') },
       { type: 'separator' },
-      { label: 'Quit Super', click: () => app.quit() },
+      { label: 'Quit Kestrel Code', click: () => app.quit() },
     ]));
     tray.on('click', () => focusHome());
   } else if (!want && tray) { tray.destroy(); tray = null; }
@@ -47,7 +46,7 @@ nativeTheme.themeSource = 'dark';
 // Every window gets every event; each renderer only acts on its own chats and terminals.
 const send = (channel, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload); };
 const focused = () => BrowserWindow.getFocusedWindow() || win || ideWin;
-const wsTitle = () => (ws.getRoot() ? `${path.basename(ws.getRoot())} — Super` : 'Super');
+const wsTitle = () => (ws.getRoot() ? `${path.basename(ws.getRoot())} — Kestrel Code` : 'Kestrel Code');
 const agent = new AgentManager(send);
 const terms = new TerminalManager(send);
 
@@ -58,13 +57,13 @@ function createWindow(kind = 'home') {
     minWidth: 900,
     minHeight: 560,
     title: wsTitle(),
-    backgroundColor: kind === 'ide' ? '#1b1b1b' : '#0b0c10',
+    backgroundColor: kind === 'ide' ? '#1b1b1b' : '#0e0e0e',
     icon: path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png'),
     show: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform === 'darwin'
       ? { trafficLightPosition: { x: 14, y: 12 } }
-      : { titleBarOverlay: { color: kind === 'ide' ? '#161616' : '#0b0c10', symbolColor: '#e5e5e5', height: 38 } }),
+      : { titleBarOverlay: { color: kind === 'ide' ? '#161616' : '#0b0b0b', symbolColor: '#e5e5e5', height: 38 } }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -79,7 +78,7 @@ function createWindow(kind = 'home') {
   if (isDev) w.loadURL('http://localhost:5173' + (kind === 'ide' ? '/#ide' : ''));
   else w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), kind === 'ide' ? { hash: 'ide' } : undefined);
 
-  // Open external links in the system browser, never inside KSTRL.
+  // Open external links in the system browser, never inside Kestrel Code.
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -242,7 +241,7 @@ handle('workspace:pick', async (opts) => {
 });
 handle('workspace:open', (dir) => openWorkspace(dir));
 handle('workspace:current', () => (ws.getRoot() ? { root: ws.getRoot(), name: path.basename(ws.getRoot()) } : null));
-handle('workspace:close', () => { ws.setRoot(null); watch(null); settings.update({ lastFolder: null }); for (const w of BrowserWindow.getAllWindows()) w.setTitle('Super'); send('workspace:changed', null); return true; });
+handle('workspace:close', () => { ws.setRoot(null); watch(null); settings.update({ lastFolder: null }); for (const w of BrowserWindow.getAllWindows()) w.setTitle('Kestrel Code'); send('workspace:changed', null); return true; });
 
 handle('fs:readDir', (p) => ws.readDir(p));
 handle('fs:readFile', (p) => ws.readFile(p));
@@ -268,15 +267,14 @@ handle('server:test', async (opts) => {
   catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
-handle('media:state', () => media.state());
-handle('media:image', (o) => media.image(o || {}));
-handle('media:video', (o) => media.video(o || {}));
-handle('media:remove', (id) => media.remove(id));
-handle('media:saveAs', (id) => media.saveAs(id));
-handle('media:reveal', (id) => media.reveal(id));
-handle('media:copy', (id) => media.copy(id));
-handle('media:data', (id) => media.dataOf(id));
-handle('media:retry', (id) => media.retry(id));
+handle('mcp:catalog', () => mcp.CATALOG);
+handle('mcp:status', () => mcp.status());
+handle('mcp:add', (o) => mcp.add(o || {}));
+handle('mcp:update', (id, p) => mcp.update(id, p || {}));
+handle('mcp:remove', (id) => mcp.remove(id));
+handle('mcp:connect', (id) => mcp.connect(id));
+handle('mcp:signIn', (id) => mcp.signIn(id));
+handle('mcp:signOut', (id) => mcp.signOut(id));
 
 handle('update:state', () => updater.getState());
 handle('update:check', () => updater.check());
@@ -300,8 +298,7 @@ else {
     const argDir = process.argv.slice(1).find((a) => !a.startsWith('-') && path.resolve(a) !== appPath && fs.existsSync(a) && fs.statSync(a).isDirectory());
     try { if (argDir) openWorkspace(argDir); else if (s.reopenLastProject !== false && s.lastFolder && fs.existsSync(s.lastFolder)) openWorkspace(s.lastFolder); } catch {}
     crash.init();
-    protocol.handle('supermedia', (req) => media.serve(req));
-    media.init(send);
+    mcp.init(send);
     createWindow('home');
     auth.init(send);
     const startLink = linkFrom(process.argv);
@@ -313,5 +310,5 @@ else {
   });
 }
 
-app.on('window-all-closed', () => { terms.killAll(); app.quit(); });
+app.on('window-all-closed', () => { terms.killAll(); mcp.closeAll(); app.quit(); });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow('home'); });

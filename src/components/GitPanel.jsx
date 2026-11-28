@@ -78,7 +78,7 @@ export default function GitPanel({ workspace, onOpenDiff, onToast }) {
         <div className="git-msg">
           <textarea className="input" rows={3} placeholder={`Message (${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}+Enter to commit)`} value={msg} onChange={(e) => setMsg(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commit(); }} />
-          <button className="icon-btn gen" title="Write a commit message with Super" disabled={!!busy || !total} onClick={async () => { const m = await run('msg', api.git.message); if (m) setMsg(m); }}>
+          <button className="icon-btn gen" title="Write a commit message with Kestrel" disabled={!!busy || !total} onClick={async () => { const m = await run('msg', api.git.message); if (m) setMsg(m); }}>
             {busy === 'msg' ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
           </button>
         </div>

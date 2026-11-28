@@ -26,7 +26,7 @@ export function DiffModal({ diff, onClose, onOpenFile }) {
     <div className="overlay center" onMouseDown={onClose}>
       <div className="diff-modal glass-strong" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2 className="mono">{diff.path} <span style={{ color: 'var(--text-3)' }}>— changes by Super</span></h2>
+          <h2 className="mono">{diff.path} <span style={{ color: 'var(--text-3)' }}>— changes by Kestrel</span></h2>
           <div style={{ display: 'flex', gap: 6 }}>
             <button className="btn" onClick={() => { onOpenFile(diff.path); onClose(); }}>Open file</button>
             <button className="icon-btn" onClick={onClose}><X size={16} /></button>
@@ -93,10 +93,10 @@ export function ConnectApiDialog({ settings, waiting: startWaiting, onClose, onC
   return (
     <div className="overlay center" onMouseDown={onClose}>
       <div className="input-dialog connect-dialog glass-strong" onMouseDown={(e) => e.stopPropagation()}>
-        <h3>Log in to Super</h3>
+        <h3>Log in to Kestrel Code</h3>
         <p>Use your kstrlsi account. If you're already logged in on the website, it only takes a click.</p>
         <button className="btn light login-btn" onClick={login}>{waiting ? <><Loader2 size={14} className="spin" /> Waiting for your browser…</> : <><LogIn size={14} /> Log in with kstrlsi</>}</button>
-        {waiting && <div className="login-wait">Finish in the browser window that just opened — Super connects by itself. <button className="link" onClick={login}>Open it again</button></div>}
+        {waiting && <div className="login-wait">Finish in the browser window that just opened — Kestrel Code connects by itself. <button className="link" onClick={login}>Open it again</button></div>}
         {!paste ? (
           <button className="link paste-toggle" onClick={() => setPaste(true)}>Or paste an API key instead</button>
         ) : (
@@ -118,7 +118,7 @@ export function ConnectApiDialog({ settings, waiting: startWaiting, onClose, onC
   );
 }
 
-// Super's own Sign up / Log in screen (full window). Talks to the Super API directly — no website needed.
+// Kestrel Code's own Sign up / Log in screen (full window). Talks to the Kestrel API directly — no website needed.
 export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
   const [tab, setTab] = useState(initial === 'signup' ? 'signup' : 'login');
   const [name, setName] = useState('');
@@ -126,7 +126,7 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [url, setUrl] = useState('');
-  const [needsUrl, setNeedsUrl] = useState(false); // shown only if Super can't find Launch by itself
+  const [needsUrl, setNeedsUrl] = useState(false); // shown only if Kestrel Code can't find Launch by itself
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [paste, setPaste] = useState(false);
@@ -161,15 +161,15 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
     onClose();
   };
   const switchTab = (t) => { setTab(t); setError(''); setPaste(false); };
-  const urlField = needsUrl && <label className="af"><span>Super server address</span><input className="input mono" placeholder="http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Shown on Launch's Server page — the public address to sign up from another network.</small></label>;
+  const urlField = needsUrl && <label className="af"><span>Launch server address</span><input className="input mono" placeholder="http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Shown on Launch's Server page — the public address to sign up from another network.</small></label>;
 
   return (
     <div className="auth-screen">
       <button className="icon-btn auth-close" title="Not now (Esc)" onClick={onClose}><X size={16} /></button>
       <form className="auth-card" onSubmit={paste ? connectKey : submit}>
         <img className="auth-logo" src="./icon.png" alt="" />
-        <h2>{paste ? 'Use an API key' : tab === 'signup' ? 'Create your Super account' : 'Welcome back'}</h2>
-        <p className="auth-sub">{paste ? 'Paste a key from your Super server.' : tab === 'signup' ? 'Free plan included. Upgrade to MAX any time for 20× more usage.' : 'Log in to sync your plan and usage.'}</p>
+        <h2>{paste ? 'Use an API key' : tab === 'signup' ? 'Create your Kestrel Code account' : 'Welcome back'}</h2>
+        <p className="auth-sub">{paste ? 'Paste a key from your Launch server.' : tab === 'signup' ? 'Free plan included. Upgrade to MAX any time for 20× more usage.' : 'Log in to sync your plan and usage.'}</p>
         {!paste && (
           <div className="auth-tabs">
             <button type="button" className={tab === 'login' ? 'on' : ''} onClick={() => switchTab('login')}>Log in</button>

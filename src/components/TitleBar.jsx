@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 
-export default function TitleBar({ menus, brand = true, title, left, right, center }) {
+export default function TitleBar({ menus, brand = true, title, left, right }) {
   const [open, setOpen] = useState(null); // { index, x, y }
   const ref = useRef(null);
 
@@ -22,7 +22,7 @@ export default function TitleBar({ menus, brand = true, title, left, right, cent
   return (
     <div className="titlebar" ref={ref}>
       <img className="logo" src="./icon.png" alt="" />
-      {brand && <span className="brand">Super</span>}
+      {brand && <span className="brand">Kestrel Code</span>}
       {menus.map((m, i) => (
         <button
           key={m.label}
@@ -35,7 +35,6 @@ export default function TitleBar({ menus, brand = true, title, left, right, cent
       ))}
       {left && <div className="tb-tools">{left}</div>}
       <div className="center" />
-      {center && <div className="tb-center">{center}</div>}
       {title && <span className="tb-title">{title}</span>}
       {right && <div className="tb-tools">{right}</div>}
       {open && (

@@ -3,7 +3,7 @@ name: Build
 # Publish a release either way:
 #  • Actions tab → Build → Run workflow (publish = true), or
 #  • push a tag like v1.0.1 that matches package.json's version.
-# The release is tagged v<package.json version>. Installed copies of Super (formerly KSTRL) pick it up
+# The release is tagged v<package.json version>. Installed copies of Kestrel Code pick it up
 # automatically (they check GitHub Releases on launch and every 4h).
 #
 # Optional settings (repo → Settings → Secrets and variables → Actions):
@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --draft --target "$GITHUB_SHA" --title "Super $v" --notes "Super $v (formerly KSTRL). Windows: Super-Setup.exe (installed copies update automatically). Mac: Super-mac-arm64.dmg (Apple Silicon) or Super-mac-x64.dmg (Intel)."
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --draft --target "$GITHUB_SHA" --title "Kestrel Code $v" --notes "Kestrel Code $v. Windows: Kestrel-Code-Setup.exe (installed copies update automatically). Mac: Kestrel-Code-mac-arm64.dmg (Apple Silicon) or Kestrel-Code-mac-x64.dmg (Intel)."
 
   windows:
     needs: release
@@ -84,11 +84,11 @@ jobs:
           npx electron-builder "${args[@]}"
           if [ -n "$RELEASE" ]; then
             v=$(node -p "require('./package.json').version")
-            gh release upload "v$v" release/Super-Setup.exe release/Super-Setup.exe.blockmap release/Super-Portable.exe release/latest.yml --clobber
+            gh release upload "v$v" release/Kestrel-Code-Setup.exe release/Kestrel-Code-Setup.exe.blockmap release/Kestrel-Code-Portable.exe release/latest.yml --clobber
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Super-windows
+          name: Kestrel-Code-windows
           path: |
             release/*.exe
             release/latest.yml
@@ -125,7 +125,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Super-mac
+          name: Kestrel-Code-mac
           path: |
             release/*.dmg
             release/latest-mac.yml

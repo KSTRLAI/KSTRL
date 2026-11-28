@@ -56,7 +56,7 @@ const DEFAULTS = {
   completionSound: false,
   trayIcon: false,
   autoUpdate: true,
-  crashReports: false, // opt-in: send crash reports to the KSTRL API
+  crashReports: false, // opt-in: send crash reports to the Kestrel API
   // Stats
   usage: {}, // { [colossusId]: { requests, inputTokens, outputTokens } }
   plan: 'free', // free | max (local fallback; a logged-in account's plan comes from the server)
@@ -131,7 +131,7 @@ function getApiKey() {
   return process.env.KSTRL_API_KEY || unseal(cache.apiKeyEnc) || process.env.ANTHROPIC_API_KEY || null;
 }
 
-// The KSTRL API (an OpenAI-compatible Unsloth server). The URL can ship with the app (build-config.json);
+// The Kestrel API (an OpenAI-compatible Unsloth server). The URL can ship with the app (build-config.json);
 // the API key is always the user's own, pasted in via Connect API — keys are never built in.
 function getUnsloth() {
   load();
@@ -151,13 +151,6 @@ function getOpenAI() {
   if (cache.provider === 'grok') return { url: GROK_URL, key: process.env.XAI_API_KEY || unseal(cache.grokKeyEnc) || '', grok: true };
   if (cache.provider === 'openai') return { url: 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY || unseal(cache.openaiKeyEnc) || '', openai: true };
   return getUnsloth();
-}
-
-// Keys for the Image and Video studios (they always talk to OpenAI / xAI directly, whatever chat uses).
-function mediaKey(p) {
-  load();
-  if (p === 'grok') return { url: process.env.SUPER_XAI_URL || GROK_URL, key: process.env.XAI_API_KEY || unseal(cache.grokKeyEnc) || '' };
-  return { url: process.env.SUPER_OPENAI_URL || 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY || unseal(cache.openaiKeyEnc) || '' };
 }
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -224,7 +217,7 @@ function isConfigured() {
 
 function publicView() {
   load();
-  const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, ...rest } = cache;
+  const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, mcpServers: _m, ...rest } = cache;
   const un = getUnsloth();
   return { ...rest, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!BUILTIN.unslothURL, usingBuiltinServer: un.builtin, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
 }
@@ -236,4 +229,4 @@ function addRecent(folder) {
   save();
 }
 
-module.exports = { load, update, getApiKey, getUnsloth, getOpenAI, mediaKey, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };
+module.exports = { seal, unseal, load, update, getApiKey, getUnsloth, getOpenAI, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };

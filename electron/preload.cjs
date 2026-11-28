@@ -34,10 +34,9 @@ contextBridge.exposeInMainWorld('kstrl', {
     onEvent: on('agent:event'),
   },
   server: { test: invoke('server:test') },
-  media: {
-    state: invoke('media:state'), image: invoke('media:image'), video: invoke('media:video'), remove: invoke('media:remove'),
-    saveAs: invoke('media:saveAs'), reveal: invoke('media:reveal'), copy: invoke('media:copy'), data: invoke('media:data'), retry: invoke('media:retry'),
-    onChanged: on('media:changed'),
+  mcp: {
+    catalog: invoke('mcp:catalog'), status: invoke('mcp:status'), add: invoke('mcp:add'), update: invoke('mcp:update'), remove: invoke('mcp:remove'),
+    connect: invoke('mcp:connect'), signIn: invoke('mcp:signIn'), signOut: invoke('mcp:signOut'), onChanged: on('mcp:changed'),
   },
   onCommand: on('app:command'),
   isFocused: () => document.hasFocus(),

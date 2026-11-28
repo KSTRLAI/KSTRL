@@ -1,4 +1,4 @@
-// Super model catalog. Each Colossus model is served by a configurable backend model ID
+// Kestrel Code model catalog. Each Colossus model is served by a configurable backend model ID
 // (Settings → Models). Defaults map the line-up onto the Claude family via the Anthropic API.
 const MODELS = [
   {
@@ -40,7 +40,7 @@ const MODELS = [
   },
 ];
 
-// Effort levels from kstrlsi — Flash / Normal / High (+ Max for Super MAX-style deep runs).
+// Effort levels from kstrlsi — Flash / Normal / High (+ Max for Kestrel MAX-style deep runs).
 const EFFORTS = [
   { id: 'flash', name: 'Flash', api: 'low', description: 'Instant, lightweight replies' },
   { id: 'normal', name: 'Normal', api: 'medium', description: 'Balanced speed and depth' },
@@ -58,7 +58,7 @@ const MODES = [
 ];
 const PLANS = {
   free: { id: 'free', name: 'Free', daily: 2500 },
-  max: { id: 'max', name: 'Super MAX', daily: 50000 }, // 20× Free
+  max: { id: 'max', name: 'Kestrel MAX', daily: 50000 }, // 20× Free
 };
 
 // Usage weights for things that aren't chat modes.

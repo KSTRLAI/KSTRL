@@ -6,7 +6,7 @@ import './lib/monaco.js';
 import './lib/autocomplete.js';
 import App from './App.jsx';
 
-// Renderer errors go to the crash log (and, if the user opted in, to Super).
+// Renderer errors go to the crash log (and, if the user opted in, to Kestrel Code).
 window.addEventListener('error', (e) => { if (!/ResizeObserver loop/.test(e.message)) window.kstrl?.log.error('renderer', e.message, e.error?.stack); });
 window.addEventListener('unhandledrejection', (e) => window.kstrl?.log.error('renderer', String(e.reason?.message || e.reason), e.reason?.stack));
 
