@@ -35,9 +35,23 @@ def latest() -> dict | None:
         if not exe:
             continue
         v = tag[len("launch-v"):]
+        setup = next((a for a in rel.get("assets", []) if a.get("name") == "Launch-Setup.exe"), None)
         if best is None or newer(v, best["version"]):
-            best = {"version": v, "url": exe["browser_download_url"], "page": rel.get("html_url", PAGE), "size": exe.get("size", 0)}
+            best = {"version": v, "url": exe["browser_download_url"], "page": rel.get("html_url", PAGE), "size": exe.get("size", 0),
+                    "setup": setup["browser_download_url"] if setup else None}
     return best
+
+
+def installed() -> bool:
+    """Running from Launch-Setup's install (it leaves an uninstaller next to Launch.exe)."""
+    return can_self_update() and any(Path(sys.executable).parent.glob("unins*.exe"))
+
+
+def run_setup(setup: Path):
+    """Update an installed copy: the new Launch-Setup runs silently, replaces Launch.exe and reopens it."""
+    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    subprocess.Popen([str(setup), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"], close_fds=True, env=env,
+                     creationflags=0x00000008 | 0x00000200)
 
 
 def can_self_update() -> bool:

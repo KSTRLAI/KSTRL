@@ -34,10 +34,22 @@ jobs:
           b=$(python -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('bootstrap.py').read()).group(1))")
           [ "$v" = "$b" ] || { echo "Version mismatch: launch/__init__.py=$v bootstrap.py=$b"; exit 1; }
           ls -la dist
+      - name: Build Launch-Setup.exe (installer)
+        shell: pwsh
+        working-directory: launch
+        run: |
+          $v = (Select-String -Path launch/__init__.py -Pattern '__version__ = "(.+?)"').Matches[0].Groups[1].Value
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyVersion=$v" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
           name: Launch
-          path: launch/dist/Launch.exe
+          path: |
+            launch/dist/Launch.exe
+            launch/dist/Launch-Setup.exe
       - name: Publish pre-release
         if: inputs.publish
         shell: bash
@@ -46,6 +58,6 @@ jobs:
         run: |
           v=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('launch/launch/__init__.py').read()).group(1))")
           tag="launch-v$v"
-          notes="Launch $v — local AI runner with the Launch engine. Download Launch.exe and double-click it. The first run sets up Python and PyTorch (about 2.5 GB with an NVIDIA GPU, 250 MB without)."
+          notes="Launch $v — local AI runner with the Launch engine. Download **Launch-Setup.exe** to install it (Start menu + desktop shortcut, updates itself), or Launch.exe to run it without installing. The first run sets up Python and PyTorch (about 2.5 GB with an NVIDIA GPU, 250 MB without)."
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Launch $v" --notes "$notes" --prerelease --latest=false
-          gh release upload "$tag" launch/dist/Launch.exe --clobber
+          gh release upload "$tag" launch/dist/Launch.exe launch/dist/Launch-Setup.exe --clobber

@@ -441,10 +441,16 @@ def apply_update():
         try:
             stop_server()
             exe = Path(sys.executable)
-            new = exe.with_name(exe.stem + ".new.exe")
-            updater.download(rel["url"], new, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
-            u["status"] = "Restarting…"
-            updater.apply(new)
+            if updater.installed() and rel.get("setup"):  # installed with Launch-Setup: run the new installer silently
+                setup = B.BASE / "Launch-Setup-update.exe"
+                updater.download(rel["setup"], setup, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
+                u["status"] = "Installing the update…"
+                updater.run_setup(setup)
+            else:  # the standalone Launch.exe: swap the file
+                new = exe.with_name(exe.stem + ".new.exe")
+                updater.download(rel["url"], new, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
+                u["status"] = "Restarting…"
+                updater.apply(new)
         except Exception as e:  # noqa: BLE001
             u.update(busy=False, error=f"The update didn't work: {e}", status="")
             return
