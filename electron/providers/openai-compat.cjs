@@ -86,8 +86,9 @@ async function streamChat({ baseURL, apiKey, body, signal, onText, onThinking, o
   if (!res.ok) {
     const t = await res.text().catch(() => '');
     let msg = t;
-    try { const j = JSON.parse(t); msg = j.error?.message || j.detail || j.message || t; } catch {}
-    throw new ProviderError(res.status, String(msg).slice(0, 500));
+    let code = null;
+    try { const j = JSON.parse(t); msg = j.error?.message || j.detail || j.message || t; code = j.error?.code || null; } catch {}
+    throw Object.assign(new ProviderError(res.status, String(msg).slice(0, 500)), { code });
   }
 
   let text = '';

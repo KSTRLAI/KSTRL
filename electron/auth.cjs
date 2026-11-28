@@ -66,6 +66,8 @@ async function refresh() {
     if (!res.ok) return null; // 404 etc.: the server doesn't do accounts — keep counting locally
     const j = await res.json();
     const prev = settings.load().account || {};
+    // The account's plan changed (Free ↔ MAX): Launch hands over the key for the new plan — switch to it.
+    if (typeof j.key === 'string' && j.key.trim() && j.key.trim() !== key) settings.update({ unslothKey: j.key.trim() });
     const usage = j.usage && Number.isFinite(+j.usage.used) && Number.isFinite(+j.usage.limit)
       ? { used: +j.usage.used, limit: +j.usage.limit, resetsAt: Number.isFinite(+j.usage.resetsAt) ? +j.usage.resetsAt : null }
       : null;

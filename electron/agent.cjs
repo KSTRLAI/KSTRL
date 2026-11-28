@@ -513,6 +513,14 @@ class AgentManager {
           retries = 0;
         } catch (err) {
           if (controller.signal.aborted) throw err;
+          // Plan changed on the server (Free ↔ MAX): pick up the new plan's key and try the step again, once.
+          if (err instanceof oai.ProviderError && err.status === 403 && err.code === 'plan_key_changed' && !ctx.switchedKey) {
+            ctx.switchedKey = true;
+            await require('./auth.cjs').refresh().catch(() => {});
+            ctx.unsloth = unsloth = settings.getOpenAI();
+            this.emit(chatId, { type: 'notice', runId, message: 'Your plan changed — switched to its API key.' });
+            continue;
+          }
           const apiErr = err instanceof Anthropic.APIError || (err instanceof oai.ProviderError && err.status !== 0);
           if (apiErr || retries++ >= 2) throw err;
           this.emit(chatId, { type: 'notice', runId, message: 'Connection hiccup — retrying this step…' });

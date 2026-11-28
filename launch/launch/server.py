@@ -28,7 +28,11 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
     crash_log = HOME / "crash.log"
 
     def client_ip(req: Request) -> str:
-        return req.client.host if req.client else "?"
+        host = req.client.host if req.client else "?"
+        # Through a Cloudflare tunnel every request arrives from this PC; the real address is in CF-Connecting-IP.
+        if host in ("127.0.0.1", "::1") and req.headers.get("cf-connecting-ip"):
+            return req.headers["cf-connecting-ip"][:64]
+        return host
 
     def require_key(req: Request):
         if not auth:
@@ -117,8 +121,8 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         return len(recent) > limit
 
     def session(user, ip, install):
-        key = store.create(plan=user["plan"], name=user["name"], email=user["email"], install_id=install, ip=ip, user_id=user["id"])
-        return {"key": key, "name": user["name"], "email": user["email"], "plan": user["plan"]}
+        keys = store.user_keys(user["id"], ip)  # every account has a Free and a MAX key; KSTRL gets the one for its plan
+        return {"key": keys[user["plan"] if user["plan"] in keys else "free"], "name": user["name"], "email": user["email"], "plan": user["plan"]}
 
     async def read_auth(req: Request):
         try:
@@ -169,7 +173,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
     @app.post("/v1/kstrl/auth/logout")
     def logout(req: Request):
         row, e = require_key(req)
-        if row is not None and row.get("user_id"):
+        if row is not None and row.get("user_id") and not row.get("slot"):  # old per-device keys; plan keys are shared by the account's devices
             store.set(row["hash"], revoked=1)
         return Response(status_code=204)
 
@@ -180,8 +184,11 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return e
         if row is None:
             return {"name": "", "email": "", "plan": "max", "usage": {"used": 0, "limit": 50000, "resetsAt": next_reset_ms()}}
-        return {"name": row["name"] or "", "email": row["email"] or "", "plan": row["plan"],
-                "usage": {"used": round(store.used(row["usage_id"]), 1), "limit": store.limit(row), "resetsAt": next_reset_ms()}}
+        out = {"name": row["name"] or "", "email": row["email"] or "", "plan": row["plan"],
+               "usage": {"used": round(store.used(row["usage_id"]), 1), "limit": store.limit(row), "resetsAt": next_reset_ms()}}
+        if row.get("standby") or (row.get("user_id") and not row.get("slot")):  # plan changed (or an old key): hand KSTRL the right key
+            out["key"] = store.user_keys(row["user_id"], client_ip(req))[row["plan"] if row["plan"] in ("free", "max") else "free"]
+        return out
 
     crash_count: dict[str, list[float]] = {}
 
@@ -207,6 +214,9 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         row, e = require_key(req)
         if e:
             return e
+        if row is not None and row.get("standby"):
+            return err(403, "plan_key_changed", f"This account is on the {'MAX' if row['plan'] == 'max' else 'Free'} plan now, so this key is "
+                       "paused. KSTRL switches to the right key by itself — send your message again.")
         if row is not None and store.used(row["usage_id"]) >= store.limit(row):
             return err(429, "usage_limit", "Daily usage limit reached")
         try:

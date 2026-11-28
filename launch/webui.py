@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -37,7 +38,12 @@ S = {
     "server": {"running": False, "starting": False, "url": None, "model": None, "log": [], "error": None, "public": False},
     "download": {"busy": False, "repo": None, "line": "", "error": None, "done": None},
     "update": {"available": None, "busy": False, "status": "", "error": None, "checked": False},
+    "tunnel": {"on": False, "starting": False, "url": None, "error": None, "status": ""},
 }
+TUNNEL = None
+TUNNEL_STOPPING = False
+CLOUDFLARED = {"win": "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe",
+               "linux": "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"}
 SERVER_PROC = None
 STOPPING = False
 BROWSER = None
@@ -196,6 +202,8 @@ def start_server(o: dict):
         if "Launch API on" in t:
             sv.update(running=True, starting=False, url=f"http://127.0.0.1:{port}/v1")
             bg(refresh_engine)
+            if cfg().get("tunnel_on"):
+                bg(lambda: (time.sleep(0.5), start_tunnel_safe()))
         if t.startswith("Loaded ") or t.startswith("Loading ") or t.startswith("Unloaded ") or t.startswith("Couldn't load "):
             bg(refresh_engine)
 
@@ -235,8 +243,96 @@ def port_owner(port: int) -> str:
         return ""
 
 
+# ---------------- access from anywhere (Cloudflare Tunnel) ----------------
+def cloudflared() -> Path:
+    exe = B.BASE / ("cloudflared.exe" if B.WIN else "cloudflared")
+    if os.environ.get("LAUNCH_CLOUDFLARED"):
+        return Path(os.environ["LAUNCH_CLOUDFLARED"])
+    if exe.exists() and exe.stat().st_size > 1_000_000:
+        return exe
+    tn = S["tunnel"]
+    tn["status"] = "Downloading Cloudflare's tunnel program…"
+    req = urllib.request.Request(CLOUDFLARED["win" if B.WIN else "linux"], headers={"User-Agent": "Launch"})
+    tmp = exe.with_suffix(".part")
+    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+        total, done = int(r.headers.get("Content-Length") or 0), 0
+        while True:
+            b = r.read(1 << 18)
+            if not b:
+                break
+            f.write(b)
+            done += len(b)
+            if total:
+                tn["status"] = f"Downloading Cloudflare's tunnel program… {done * 100 // total}%"
+    tmp.replace(exe)
+    if not B.WIN:
+        exe.chmod(0o755)
+    return exe
+
+
+def start_tunnel():
+    global TUNNEL, TUNNEL_STOPPING
+    tn, sv, c = S["tunnel"], S["server"], cfg()
+    if TUNNEL or tn["starting"]:
+        return
+    if not sv.get("running"):
+        raise ApiError("Start the server first.")
+    if sv.get("auth") is False:
+        raise ApiError("Turn on Require API keys first — otherwise anyone on the internet could use your models.")
+    named = c.get("tunnel_mode") == "named"
+    if named and not c.get("tunnel_token"):
+        raise ApiError("Paste your Cloudflare tunnel token first.")
+    tn.update(starting=True, error=None, url=None, status="Starting the tunnel…")
+    TUNNEL_STOPPING = False
+
+    def run():
+        global TUNNEL
+        try:
+            exe = cloudflared()
+        except Exception as e:  # noqa: BLE001
+            tn.update(starting=False, error=f"Couldn't download Cloudflare's tunnel program: {e}", status="")
+            return
+        args = [str(exe), "tunnel", "--no-autoupdate"] + (["run", "--token", c["tunnel_token"]] if named else ["--url", f"http://127.0.0.1:{sv['port']}"])
+        tn["status"] = "Connecting to Cloudflare…"
+        rx = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+        def line(t, prog):
+            push(sv["log"], "[tunnel] " + t[:300], prog)
+            m = rx.search(t)
+            if m and not named:
+                tn.update(url=m.group(0) + "/v1", starting=False, on=True, status="")
+            if named and ("Registered tunnel connection" in t or "Connection registered" in t):
+                host = (c.get("tunnel_host") or "").strip().removeprefix("https://").strip("/")
+                tn.update(url=(f"https://{host}/v1" if host else None), starting=False, on=True, status="" if host else "Connected — enter your hostname to show the address.")
+
+        def started(p):
+            global TUNNEL
+            TUNNEL = p
+        code = B.stream(args, line, env=B.child_env(), started=started)
+        TUNNEL = None
+        tn.update(on=False, starting=False, url=None, status="",
+                  error=None if TUNNEL_STOPPING else f"The tunnel stopped (exit {code}). See the server log; check your internet connection{' and tunnel token' if named else ''}.")
+    bg(run)
+
+
+def start_tunnel_safe():
+    try:
+        start_tunnel()
+    except ApiError as e:
+        S["tunnel"]["error"] = str(e)
+
+
+def stop_tunnel():
+    global TUNNEL_STOPPING
+    if TUNNEL:
+        TUNNEL_STOPPING = True
+        TUNNEL.terminate()
+    S["tunnel"].update(on=False, starting=False, url=None, status="")
+
+
 def stop_server():
     global STOPPING
+    stop_tunnel()
     if SERVER_PROC:
         STOPPING = True
         SERVER_PROC.terminate()
@@ -510,7 +606,8 @@ def state():
     s["server"]["log"] = s["server"]["log"][-200:]
     s["version"] = B.VERSION
     s["setup"]["idle"] = int(time.time() - S["setup"].get("activity", time.time()))
-    s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token")}
+    s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token", "tunnel_token")}
+    s["cfg"]["has_tunnel_token"] = bool(cfg().get("tunnel_token"))
     s["cfg"]["has_hf_token"] = bool(cfg().get("hf_token"))
     s["paths"] = {"base": str(B.BASE), "models": str(Path.home() / ".launch" / "models")}
     return s
@@ -643,6 +740,19 @@ class Handler(BaseHTTPRequestHandler):
                 run_cmd("rm", str(body.get("id", "")))
             elif path == "/api/server/start":
                 start_server(body)
+            elif path == "/api/tunnel":
+                kw = {k: body[k] for k in ("tunnel_mode", "tunnel_host") if k in body}
+                if body.get("tunnel_token"):
+                    kw["tunnel_token"] = str(body["tunnel_token"]).strip()
+                if "on" in body:
+                    kw["tunnel_on"] = bool(body["on"])
+                save_cfg(**kw)
+                if body.get("on") is False or body.get("restart"):
+                    stop_tunnel()
+                if body.get("on") or body.get("restart"):
+                    if body.get("restart"):
+                        time.sleep(0.5)
+                    start_tunnel()
             elif path == "/api/server/stop":
                 stop_server()
             elif path == "/api/server/restart":

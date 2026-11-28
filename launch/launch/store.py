@@ -56,18 +56,30 @@ class Store:
             cols = [r[1] for r in self.db.execute("PRAGMA table_info(keys)")]
             if "user_id" not in cols:
                 self.db.execute("ALTER TABLE keys ADD COLUMN user_id INTEGER")
+            if "slot" not in cols:  # an account's two keys: "free" and "max" — only the one matching the plan works
+                self.db.execute("ALTER TABLE keys ADD COLUMN slot TEXT")
             self.db.commit()
 
     # ---- keys ----
-    def create(self, plan="free", name="", email="", install_id=None, ip=None, user_id=None) -> str:
+    def create(self, plan="free", name="", email="", install_id=None, ip=None, user_id=None, slot=None) -> str:
         key = "sk-launch-" + secrets.token_urlsafe(32)
         with self.lock:
-            # The full key is kept only for automatic (install) keys, so the same install can get it back.
-            keep = key if install_id and not user_id else None
-            self.db.execute("INSERT INTO keys (hash, prefix, install_id, plan, name, email, created_at, created_ip, secret, user_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                            (hash_key(key), key[:16], None if user_id else install_id, plan, name, email, time.time(), ip, keep, user_id))
+            # The full key is kept only where Launch must hand it out again: automatic (install) keys and an account's plan keys.
+            keep = key if (install_id and not user_id) or slot else None
+            self.db.execute("INSERT INTO keys (hash, prefix, install_id, plan, name, email, created_at, created_ip, secret, user_id, slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                            (hash_key(key), key[:16], None if user_id else install_id, plan, name, email, time.time(), ip, keep, user_id, slot))
             self.db.commit()
         return key
+
+    def user_keys(self, user_id: int, ip: str | None = None) -> dict:
+        """The account's Free and MAX keys (made on first use). {"free": key, "max": key}"""
+        u = self.db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        out = {}
+        for slot in ("free", "max"):
+            row = self.db.execute("SELECT secret FROM keys WHERE user_id=? AND slot=? AND revoked=0 AND secret IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+                                  (user_id, slot)).fetchone()
+            out[slot] = row["secret"] if row else self.create(plan=slot, name=u["name"], email=u["email"], ip=ip, user_id=user_id, slot=slot)
+        return out
 
     def lookup(self, key: str):
         """The key row, with name/email/plan taken from its account when it belongs to one."""
@@ -81,6 +93,7 @@ class Store:
         r = dict(row)
         if r["user_id"]:
             r.update(email=r["u_email"], name=r["u_name"], plan=r["u_plan"], usage_id=f"user:{r['user_id']}")
+            r["standby"] = bool(r.get("slot")) and r["slot"] != r["u_plan"]  # the other plan's key: not in use right now
         else:
             r["usage_id"] = r["hash"]
         return r
@@ -145,7 +158,8 @@ class Store:
 
     def all(self):
         day = today()
-        return self.db.execute("SELECT k.*, COALESCE(u.credits,0) AS used FROM keys k LEFT JOIN usage u ON u.hash=k.hash AND u.day=? ORDER BY k.created_at", (day,)).fetchall()
+        return self.db.execute("SELECT k.*, uu.plan AS u_plan, COALESCE(u.credits,0) AS used FROM keys k "
+                               "LEFT JOIN users uu ON uu.id=k.user_id LEFT JOIN usage u ON u.hash=k.hash AND u.day=? ORDER BY k.created_at", (day,)).fetchall()
 
     # ---- usage ----
     def used(self, key_hash: str) -> float:

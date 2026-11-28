@@ -114,12 +114,13 @@ def cmd_keys(a):
         return
     if a.action == "list":
         if a.json:
-            print(json.dumps([{"prefix": r["prefix"], "plan": r["plan"], "state": "banned" if r["banned"] else "revoked" if r["revoked"] else "active",
+            print(json.dumps([{"prefix": r["prefix"], "plan": r["slot"] or r["plan"],
+                               "state": "banned" if r["banned"] else "revoked" if r["revoked"] else "standby" if r["slot"] and r["slot"] != r["u_plan"] else "active",
                                "used": round(r["used"], 1), "name": r["name"] or "", "email": r["email"] or "", "install": bool(r["install_id"]),
-                               "account": bool(r["user_id"]), "created": r["created_at"]} for r in s.all()]))
+                               "account": bool(r["user_id"]), "slot": r["slot"] if "slot" in r.keys() else None, "created": r["created_at"]} for r in s.all()]))
             return
         for r in s.all():
-            state = "banned" if r["banned"] else "revoked" if r["revoked"] else "active"
+            state = "banned" if r["banned"] else "revoked" if r["revoked"] else "standby" if r["slot"] and r["slot"] != r["u_plan"] else "active"
             who = r["name"] or r["email"] or (f"install {r['install_id'][:8]}" if r["install_id"] else "")
             print(f"{r['prefix']}…  {r['plan']:4}  {state:7}  {r['used']:>8.1f} credits today  {who}")
         return

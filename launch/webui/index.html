@@ -309,7 +309,7 @@ function renderChrome() {
   $('#back').disabled = hpos <= 0; $('#fwd').disabled = hpos >= hist.length - 1;
   const sv = S.server, pill = $('#pill');
   pill.className = 'srv-pill ' + (sv.running ? '' : sv.starting ? 'busy' : 'off');
-  $('#pilltxt').textContent = sv.running ? `Server on :${sv.port}${sv.engine?.loading ? ' · loading…' : ''}` : sv.starting ? 'Starting server…' : 'Server off';
+  $('#pilltxt').textContent = sv.running ? `Server on :${sv.port}${S.tunnel?.url ? ' · public' : ''}${sv.engine?.loading ? ' · loading…' : ''}` : sv.starting ? 'Starting server…' : 'Server off';
   $('#side').classList.toggle('hidden', sideHidden);
 }
 function gsSteps() {
@@ -382,10 +382,12 @@ function pageServer() {
     <div class="head"><div><h1>Server</h1><p>Launch's OpenAI-compatible API. It starts with Launch; KSTRL and other apps connect to it with an API key.</p></div>
       <div class="acts">${sv.running || sv.starting ? `<button class="btn big" data-act="restart">${icon('refresh')} Restart</button><button class="btn big" data-act="stop">${icon('stop')} Stop</button>` : `<button class="btn big grad" data-act="start" ${S.setup.ready ? '' : 'disabled'}>${icon('play')} Start server</button>`}</div></div>
     <div class="card">
-      <div class="row"><div class="txt"><div class="t">Status</div><div class="d">${sv.running ? `<span class="ok">Running</span> on port ${esc(sv.port)}${sv.public ? ' · open to your network' : ' · this PC only'}` : sv.starting ? 'Starting…' : sv.error ? `<span class="err">${esc(sv.error)}</span>` : 'Stopped'}</div></div></div>
+      <div class="row"><div class="txt"><div class="t">Status</div><div class="d">${sv.running ? `<span class="ok">Running</span> on port ${esc(sv.port)}${S.tunnel?.url ? ' · public through Cloudflare' : sv.public ? ' · open to your network' : ' · this PC only'}` : sv.starting ? 'Starting…' : sv.error ? `<span class="err">${esc(sv.error)}</span>` : 'Stopped'}</div></div></div>
       <div class="row"><div class="txt"><div class="t">API URL</div><div class="d">In KSTRL: Settings → Models → Model Server → OpenAI-compatible, or sign up there — KSTRL gets a key by itself.</div></div><span class="mono" style="font-size:13.5px">${esc(url)}</span><button class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy', 'sm')} Copy</button></div>
       <div class="row"><div class="txt"><div class="t">Loaded model</div><div class="d">${e.loaded ? `<span class="mono">${esc(e.loaded)}</span> · ${esc(e.device)} (${esc(e.dtype)})${e.note ? `<br><span class="warn">${esc(e.note)}</span>` : ''}` : e.loading ? `Loading ${esc(e.loading)}…` : e.error ? `<span class="err">${esc(e.error)}</span>` : 'None — models load on the first request or with Load on the Models page.'}</div></div>${e.loaded ? `<button class="btn sm" data-act="unload">Unload</button>` : ''}</div>
     </div>
+    <div class="sub-h">Access from anywhere</div>
+    <div class="card">${tunnelCard()}</div>
     <div class="sub-h">Settings</div>
     <div class="card">
       <div class="row"><div class="txt"><div class="t">Port</div><div class="d">KSTRL's sign-up screen expects 8000.</div></div><input class="input w-sm mono" id="sv-port" value="${esc(c.port || 8000)}"></div>
@@ -396,6 +398,20 @@ function pageServer() {
       ${Object.keys(draft).length ? `<div class="row"><div class="txt"><div class="d">Changes apply when the server restarts.</div></div><button class="btn light" data-act="restart">Save &amp; restart</button></div>` : ''}
     </div>
     <div class="sub-h">Log</div><div class="card"><pre class="log" id="svlog">${esc(sv.log.map((l) => l.replace(/^\r/, '')).join('\n')) || 'The server log shows here.'}</pre></div></div>`;
+}
+function tunnelCard() {
+  const tn = S.tunnel, c = { ...S.cfg, ...draft }, named = (c.tunnel_mode || 'quick') === 'named', on = tn.on || tn.starting;
+  return `
+    <div class="row"><div class="txt"><div class="t">Public internet access</div><div class="d">Lets KSTRL on other networks (a laptop away from home, a friend's PC) reach this Launch through a secure Cloudflare Tunnel — no router setup. API keys are always required.</div></div>
+      <button class="toggle ${S.cfg.tunnel_on ? 'on' : ''}" data-act="tunnel-toggle" ${S.server.running || S.cfg.tunnel_on ? '' : 'disabled'} title="${S.server.running ? '' : 'Start the server first'}"></button></div>
+    <div class="row"><div class="txt"><div class="t">Address type</div><div class="d">${named ? 'Your own Cloudflare tunnel: a permanent address on your domain. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels) create a tunnel, add a public hostname pointing to <span class="mono">http://localhost:' + esc(S.server.port || c.port || 8000) + '</span>, and paste its token here.' : 'Quick tunnel: free and instant, no account — but the address changes every time Launch starts, so you\'d update it in KSTRL.'}</div></div>
+      <div class="seg"><button class="${named ? '' : 'on'}" data-tmode="quick">Quick</button><button class="${named ? 'on' : ''}" data-tmode="named">My Cloudflare tunnel</button></div></div>
+    ${named ? `<div class="row"><div class="txt"><div class="t">Tunnel token</div><div class="d">${S.cfg.has_tunnel_token ? 'Saved — paste to replace.' : 'From the tunnel\'s install command (the long string after --token).'}</div></div><input class="input w-md mono" id="tn-token" type="password" placeholder="${S.cfg.has_tunnel_token ? '••••••••' : 'eyJh…'}"></div>
+      <div class="row"><div class="txt"><div class="t">Public hostname</div><div class="d">The address you set up in Cloudflare.</div></div><input class="input w-md mono" id="tn-host" placeholder="launch.yourdomain.com" value="${esc(c.tunnel_host || '')}"></div>
+      <div class="row"><div class="txt"><div class="d">Save the token and hostname, then turn on public access.</div></div><button class="btn light sm" data-act="tunnel-save">Save${on ? ' & reconnect' : ''}</button></div>` : ''}
+    ${tn.url ? `<div class="row"><div class="txt"><div class="t ok">Public address</div><div class="d">Use this as the server address in KSTRL on any device, with an API key or by signing up there.</div></div><span class="mono" style="font-size:13px">${esc(tn.url)}</span><button class="btn sm" data-act="copy" data-text="${esc(tn.url)}">${icon('copy', 'sm')} Copy</button></div>`
+      : tn.starting || tn.status ? `<div class="row"><div class="txt"><div class="d">${icon('loader', 'spin sm')} ${esc(tn.status || 'Starting…')}</div></div></div>`
+      : tn.error ? `<div class="row"><div class="txt"><div class="d err">${esc(tn.error)}</div></div></div>` : ''}`;
 }
 function md(text) {
   return String(text).split(/```/).map((p, i) => {
@@ -505,7 +521,7 @@ function renderNow() {
   const html = { models: pageModels, discover: pageDiscover, server: pageServer, chat: pageChat, keys: pageKeys, settings: pageSettings }[page]();
   if (html !== lastMain) {
     const main = $('#main'), a = document.activeElement, id = a?.id, pos = a?.selectionStart, keep = {};
-    for (const k of ['q', 'repo', 'hftoken', 'kname', 'sv-port']) if ($('#' + k)) keep[k] = $('#' + k).value;
+    for (const k of ['q', 'repo', 'hftoken', 'kname', 'sv-port', 'tn-token', 'tn-host']) if ($('#' + k)) keep[k] = $('#' + k).value;
     const logB = $('#svlog') ? $('#svlog').scrollHeight - $('#svlog').scrollTop - $('#svlog').clientHeight < 30 : true;
     const msgB = $('#msgs') ? $('#msgs').scrollHeight - $('#msgs').scrollTop - $('#msgs').clientHeight < 60 : true;
     main.innerHTML = html; lastMain = html;
@@ -556,6 +572,7 @@ document.addEventListener('click', async (e) => {
   const mb = e.target.closest('[data-menu]'); if (mb) { if (mb.classList.contains('open')) return closePop(); return openPop(mb, MENUS[mb.dataset.menu]()); }
   const mp = e.target.closest('[data-map]'); if (mp) { return mapMenu(mp, mp.dataset.map); }
   if (pop && !e.target.closest('.pop')) closePop();
+  const tm = e.target.closest('[data-tmode]'); if (tm) { draft.tunnel_mode = tm.dataset.tmode; await act(() => api('tunnel', { tunnel_mode: tm.dataset.tmode, restart: !!S.cfg.tunnel_on && tm.dataset.tmode === 'quick' })); poll(); return; }
   const tog = e.target.closest('[data-tog]'); if (tog) { tog.classList.toggle('on'); draft[tog.dataset.tog] = tog.classList.contains('on'); render(); return; }
   const seg = e.target.closest('#kplan button'); if (seg) { seg.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === seg)); return; }
   const b = e.target.closest('[data-act]');
@@ -573,6 +590,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'pull' || a === 'pull-typed') { const repo = a === 'pull' ? b.dataset.id : $('#repo').value.trim(); await act(() => api('pull', { repo, token: $('#hftoken')?.value.trim() || '' })); poll(); }
   else if (a === 'forget-token') { await act(() => api('hftoken/forget', {}), 'Token forgotten'); poll(); }
   else if (a === 'pull-gguf') { const q = document.querySelector(`.qsel[data-for="${CSS.escape(b.dataset.id)}"]`)?.value || 'Q4_K_M'; await act(() => api('pull', { repo: `${b.dataset.id}:${q}`, token: $('#hftoken')?.value.trim() || '' })); poll(); }
+  else if (a === 'tunnel-toggle') { const on = !S.cfg.tunnel_on; await act(() => api('tunnel', { on, tunnel_mode: draft.tunnel_mode || S.cfg.tunnel_mode || 'quick' })); poll(); }
+  else if (a === 'tunnel-save') { await act(() => api('tunnel', { tunnel_mode: 'named', tunnel_token: $('#tn-token')?.value || '', tunnel_host: $('#tn-host')?.value.trim() || '', restart: !!S.cfg.tunnel_on }), 'Saved'); if ($('#tn-token')) $('#tn-token').value = ''; poll(); }
   else if (a === 'reload-models') load('models');
   else if (a === 'addfolder') addFolder();
   else if (a === 'loadm') { await act(() => api('model/load', { id: b.dataset.id }), 'Model loaded'); load('models'); }
