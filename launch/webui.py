@@ -39,6 +39,7 @@ S = {
     "download": {"busy": False, "repo": None, "line": "", "error": None, "done": None},
     "update": {"available": None, "busy": False, "status": "", "error": None, "checked": False},
     "tunnel": {"on": False, "starting": False, "url": None, "error": None, "status": ""},
+    "share": {"busy": False, "url": None, "at": None, "error": None},
 }
 TUNNEL = None
 TUNNEL_STOPPING = False
@@ -330,6 +331,71 @@ def publish_address():
             p.unlink()
     except OSError:
         pass
+    share_address()
+
+
+# ---------------- one server for everyone ----------------
+# Kestrel Code reads this server's public address from server.json on the "kestrel-server" release of the
+# Kestrel Code repo, so no one needs Launch on their own PC. Launch keeps that file up to date whenever its
+# public address changes (a quick tunnel gets a new one every start). Needs a GitHub token that can write
+# the repo's contents (releases); it stays in Launch's settings on this PC.
+SHARE_TAG = "kestrel-server"
+SHARE_LOCK = threading.Lock()
+
+
+def _gh(method, url, token, data=None, ctype="application/json"):
+    body = data if isinstance(data, (bytes, type(None))) else json.dumps(data).encode()
+    req = urllib.request.Request(url, data=body, method=method, headers={
+        "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Launch", **({"Content-Type": ctype} if body is not None else {})})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
+
+
+def share_address(force=False):
+    c, tn, sh = cfg(), S["tunnel"], S["share"]
+    url = tn.get("url")
+    if not c.get("share_on") or not c.get("gh_token") or not url or not url.startswith("https://"):
+        return
+    if sh.get("url") == url and not force and not sh.get("error"):
+        return
+
+    def run():
+        if not SHARE_LOCK.acquire(blocking=False):
+            return
+        try:
+            sh.update(busy=True, error=None)
+            repo = (c.get("share_repo") or "KSTRLAI/KSTRL").strip().strip("/")
+            api, tok = f"https://api.github.com/repos/{repo}", c["gh_token"]
+            try:
+                rel = _gh("GET", f"{api}/releases/tags/{SHARE_TAG}", tok)
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                rel = _gh("POST", f"{api}/releases", tok, {
+                    "tag_name": SHARE_TAG, "name": "Kestrel Code server", "prerelease": True, "make_latest": "false",
+                    "body": "The address of the Kestrel Code server. Launch updates server.json here by itself; Kestrel Code reads it to connect. Not an app release."})
+            for a in rel.get("assets", []):
+                if a.get("name") == "server.json":
+                    _gh("DELETE", f"{api}/releases/assets/{a['id']}", tok)
+            data = json.dumps({"url": url, "updated": int(time.time()), "launch": B.VERSION}).encode()
+            _gh("POST", f"https://uploads.github.com/repos/{repo}/releases/{rel['id']}/assets?name=server.json", tok, data)
+            sh.update(url=url, at=time.time(), error=None)
+            push(S["server"]["log"], f"[share] Kestrel Code now connects to {url}")
+        except urllib.error.HTTPError as e:
+            msg = {401: "GitHub rejected the token. Paste a new one.",
+                   403: "The token can't write to the repo. Give it Contents: Read and write.",
+                   404: "Repo not found, or the token has no access to it."}.get(e.code, f"GitHub error {e.code}.")
+            sh.update(error=msg)
+        except OSError as e:
+            sh.update(error=f"Couldn't reach GitHub: {e}")
+        except Exception as e:  # never let a bad answer from GitHub take the server down
+            sh.update(error=f"Sharing failed: {e}")
+        finally:
+            sh.update(busy=False)
+            SHARE_LOCK.release()
+    bg(run)
 
 
 def start_tunnel_safe():
@@ -624,7 +690,8 @@ def state():
     s["server"]["log"] = s["server"]["log"][-200:]
     s["version"] = B.VERSION
     s["setup"]["idle"] = int(time.time() - S["setup"].get("activity", time.time()))
-    s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token", "tunnel_token")}
+    s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token", "tunnel_token", "gh_token")}
+    s["cfg"]["has_gh_token"] = bool(cfg().get("gh_token"))
     s["cfg"]["has_tunnel_token"] = bool(cfg().get("tunnel_token"))
     s["cfg"]["has_hf_token"] = bool(cfg().get("hf_token"))
     s["paths"] = {"base": str(B.BASE), "models": str(Path.home() / ".launch" / "models")}
@@ -771,6 +838,18 @@ class Handler(BaseHTTPRequestHandler):
                     if body.get("restart"):
                         time.sleep(0.5)
                     start_tunnel()
+            elif path == "/api/share":
+                kw = {}
+                if "on" in body:
+                    kw["share_on"] = bool(body["on"])
+                if body.get("gh_token"):
+                    kw["gh_token"] = str(body["gh_token"]).strip()
+                if body.get("share_repo"):
+                    kw["share_repo"] = str(body["share_repo"]).strip()
+                save_cfg(**kw)
+                if not cfg().get("share_on"):
+                    S["share"].update(error=None)
+                share_address(force=True)
             elif path == "/api/server/stop":
                 stop_server()
             elif path == "/api/server/restart":

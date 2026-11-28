@@ -560,6 +560,14 @@ class AgentManager {
             continue;
           }
           const apiErr = err instanceof Anthropic.APIError || (err instanceof oai.ProviderError && err.status !== 0);
+          // The shared server didn't answer (or its tunnel is gone): it may have a new address — follow it and retry.
+          const gone = provider === 'unsloth' && !ctx.rehosted && (!apiErr || (err instanceof oai.ProviderError && [502, 503, 530].includes(err.status)));
+          if (gone && await require('./auth.cjs').rehost().catch(() => false)) {
+            ctx.rehosted = true;
+            ctx.unsloth = unsloth = settings.getOpenAI();
+            this.emit(chatId, { type: 'notice', runId, message: 'The Kestrel Code server moved — reconnecting…' });
+            continue;
+          }
           if (apiErr || retries++ >= 2) throw err;
           this.emit(chatId, { type: 'notice', runId, message: 'Connection hiccup — retrying this step…' });
           continue;

@@ -413,14 +413,26 @@ function tunnelCard() {
   return `
     <div class="row"><div class="txt"><div class="t">Public internet access</div><div class="d">Lets Kestrel Code on other networks (a laptop away from home, a friend's PC) reach this Launch through a secure Cloudflare Tunnel — no router setup. API keys are always required.</div></div>
       <button class="toggle ${S.cfg.tunnel_on ? 'on' : ''}" data-act="tunnel-toggle" ${S.server.running || S.cfg.tunnel_on ? '' : 'disabled'} title="${S.server.running ? '' : 'Start the server first'}"></button></div>
-    <div class="row"><div class="txt"><div class="t">Address type</div><div class="d">${named ? 'Your own Cloudflare tunnel: a permanent address on your domain. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels) create a tunnel, add a public hostname pointing to <span class="mono">http://localhost:' + esc(S.server.port || c.port || 8000) + '</span>, and paste its token here.' : 'Quick tunnel: free and instant, no account — but the address changes every time Launch starts, so you\'d update it in Kestrel Code.'}</div></div>
+    <div class="row"><div class="txt"><div class="t">Address type</div><div class="d">${named ? 'Your own Cloudflare tunnel: a permanent address on your domain. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels) create a tunnel, add a public hostname pointing to <span class="mono">http://localhost:' + esc(S.server.port || c.port || 8000) + '</span>, and paste its token here.' : 'Quick tunnel: free and instant, no account. The address changes every time Launch starts — sharing it below keeps every Kestrel Code following along.'}</div></div>
       <div class="seg"><button class="${named ? '' : 'on'}" data-tmode="quick">Quick</button><button class="${named ? 'on' : ''}" data-tmode="named">My Cloudflare tunnel</button></div></div>
     ${named ? `<div class="row"><div class="txt"><div class="t">Tunnel token</div><div class="d">${S.cfg.has_tunnel_token ? 'Saved — paste to replace.' : 'From the tunnel\'s install command (the long string after --token).'}</div></div><input class="input w-md mono" id="tn-token" type="password" placeholder="${S.cfg.has_tunnel_token ? '••••••••' : 'eyJh…'}"></div>
       <div class="row"><div class="txt"><div class="t">Public hostname</div><div class="d">The address you set up in Cloudflare.</div></div><input class="input w-md mono" id="tn-host" placeholder="launch.yourdomain.com" value="${esc(c.tunnel_host || '')}"></div>
       <div class="row"><div class="txt"><div class="d">Save the token and hostname, then turn on public access.</div></div><button class="btn light sm" data-act="tunnel-save">Save${on ? ' & reconnect' : ''}</button></div>` : ''}
     ${tn.url ? `<div class="row"><div class="txt"><div class="t ok">Public address</div><div class="d">Use this as the server address in Kestrel Code on any device, with an API key or by signing up there.</div></div><span class="mono" style="font-size:13px">${esc(tn.url)}</span><button class="btn sm" data-act="copy" data-text="${esc(tn.url)}">${icon('copy', 'sm')} Copy</button></div>`
       : tn.starting || tn.status ? `<div class="row"><div class="txt"><div class="d">${icon('loader', 'spin sm')} ${esc(tn.status || 'Starting…')}</div></div></div>`
-      : tn.error ? `<div class="row"><div class="txt"><div class="d err">${esc(tn.error)}</div></div></div>` : ''}`;
+      : tn.error ? `<div class="row"><div class="txt"><div class="d err">${esc(tn.error)}</div></div></div>` : ''}
+    ${shareRows()}`;
+}
+// One server for everyone: publish the public address so Kestrel Code connects here without Launch on each PC.
+function shareRows() {
+  const c = S.cfg, sh = S.share || {}, on = !!c.share_on;
+  const st = !on ? '' : sh.busy ? `${icon('loader', 'spin sm')} Sharing…` : sh.error ? `<span class="err">${esc(sh.error)}</span>`
+    : !c.has_gh_token ? 'Paste a GitHub token to start sharing.' : sh.url ? `<span class="ok">Shared</span> · every Kestrel Code connects to ${esc(sh.url)}` : S.tunnel.url ? 'Waiting…' : 'Shares as soon as public access is on.';
+  return `
+    <div class="row"><div class="txt"><div class="t">Kestrel Code server</div><div class="d">Make this the server every copy of Kestrel Code uses: sign-up, API keys and chats all come here, and nobody needs Launch on their PC. Launch publishes this server's public address to the Kestrel Code releases page and updates it whenever it changes.</div></div>
+      <button class="toggle ${on ? 'on' : ''}" data-act="share-toggle"></button></div>
+    ${on ? `<div class="row"><div class="txt"><div class="t">GitHub token</div><div class="d">${c.has_gh_token ? 'Saved — paste to replace.' : 'A fine-grained token for <span class="mono">${esc(c.share_repo || 'KSTRLAI/KSTRL')}</span> with Contents: Read and write (github.com → Settings → Developer settings → Fine-grained tokens). It stays on this PC.'}</div></div><input class="input w-md mono" id="sh-token" type="password" placeholder="${c.has_gh_token ? '••••••••' : 'github_pat_…'}"><button class="btn light sm" data-act="share-save">Save</button></div>` : ''}
+    ${st ? `<div class="row"><div class="txt"><div class="d">${st}</div></div>${on && c.has_gh_token && S.tunnel.url && !sh.busy ? '<button class="btn sm" data-act="share-now">Share again</button>' : ''}</div>` : ''}`;
 }
 function md(text) {
   return String(text).split(/```/).map((p, i) => {
@@ -600,6 +612,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'forget-token') { await act(() => api('hftoken/forget', {}), 'Token forgotten'); poll(); }
   else if (a === 'pull-gguf') { const q = document.querySelector(`.qsel[data-for="${CSS.escape(b.dataset.id)}"]`)?.value || 'Q4_K_M'; await act(() => api('pull', { repo: `${b.dataset.id}:${q}`, token: $('#hftoken')?.value.trim() || '' })); poll(); }
   else if (a === 'tunnel-toggle') { const on = !S.cfg.tunnel_on; await act(() => api('tunnel', { on, tunnel_mode: draft.tunnel_mode || S.cfg.tunnel_mode || 'quick' })); poll(); }
+  else if (a === 'share-toggle') { await act(() => api('share', { on: !S.cfg.share_on })); poll(); }
+  else if (a === 'share-save') { const t = $('#sh-token')?.value.trim() || ''; if (!t) return; await act(() => api('share', { gh_token: t }), 'Saved'); if ($('#sh-token')) $('#sh-token').value = ''; poll(); }
+  else if (a === 'share-now') { await act(() => api('share', {})); poll(); }
   else if (a === 'tunnel-save') { await act(() => api('tunnel', { tunnel_mode: 'named', tunnel_token: $('#tn-token')?.value || '', tunnel_host: $('#tn-host')?.value.trim() || '', restart: !!S.cfg.tunnel_on }), 'Saved'); if ($('#tn-token')) $('#tn-token').value = ''; poll(); }
   else if (a === 'reload-models') load('models');
   else if (a === 'addfolder') addFolder();

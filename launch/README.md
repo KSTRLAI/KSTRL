@@ -63,13 +63,17 @@ launch keys ban <install id>
 
 Keys and usage live in `~/.launch/launch.db`; models live in `~/.launch/models/`.
 
-## Connecting KSTRL
+## One server for every Kestrel Code
 
-1. Run `launch serve <model> --host 0.0.0.0 --port 8000` on the machine with the GPU.
-2. Make it reachable over HTTPS, e.g. with a Cloudflare Tunnel, or nginx/Caddy with a certificate in front of port 8000.
-3. In GitHub (KSTRL repo → Settings → Secrets and variables → Actions → Variables), set `KSTRL_API_URL` to that address and publish a new KSTRL version.
+Nobody needs Launch on their own PC: every copy of Kestrel Code connects to one Launch server, yours.
 
-New KSTRL installs then get a key automatically and start chatting. On your own PC you can skip all of that: in KSTRL, Log in → "Or paste an API key instead", with URL `http://127.0.0.1:8000` and a key from `launch keys create`.
+1. In Launch, start the server with **Require API keys** on.
+2. Server page → **Public internet access**: turn it on (Quick tunnel works; its address changes on every start).
+3. Server page → **Kestrel Code server**: turn it on and paste a GitHub fine-grained token for KSTRLAI/KSTRL with **Contents: Read and write**. The token stays in Launch's settings on your PC.
+
+Launch then publishes the server's public address as `server.json` on the `kestrel-server` pre-release of the Kestrel Code repo, and updates it whenever the address changes. Kestrel Code reads it at startup, every 30 minutes and whenever the server stops answering, so installs follow a new quick-tunnel address by themselves. Sign-up, automatic Free keys, plans and usage all happen on your Launch.
+
+Kestrel Code only accepts an `https://` address from that file. A permanent address (your own Cloudflare tunnel, or `KSTRL_API_URL` set as an Actions variable before a build) also works and is used when the file is missing. On the PC running Launch, Settings → Models → Model Server → Find Launch on this PC connects to it directly.
 
 ## The Launch engine
 

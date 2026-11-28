@@ -1,27 +1,25 @@
-import React from 'react';
-import { siGmail, siGithub, siNotion, siLinear, siFigma, siVercel, siSupabase, siStripe, siSentry, siHuggingface, siZapier } from 'simple-icons';
+import React, { useId, useMemo } from 'react';
 import { Plug } from 'lucide-react';
+import LOGOS from './pluginLogos.json';
 
-const SI = { gmail: siGmail, github: siGithub, notion: siNotion, linear: siLinear, figma: siFigma, vercel: siVercel, supabase: siSupabase, stripe: siStripe, sentry: siSentry, huggingface: siHuggingface, zapier: siZapier };
-// Brands that would be invisible in their own colour on a dark tile get a white mark.
-const LIGHT = new Set(['github', 'notion', 'vercel', 'sentry']);
-const LETTER = { canva: ['C', 'linear-gradient(135deg,#00c4cc,#7d2ae8)'], context7: ['C7', '#2b2b2b'], playwright: ['P', '#2c8a3e'] };
-
-// App logo for a plugin, on a small rounded tile.
+// The company's own full-colour logo for a plugin, on a small rounded tile (see scripts/make-plugin-logos.mjs).
 export default function PluginIcon({ icon, size = 28 }) {
-  const si = SI[icon];
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const logo = LOGOS[icon];
+  // Gradient ids must be unique on the page, or a hidden copy of a logo breaks every other copy.
+  const body = useMemo(() => logo && logo.body
+    .replace(/id="([^"]+)"/g, (_, id) => `id="${id}-${uid}"`)
+    .replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${id}-${uid})`)
+    .replace(/href="#([^"]+)"/g, (_, id) => `href="#${id}-${uid}"`), [logo, uid]);
   const r = Math.round(size * 0.28);
-  if (si) {
-    return (
-      <span className="plug-ic" style={{ width: size, height: size, borderRadius: r, background: LIGHT.has(icon) ? '#2a2a2a' : '#f2f2f2' }}>
-        <svg viewBox="0 0 24 24" width={size * 0.58} height={size * 0.58} fill={LIGHT.has(icon) ? '#fff' : `#${si.hex}`} aria-hidden="true"><path d={si.path} /></svg>
-      </span>
-    );
+  if (!logo) {
+    return <span className="plug-ic" style={{ width: size, height: size, borderRadius: r, background: '#2a2a2a' }}><Plug size={size * 0.55} /></span>;
   }
-  const [t, bg] = LETTER[icon] || [null, '#2a2a2a'];
+  const pad = logo.pad ?? 0.2;
+  const inner = Math.round(size * (1 - pad * 2));
   return (
-    <span className="plug-ic" style={{ width: size, height: size, borderRadius: r, background: bg, fontSize: size * (t && t.length > 1 ? 0.36 : 0.5) }}>
-      {t || <Plug size={size * 0.55} />}
+    <span className="plug-ic" style={{ width: size, height: size, borderRadius: r, background: logo.bg || '#fff' }}>
+      <svg viewBox={logo.vb} width={inner} height={inner} preserveAspectRatio="xMidYMid meet" aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />
     </span>
   );
 }

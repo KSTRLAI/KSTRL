@@ -109,6 +109,39 @@ async function ensureKey() {
   return registering;
 }
 
+// ---- The shared Kestrel Code server ----
+// Everyone connects to one Launch server. Its owner's Launch publishes the server's current public address
+// (it changes whenever a quick Cloudflare tunnel restarts) as server.json on the "kestrel-server" release:
+//   { "url": "https://….trycloudflare.com/v1", "updated": <unix seconds> }
+// Kestrel Code reads it at startup, every 30 minutes, and again when the server stops answering.
+const POINTER = 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json';
+let hostedCheck = null;
+async function hosted() {
+  if (hostedCheck) return hostedCheck;
+  hostedCheck = (async () => {
+    try {
+      const r = await fetch(process.env.KESTREL_SERVER_POINTER || POINTER, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000), cache: 'no-store' });
+      if (!r.ok) return settings.load().hostedURL || null;
+      const j = await r.json();
+      const raw = String(j && j.url || '').trim();
+      // https only — the server carries people's chats, so a plain-http or odd address is never accepted.
+      if (!/^https:\/\/[^\s/?#]+/i.test(raw)) return settings.load().hostedURL || null;
+      const url = oai.normalizeBase(raw);
+      if (url !== settings.load().hostedURL) { settings.update({ hostedURL: url }); notify(); }
+      return url;
+    } catch { return settings.load().hostedURL || null; }
+  })().finally(() => { hostedCheck = null; });
+  return hostedCheck;
+}
+
+// The server stopped answering: if it was the shared one, look up its address again. True when it moved.
+async function rehost() {
+  const before = settings.getUnsloth();
+  if (!before.hosted) return false;
+  const now = await hosted();
+  return !!now && now !== before.url;
+}
+
 // ---- Finding Launch by itself ----
 // Launch writes its addresses to <Launch folder>/server.json while its server runs; else try its default port.
 // A server counts as Launch when /health answers {"ok": true, "launch": "<version>"}.
@@ -135,11 +168,16 @@ async function discover() {
   return null;
 }
 
-// At startup (and from Settings → Kestrel Code → Find Launch): connect to Launch if Kestrel Code has no server yet.
+// At startup: pick up the shared server's address (nothing to install — no Launch needed on this PC).
+// From Settings → Find Launch (force): connect to a Launch running on this PC instead.
 async function autoConnect(force = false) {
   const s = settings.load();
   if (s.provider !== 'unsloth' && !force) return null;
-  if (settings.getUnsloth().url && !force) return settings.getUnsloth().url;
+  if (!force) {
+    const shared = await hosted();
+    if (settings.getUnsloth().url) return settings.getUnsloth().url;
+    if (shared) return shared;
+  }
   const url = await discover();
   if (url && (force || !settings.getUnsloth().url)) {
     settings.update({ unslothURL: url, ...(force ? { provider: 'unsloth' } : {}) });
@@ -159,9 +197,12 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' };
   if (!password) return { ok: false, error: 'Enter your password.' };
   if (kind === 'signup' && String(password).length < 8) return { ok: false, error: 'Use a password with at least 8 characters.' };
-  let apiUrl = String(url || '').trim() || settings.getUnsloth().url;
-  if (!apiUrl) apiUrl = await discover() || '';  // no address needed: find Launch on this PC
-  if (!apiUrl) return { ok: false, error: 'Couldn\'t find Launch on this PC. Open Launch (its server starts with it), or enter its address from Launch\'s Server page.', needsUrl: true };
+  const typed = String(url || '').trim();
+  let apiUrl = typed || settings.getUnsloth().url;
+  let found = false;
+  if (!apiUrl) apiUrl = await hosted() || '';  // the shared Kestrel Code server — no address to enter
+  if (!apiUrl) { apiUrl = await discover() || ''; found = !!apiUrl; } // or a Launch running on this PC
+  if (!apiUrl) return { ok: false, error: 'The Kestrel Code server isn\'t reachable right now. Check your internet connection and try again in a minute.', needsUrl: true };
   let base;
   try { base = oai.normalizeBase(apiUrl); } catch { return { ok: false, error: 'That server address isn\'t valid.', needsUrl: true }; }
   let installId = s.installId;
@@ -174,7 +215,14 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
       body: JSON.stringify({ name: String(name).trim().slice(0, 80), email, password: String(password), install_id: installId }),
       signal: AbortSignal.timeout(20000),
     });
-  } catch { return { ok: false, error: 'Couldn\'t reach the Kestrel Code server. Check your connection and try again.', needsUrl: !settings.getUnsloth().url }; }
+  } catch {
+    // The shared server may have moved: look its address up again and retry once.
+    if (!typed && settings.getUnsloth().hosted && !account.retried && await rehost()) {
+      account.retried = true;
+      try { return await account(kind, { name, email, password }); } finally { account.retried = false; }
+    }
+    return { ok: false, error: 'Couldn\'t reach the Kestrel Code server. Check your connection and try again in a minute.', needsUrl: !settings.getUnsloth().url };
+  }
   let j = null;
   try { j = await res.json(); } catch {}
   if (!res.ok) {
@@ -185,7 +233,8 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   settings.update({
     provider: 'unsloth',
     unslothKey: j.key.trim(),
-    ...(settings.load().unslothURL === apiUrl ? {} : { unslothURL: apiUrl }),
+    // Remember an address the user typed or a Launch found on this PC; the shared server's address keeps following its published file.
+    ...((typed || found) && settings.load().unslothURL !== apiUrl ? { unslothURL: apiUrl } : {}),
     account: { name: String(j.name || name || ''), email: String(j.email || email), plan: j.plan === 'max' ? 'max' : 'free', usage: null, source: 'login', auto: false, fetchedAt: 0 },
   });
   await refresh();
@@ -206,4 +255,4 @@ function logout() {
   return true;
 }
 
-module.exports = { init, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };
+module.exports = { init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };

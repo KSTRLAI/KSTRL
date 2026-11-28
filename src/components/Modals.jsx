@@ -126,7 +126,7 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [url, setUrl] = useState('');
-  const [needsUrl, setNeedsUrl] = useState(false); // shown only if Kestrel Code can't find Launch by itself
+  const [needsUrl, setNeedsUrl] = useState(false); // shown only if the Kestrel Code server can't be reached
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [paste, setPaste] = useState(false);
@@ -161,7 +161,7 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
     onClose();
   };
   const switchTab = (t) => { setTab(t); setError(''); setPaste(false); };
-  const urlField = needsUrl && <label className="af"><span>Launch server address</span><input className="input mono" placeholder="http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Shown on Launch's Server page — the public address to sign up from another network.</small></label>;
+  const urlField = needsUrl && <label className="af"><span>Server address <span className="opt-l">optional</span></span><input className="input mono" placeholder="Only for your own Launch server" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Leave empty to use the Kestrel Code server, or enter your own Launch's address.</small></label>;
 
   return (
     <div className="auth-screen">
@@ -169,7 +169,7 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
       <form className="auth-card" onSubmit={paste ? connectKey : submit}>
         <img className="auth-logo" src="./icon.png" alt="" />
         <h2>{paste ? 'Use an API key' : tab === 'signup' ? 'Create your Kestrel Code account' : 'Welcome back'}</h2>
-        <p className="auth-sub">{paste ? 'Paste a key from your Launch server.' : tab === 'signup' ? 'Free plan included. Upgrade to MAX any time for 20× more usage.' : 'Log in to sync your plan and usage.'}</p>
+        <p className="auth-sub">{paste ? 'Paste your Kestrel Code API key.' : tab === 'signup' ? 'Free plan included. Upgrade to MAX any time for 20× more usage.' : 'Log in to sync your plan and usage.'}</p>
         {!paste && (
           <div className="auth-tabs">
             <button type="button" className={tab === 'login' ? 'on' : ''} onClick={() => switchTab('login')}>Log in</button>

@@ -25,6 +25,7 @@ const DEFAULTS = {
   unslothModels: {}, // { [colossusId]: serverModelId }
   // Anthropic API (optional alternative)
   apiKeyEnc: null,
+  hostedURL: '', // the shared Kestrel Code server's current address, read from the address file Launch publishes (not secret)
   baseURL: '',
   backendOverrides: {},
   // Kestrel
@@ -131,15 +132,17 @@ function getApiKey() {
   return process.env.KSTRL_API_KEY || unseal(cache.apiKeyEnc) || process.env.ANTHROPIC_API_KEY || null;
 }
 
-// The Kestrel API (an OpenAI-compatible Unsloth server). The URL can ship with the app (build-config.json);
-// the API key is always the user's own, pasted in via Connect API — keys are never built in.
+// The Kestrel Code server (Launch, or any OpenAI-compatible server). In order: the user's own address,
+// the shared server's address that Launch publishes (see auth.cjs → hosted), the address built into the app.
+// The API key is always this install's or account's own — keys are never built in.
 function getUnsloth() {
   load();
   const own = !!cache.unslothURL;
   return {
-    url: process.env.KSTRL_UNSLOTH_URL || cache.unslothURL || BUILTIN.unslothURL || '',
+    url: process.env.KSTRL_UNSLOTH_URL || cache.unslothURL || cache.hostedURL || BUILTIN.unslothURL || '',
     key: process.env.KSTRL_UNSLOTH_KEY || unseal(cache.unslothKeyEnc) || '',
-    builtin: !own && !!BUILTIN.unslothURL,
+    builtin: !own && !!(cache.hostedURL || BUILTIN.unslothURL),
+    hosted: !own && !process.env.KSTRL_UNSLOTH_URL && !!cache.hostedURL,
   };
 }
 
@@ -219,7 +222,7 @@ function publicView() {
   load();
   const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, mcpServers: _m, ...rest } = cache;
   const un = getUnsloth();
-  return { ...rest, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!BUILTIN.unslothURL, usingBuiltinServer: un.builtin, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
+  return { ...rest, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
 }
 
 function addRecent(folder) {

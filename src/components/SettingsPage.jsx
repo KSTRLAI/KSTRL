@@ -102,29 +102,32 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
   const check = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
   useEffect(() => { if (settings.unslothURL || settings.usingBuiltinServer) check(); }, [settings.unslothURL]); // eslint-disable-line
   const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'Couldn’t find Launch on this PC. Open Launch (its server starts with it), or enter its address below.' }); };
+  // Back to the shared Kestrel Code server: forget the own address; Kestrel Code follows the shared server's published address.
+  const useShared = async () => { setUrl(''); setTest({ busy: true }); await onChange({ unslothURL: '' }); setTest(await api.server.test({})); };
   const save = async () => { setTest({ busy: true }); await onChange({ unslothURL: url.trim(), ...(key ? { unslothKey: key.trim() } : {}) }); setKey(''); setTest(await api.server.test({})); };
   const acct = settings.account;
   const serverModels = test?.ok ? test.models : [];
   return (
     <>
       <div className="set-row">
-        <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Free'].join(' · ') : 'Sign up or log in — Kestrel Code connects to Launch for you.'}</div></div>
+        <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
         {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
       </div>
       <div className="set-row">
-        <div className="set-txt stack"><div className="t">Server</div><div className="d">{test?.busy ? 'Checking…' : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> {test.launch ? 'Launch' : 'Connected'} · <span className="mono">{test.url}</span></span> : test?.error ? <span className="set-error">{test.error}</span> : settings.unslothURL ? <span className="mono">{settings.unslothURL}</span> : 'Not connected yet'}</div></div>
-        <button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch</button>
+        <div className="set-txt stack"><div className="t">Server</div><div className="d">{test?.busy ? 'Checking…' : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> {settings.usingHostedServer ? 'Kestrel Code server' : test.launch ? 'Launch' : 'Connected'}{!settings.usingHostedServer && <> · <span className="mono">{test.url}</span></>}</span> : test?.error ? <span className="set-error">{test.error}</span> : settings.unslothURL ? <span className="mono">{settings.unslothURL}</span> : settings.usingHostedServer ? 'Kestrel Code server' : 'Not connected yet'}</div></div>
+        {settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Use Kestrel Code server</button>}
       </div>
-      {test?.ok && test.launch && <div className="set-row"><div className="set-txt stack"><div className="d">Which local model answers each Colossus model is set in Launch, under <b>Model map</b>.</div></div></div>}
+      {test?.ok && test.launch && !settings.usingHostedServer && <div className="set-row"><div className="set-txt stack"><div className="d">Which local model answers each Colossus model is set in Launch, under <b>Model map</b>.</div></div></div>}
       <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use a different server or an API key'}</button></div>
       {adv && (
         <>
           <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Server address</div><div className="d">Launch's public address (Server page → Access from anywhere) to connect from another network, or any OpenAI-compatible server.</div></div>
+            <div className="set-txt stack"><div className="t">Server address</div><div className="d">Your own Launch or any OpenAI-compatible server, instead of the Kestrel Code server.</div></div>
+            <div><button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch on this PC</button></div>
             <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
           </div>
           <div className="set-row col">
-            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only if you made one on Launch's API Keys page — signing up sets this up for you.</div></div>
+            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only for your own server — signing up sets this up for you.</div></div>
             <div style={{ display: 'flex', gap: 8 }}>
               <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'sk-launch-…'} value={key} onChange={(e) => setKey(e.target.value)} />
               <button className="btn light" disabled={!url.trim() || test?.busy} onClick={save}>Save &amp; connect</button>

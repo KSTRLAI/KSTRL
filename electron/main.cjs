@@ -305,6 +305,7 @@ else {
     if (startLink) win.webContents.once('did-finish-load', () => handleDeepLink(startLink));
     setTimeout(() => auth.autoConnect().catch(() => {}).then(() => auth.ensureKey()).then((got) => { if (!got) auth.refresh(); }), 2000);
     setInterval(() => auth.refresh(), 10 * 60 * 1000);
+    setInterval(() => auth.hosted().catch(() => {}), 30 * 60 * 1000);
     updater.init(send);
     applyTray();
   });
