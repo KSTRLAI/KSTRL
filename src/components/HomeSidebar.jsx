@@ -39,11 +39,11 @@ export default function HomeSidebar(props) {
   const projects = useMemo(() => {
     const roots = [...(settings.recentFolders || [])];
     if (workspace && !roots.includes(workspace.root)) roots.unshift(workspace.root);
-    for (const c of s.chats) if (c.project && !roots.includes(c.project)) roots.push(c.project);
+    for (const c of s.chats) if (c.project && !c.agentId && !roots.includes(c.project)) roots.push(c.project);
     const q = (filter || '').toLowerCase();
     return roots
       .filter((root) => !hidden.includes(root) || workspace?.root === root)
-      .map((root) => ({ root, chats: s.chats.filter((c) => c.project === root && (c.items.length || c.running)) }))
+      .map((root) => ({ root, chats: s.chats.filter((c) => !c.agentId && c.project === root && (c.items.length || c.running)) }))
       .filter((p) => !q || label(p.root).toLowerCase().includes(q) || p.chats.some((c) => c.title.toLowerCase().includes(q)));
   }, [settings.recentFolders, workspace, s.chats, filter, settings.projectNames, settings.hiddenProjects]); // eslint-disable-line
 
@@ -71,7 +71,7 @@ export default function HomeSidebar(props) {
   };
   const { onToast } = props;
 
-  const loose = s.chats.filter((c) => !c.project && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())));
+  const loose = s.chats.filter((c) => !c.agentId && !c.project && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())));
 
   const chatRow = (c, indent) => (
     <div key={c.id} className={'hs-chat' + (c.id === current.id ? ' active' : '')} style={{ paddingLeft: indent }} onClick={() => { store.setActive(c.id); onChats(); }} title={c.title}>
@@ -89,11 +89,11 @@ export default function HomeSidebar(props) {
         <button className={'hs-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Blocks size={16} /> Customize</button>
       </nav>
 
-      {s.chats.some((c) => c.running) && (
+      {s.chats.some((c) => c.running && !c.agentId) && (
         <>
-          <div className="hs-section"><span>Running agents</span><span className="hs-count">{s.chats.filter((c) => c.running).length}</span></div>
+          <div className="hs-section"><span>Running agents</span><span className="hs-count">{s.chats.filter((c) => c.running && !c.agentId).length}</span></div>
           <div className="hs-running">
-            {s.chats.filter((c) => c.running).map((c) => (
+            {s.chats.filter((c) => c.running && !c.agentId).map((c) => (
               <div key={c.id} className={'hs-chat' + (c.id === current.id ? ' active' : '')} style={{ paddingLeft: 14 }} onClick={() => { store.setActive(c.id); onChats(); }} title={c.title}>
                 <Loader2 size={12} className="spin" />
                 <span className="name">{c.title}</span>

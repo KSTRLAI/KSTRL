@@ -17,7 +17,7 @@ const NAV = [
   { id: 'network', label: 'Browser & Network', I: Globe },
   { id: 'intel', label: 'Code Intelligence', I: Braces },
   { id: 'keys', label: 'Keyboard Shortcuts', I: Keyboard },
-  { id: 'about', label: 'About', I: Info },
+  { id: 'about', label: 'Updates', I: ArrowUpCircle },
   { id: 'docs', label: 'Docs', I: BookOpen, external: SITE },
 ];
 const TAG_ICON = { Fast: Zap, Ultracode: Code2, Reasoning: Brain, Flagship: Sparkles };
@@ -357,7 +357,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
         <div className="set-inner">
           {!query && tab === 'general' && !settings.movedBannerDismissed && (
             <div className="set-banner">
-              <div style={{ flex: 1 }}><div className="t">Plugins, MCPs, Skills and Rules have moved to Customize</div><div className="d">One place for everything that shapes how Kestrel works — including new plugins like Canva and Gmail.</div></div>
+              <div style={{ flex: 1 }}><div className="t">Plugins, MCPs, Skills and Rules have moved to Customize</div><div className="d">One place for everything that shapes how Kestrel works — including new plugins like Canva, GitHub and Notion.</div></div>
               <button className="btn sm" onClick={() => onCustomize?.()}>Open Customize</button>
               <button className="icon-btn" title="Dismiss" onClick={() => onChange({ movedBannerDismissed: true })}><X size={15} /></button>
             </div>
@@ -388,16 +388,19 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
             </section>
           ))}
           {!query && tab === 'about' && (
-            <div className="set-card about">
-              <img src="./icon.png" alt="" />
-              <div className="mono" style={{ letterSpacing: '.4em', fontSize: 18, paddingLeft: '.4em' }}>Kestrel Code</div>
-              <div className="set-note">Version {info?.version} · {info?.platform === 'win32' ? 'Windows' : info?.platform}</div>
-              <p>An AI-native coding environment. Kestrel reads your project, edits files and runs commands — powered by the Colossus models — Colossus 2.1, 2.2 and the flagship Colossus 3.</p>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <UpdateControl />
-                <button className="btn" onClick={() => api.shell.openExternal(SITE)}>kstrlsi <ExternalLink size={12} /></button>
+            <>
+              <h2 className="set-title">Updates</h2>
+              <div className="set-card">
+                <div className="set-row">
+                  <div className="set-txt stack"><div className="t">Kestrel Code {info?.version}</div><div className="d">Updates download in the background and install when you restart.</div></div>
+                  <UpdateControl />
+                </div>
+                <div className="set-row">
+                  <div className="set-txt stack"><div className="t">What’s new</div><div className="d">Every version and what changed in it.</div></div>
+                  <button className="btn" onClick={() => api.shell.openExternal('https://github.com/KSTRLAI/KSTRL/releases')}>Release notes <ExternalLink size={12} /></button>
+                </div>
               </div>
-            </div>
+            </>
           )}
         </div>
       </main>

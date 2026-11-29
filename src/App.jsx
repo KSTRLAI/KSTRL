@@ -278,26 +278,33 @@ export default function App() {
   }), []);
 
   // ---------- automations ----------
+  // An agent works in its project: open it first (only when nothing else is running there).
+  const ensureAgentProject = useCallback(async (a) => {
+    if (!a.project || a.project === workspace?.root) return true;
+    if (getChatState().chats.some((c) => c.running)) { toast(`“${a.name}” works in ${a.project.split(/[\\/]/).pop()} — wait for the running chat to finish`); return false; }
+    try { await adopt(await api.workspace.open(a.project)); return true; } catch (e) { toast(`Agent “${a.name}”: ${cleanErr(e)}`); return false; }
+  }, [workspace, toast]); // eslint-disable-line
+
+  // Run an agent's task (Run now, or its schedule): posts into the agent's own chat.
   const runAutomation = useCallback(async (a, why) => {
     const s = settingsRef.current;
+    if (!a.prompt) return;
     const busy = getChatState().chats.some((c) => c.running);
     if (why === 'schedule' && busy) return; // try again on the next tick
-    let ws = workspace;
-    if (a.project && a.project !== workspace?.root) {
-      if (busy) { toast(`“${a.name}” needs ${a.project.split(/[\\/]/).pop()} open — wait for the running chat to finish`); return; }
-      try { ws = await api.workspace.open(a.project); await adopt(ws); } catch (e) { toast(`Agent “${a.name}”: ${cleanErr(e)}`); return; }
-    }
+    if (!(await ensureAgentProject(a))) return;
     const list = (s.automations || []).map((x) => (x.id === a.id ? { ...x, lastRun: Date.now(), ran: true } : x));
-    updateSettings({ automations: list });
-    store.newChat(ws?.root ?? null);
-    const eff = { ...s, model: a.model || s.model, mode: a.mode };
-    const { model, auto } = resolveModel(info, eff, { text: a.prompt, mode: a.mode });
+    updateSettings({ automations: list, ...(why === 'manual' ? { lastAgentId: a.id } : {}) });
+    store.agentChat(a);
+    const eff = { ...s, model: a.model && a.model !== 'auto' ? a.model : s.model, mode: 'build' };
+    const { model, auto } = resolveModel(info, eff, { text: a.prompt, mode: 'build' });
     const effort = (info?.efforts || []).find((e) => e.id === s.effort);
-    store.send({ text: a.prompt, title: a.name, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', project: ws?.root ?? null, agent: { name: a.name, computer: a.computer || 'off' } });
-    if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('chat'); }
-    else toast(`Agent started: ${a.name}`);
-  }, [workspace, info, toast, updateSettings]);
-  useAutomationScheduler(IDE ? NO_AUTOMATIONS : settings, runAutomation); // only the home window runs automations
+    store.send({ text: why === 'schedule' ? 'Scheduled run: do your task now.' : 'Do your task now.', title: a.name, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', project: a.project || workspace?.root || null, agent: { name: a.name, computer: a.computer || 'off', instructions: a.prompt } });
+    if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('automations'); }
+    else toast(`${a.name} started its scheduled run`);
+  }, [workspace, info, toast, updateSettings, ensureAgentProject]);
+  useAutomationScheduler(IDE ? NO_AUTOMATIONS : settings, runAutomation);
+  // Leaving the Agents page: the home chat shouldn't keep showing an agent's conversation.
+  useEffect(() => { if (homePage !== 'automations' && activeChat(getChatState())?.agentId) store.newChat(workspace?.root ?? null); }, [homePage]); // eslint-disable-line // only the home window runs automations
 
   const openCustomize = useCallback(() => { if (IDE) { api.windows.focusHome({ type: 'customize' }); return; } setSettingsOpen(null); setHomePage('customize'); }, []);
 
@@ -575,7 +582,7 @@ export default function App() {
           )}
           <main className="home-main">
             {homePage === 'automations'
-              ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} />
+              ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} chatProps={chatProps} beforeSend={ensureAgentProject} onToast={toast} />
               : homePage === 'customize'
               ? <Customize settings={settings} onChange={updateSettings} workspace={workspace} onProjectRules={editProjectRules} onToast={toast} onUseSkill={(sk) => { setHomePage('chat'); store.newChat(workspace?.root ?? null); setTimeout(() => homeChatRef.current?.setInput(`Use the ${sk.name} skill to `), 60); }} />
               : <ChatView ref={homeChatRef} variant="home" {...chatProps} />}

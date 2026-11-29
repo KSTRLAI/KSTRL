@@ -241,8 +241,8 @@ export default function Customize({ settings, onChange, workspace, onProjectRule
       <div className="cz-in">
         {showBanner && (
           <div className="cz-banner">
-            <div className="cz-b-icons">{['canva', 'gmail', 'github'].map((i) => <PluginIcon key={i} icon={i} size={26} />)}</div>
-            <div style={{ flex: 1 }}><div className="t">Connect Kestrel to your apps</div><div className="d">Plugins let Kestrel work in Canva, Gmail, GitHub, Notion and more.</div></div>
+            <div className="cz-b-icons">{['canva', 'github', 'notion'].map((i) => <PluginIcon key={i} icon={i} size={26} />)}</div>
+            <div style={{ flex: 1 }}><div className="t">Connect Kestrel to your apps</div><div className="d">Plugins let Kestrel work in Canva, GitHub, Notion, Vercel and more.</div></div>
             <button className="btn sm" onClick={() => { setTab('plugins'); setMarket(true); }}>See plugins</button>
             <button className="icon-btn" title="Dismiss" onClick={() => onChange({ czBannerDismissed: true })}><X size={15} /></button>
           </div>
@@ -267,7 +267,7 @@ export default function Customize({ settings, onChange, workspace, onProjectRule
         {tab === 'plugins' && !market && (plugins.length === 0 ? (
           <div className="cz-empty">
             <div className="t">Extend Kestrel with Plugins</div>
-            <div className="d">Plugins connect Kestrel to apps like Canva, Gmail, GitHub and Notion, so it can use them while it works.</div>
+            <div className="d">Plugins connect Kestrel to apps like Canva, GitHub, Notion and Vercel, so it can use them while it works.</div>
             <div className="row"><button className="btn light sm" onClick={() => setMarket(true)}><Plus size={13} /> Add</button><button className="btn sm" onClick={() => api.shell.openExternal(MCP_DOCS)}>Documentation</button></div>
           </div>
         ) : (

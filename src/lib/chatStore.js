@@ -107,13 +107,32 @@ export const chats = {
   newChat(project = null) {
     set((s) => {
       const cur = activeChat(s);
-      if (cur && cur.items.length === 0 && !cur.running) {
+      if (cur && cur.items.length === 0 && !cur.running && !cur.agentId) {
         const c = { ...cur, project };
         return { ...s, chats: s.chats.map((x) => (x.id === cur.id ? c : x)) };
       }
       const c = newChatObj(project);
       return { ...s, chats: [c, ...s.chats.filter((x) => x.items.length || x.running)].slice(0, 60), activeId: c.id, ...pushHistory(s, c.id) };
     });
+  },
+  // The chat that belongs to an agent (each agent has one conversation). Makes it active and returns its id.
+  agentChat(agent) {
+    let id = null;
+    set((s) => {
+      const have = s.chats.find((c) => c.agentId === agent.id);
+      if (have) { id = have.id; return { ...s, activeId: have.id, chats: s.chats.map((c) => (c.id === have.id && c.title !== agent.name ? { ...c, title: agent.name } : c)) }; }
+      const c = { ...newChatObj(agent.project || null), agentId: agent.id, title: agent.name };
+      id = c.id;
+      return { ...s, chats: [c, ...s.chats], activeId: c.id };
+    });
+    return id;
+  },
+  // Clear an agent's conversation (keeps the agent).
+  clearAgentChat(agentId) {
+    const c = state.chats.find((x) => x.agentId === agentId);
+    if (!c || c.running) return;
+    api.agent.reset(c.id);
+    set((s) => ({ ...s, chats: s.chats.map((x) => (x.id === c.id ? { ...x, items: [], context: null } : x)) }));
   },
   close(id) {
     api.agent.reset(id);

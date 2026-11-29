@@ -4,12 +4,13 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2 } from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
 import { ModelMenu, resolveModel, modelParts, runLabel } from './ModelPicker.jsx';
 import PluginIcon from './PluginIcon.jsx';
+import AgentAvatar from './AgentAvatar.jsx';
 
 const api = window.kstrl;
 const pluginNames = {}; // tool prefix → plugin display name, filled from the MCP status
@@ -196,7 +197,7 @@ const TIPS = [
   ['Ctrl+K', 'in the editor to rewrite the selected code'],
   ['Ctrl+L', 'to send the editor selection to Kestrel'],
   ['Ctrl+Shift+P', 'for every command and shortcut'],
-  ['Customize', 'to connect plugins like Canva, Gmail and GitHub'],
+  ['Customize', 'to connect plugins like Canva, GitHub and Notion'],
 ];
 
 function Tip() {
@@ -214,7 +215,7 @@ const SUGGESTIONS = [
 ];
 
 const ChatView = forwardRef(function ChatView(props, ref) {
-  const { variant = 'panel', info, settings, onSettings, workspace, activePath, files, onOpenFile, onOpenDiff, onClosePanel, onOpenSettings, onToast, project } = props;
+  const { variant = 'panel', info, settings, onSettings, workspace, activePath, files, onOpenFile, onOpenDiff, onClosePanel, onOpenSettings, onToast, project, agent } = props;
   const s = useChats();
   const chat = activeChat(s);
   const [input, setInput] = useState('');
@@ -244,7 +245,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const outOfUsage = !!usage && usage.left <= 0;
   const EffortIcon = EFFORT_ICON[effort?.id] || Gauge;
   const isHome = variant === 'home';
-  const hero = isHome && chat.items.length === 0;
+  const hero = isHome && chat.items.length === 0 && !agent;
 
   useLayoutEffect(() => { const el = scrollRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [chat]);
   useLayoutEffect(() => { const ta = taRef.current; if (!ta) return; ta.style.height = 'auto'; const max = hero ? 260 : 220; ta.style.height = Math.min(max, ta.scrollHeight) + 'px'; ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden'; }, [input, hero]);
@@ -277,6 +278,13 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     setMention(null);
     stick.current = true;
     if (!settings.onboarded) onSettings({ onboarded: true });
+    if (agent) { // a message to an agent: its own model, instructions and computer access; always Build
+      if (props.beforeSend && !(await props.beforeSend())) { setInput(text); setContext(ctx); return; }
+      const eff = { ...settings, model: agent.model && agent.model !== 'auto' ? agent.model : settings.model, mode: 'build' };
+      const { model, auto } = resolveModel(info, eff, { text, contextCount: ctx.length, mode: 'build' });
+      store.send({ text, title: agent.name, context: ctx, model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', activePath, project: agent.project || workspace?.root || null, agent: { name: agent.name, computer: agent.computer || 'off', instructions: agent.prompt || '' } });
+      return;
+    }
     const { model, auto } = resolveModel(info, settings, { text, contextCount: ctx.length, mode });
     store.send({ text, context: ctx, model: model && { id: model.id, name: runLabel(info, settings, model, auto) }, effort, mode, activePath, project: workspace?.root ?? null });
   };
@@ -410,14 +418,14 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : hero ? 'Plan, Build, / for skills, @ for context' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Plan, Build, / for skills, @ for context' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
       <div className="row">
         <button className="plus-btn" title="Add files or images" onClick={openAt('add')}><Plus size={17} /></button>
-        {(!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
+        {!agent && (!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
           <modeDef.I size={13} />
           {modeDef.name} <ChevronDown size={11} />
         </button>}
@@ -451,7 +459,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const popovers = (
     <>
       {pop?.kind === 'model' && (
-        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={330} align="right">
+        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={260} align="right">
           <ModelMenu info={info} settings={settings} onSettings={onSettings} onClose={() => setPop(null)} onManage={() => props.onManageModels?.()} />
         </Popover>
       )}
@@ -578,7 +586,15 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const messages = (
     <div className="messages" ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
       <div className={isHome ? 'thread' : ''}>
-        {chat.items.length === 0 && (
+        {chat.items.length === 0 && agent && (
+          <div className="agent-empty">
+            <AgentAvatar shape={agent.shape} color={agent.color} size={84} />
+            <h2>{agent.name}</h2>
+            <p>{agent.prompt ? 'Send a message, or let it do its task now.' : 'Tell it what to do, or give it standing instructions in the panel on the right.'}</p>
+            {agent.prompt && <button className="btn grad" disabled={outOfUsage || !settings.configured} onClick={() => send('Do your task now.')}><Play size={13} fill="currentColor" /> Run its task</button>}
+          </div>
+        )}
+        {chat.items.length === 0 && !agent && (
           <div className="empty-chat">
             <img src="./logo.png" alt="" />
             <h2>Kestrel</h2>
@@ -599,7 +615,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ) : (
           <div className="msg" key={i}>
             <div className="msg-role kestrel">
-              <img src="./logo.png" alt="" /> Kestrel <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
+              {agent ? <><AgentAvatar shape={agent.shape} color={agent.color} size={18} /> {agent.name}</> : <><img src="./logo.png" alt="" /> Kestrel</>} <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
             </div>
             {it.blocks.map((b, j) => {
               if (b.kind === 'thinking') {

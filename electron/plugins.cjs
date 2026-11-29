@@ -15,13 +15,6 @@ const CATALOG = [
     suggestion: { t: 'Design a social post', d: 'Make it in Canva from a short brief', prompt: 'Use Canva to design an Instagram post announcing ' },
   },
   {
-    id: 'gmail', name: 'Gmail', category: 'Communication', icon: 'gmail', kind: 'stdio', command: 'npx', args: ['-y', '@gongrzhe/server-gmail-autoauth-mcp'], auth: 'none', community: true,
-    desc: 'Search, read, label, draft and send email from your Gmail account.',
-    setup: 'Runs on this PC and needs Node.js. One-time setup: create a Google Cloud OAuth client (Desktop app), save it as gcp-oauth.keys.json in a .gmail-mcp folder in your user folder, then run “npx @gongrzhe/server-gmail-autoauth-mcp auth” in a terminal and sign in.',
-    docs: 'https://github.com/GongRzhe/Gmail-MCP-Server',
-    suggestion: { t: 'Summarize my inbox', d: 'What came in today and what needs a reply', prompt: 'Look at my Gmail inbox from today and summarize what needs a reply.' },
-  },
-  {
     id: 'github', name: 'GitHub', category: 'Developer', icon: 'github', kind: 'http', url: 'https://api.githubcopilot.com/mcp/', auth: 'token',
     tokenLabel: 'Personal access token', tokenUrl: 'https://github.com/settings/personal-access-tokens/new', tokenHint: 'github_pat_…',
     desc: 'Issues, pull requests, code search, Actions runs and repositories.',

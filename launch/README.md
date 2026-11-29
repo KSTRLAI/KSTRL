@@ -73,6 +73,8 @@ Nobody needs Launch on their own PC: every copy of Kestrel Code connects to one 
 
 Launch then publishes the server's public address as `server.json` on the `kestrel-server` pre-release of the Kestrel Code repo, and updates it whenever the address changes. Kestrel Code reads it at startup, every 30 minutes and whenever the server stops answering, so installs follow a new quick-tunnel address by themselves. Sign-up, automatic Free keys, plans and usage all happen on your Launch.
 
+To run Launch on a PC nobody sits at (a home server, a remote machine), start it with `Launch.exe --background`: the full app — server, keys, tunnel and sharing — with no window. It keeps running until you stop it.
+
 Kestrel Code only accepts an `https://` address from that file. A permanent address (your own Cloudflare tunnel, or `KSTRL_API_URL` set as an Actions variable before a build) also works and is used when the file is missing. On the PC running Launch, Settings → Models → Model Server → Find Launch on this PC connects to it directly.
 
 ## The Launch engine

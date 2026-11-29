@@ -969,10 +969,14 @@ def find_browser() -> str | None:
     return None
 
 
+# Launch.exe --background (or LAUNCH_NO_WINDOW=1): no window; Launch keeps running until it's stopped.
+HEADLESS = bool(os.environ.get("LAUNCH_NO_WINDOW")) or any(a in ("--background", "--no-window", "--headless") for a in sys.argv[1:])
+
+
 def open_window(url: str):
     global BROWSER
     exe = find_browser()
-    if os.environ.get("LAUNCH_NO_WINDOW"):
+    if HEADLESS:
         print(url, flush=True)
         return
     if not exe:
@@ -1032,7 +1036,10 @@ def main(bootstrap_module):
         if not tracked and quiet > 6 * 3600 and not S["server"].get("running"):
             reason = "no window for 6 hours"
             break
-        if not EVER_ALIVE and not browser_open and now - started > 300:
+        # No window ever connected (started remotely, with --background, or no display): keep serving as long as
+        # there's something to serve; only a plain start with nothing running gives up after 5 minutes.
+        busy = S["server"].get("running") or S["server"].get("starting") or S["tunnel"].get("on") or cfg().get("tunnel_on") or cfg().get("share_on")
+        if not EVER_ALIVE and not browser_open and not HEADLESS and not busy and now - started > 300:
             reason = "the window never connected"
             break
     ui_log(f"closing: {reason}")

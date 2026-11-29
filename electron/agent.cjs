@@ -128,7 +128,7 @@ const EFFORT_HINT = {
   max: 'Effort: Max. Be exhaustive: investigate deeply, consider edge cases and verify thoroughly.',
 };
 
-function systemPrompt(model, mode, effort, provider, plugins = [], computerUse = null) {
+function systemPrompt(model, mode, effort, provider, plugins = [], computerUse = null, persona = null) {
   const s = settings.load();
   const root = ws.getRoot();
   const shell = process.platform === 'win32' ? 'PowerShell' : require('node:path').basename(process.env.SHELL || 'bash');
@@ -147,6 +147,7 @@ function systemPrompt(model, mode, effort, provider, plugins = [], computerUse =
     s.customInstructions ? `User's custom instructions:\n${s.customInstructions}` : '',
     projectRules(),
     skillList(s),
+    persona ? `You are "${persona.name}", an agent the user made in Kestrel Code. Introduce yourself by that name if asked.${persona.instructions ? `\nYour standing instructions from the user (follow them in every reply; a message saying "run" or "go" means do this task now):\n${persona.instructions}` : ''}` : '',
     computerUse ? `You are the agent "${computerUse.name}" and you can use the user's computer with their permission: computer_screenshot shows the main screen and the other computer_ tools click, type, press keys, scroll and open apps, files and links. Work step by step: take a screenshot, act on what you see, and check the result in the screenshot that comes back after each action. Coordinates are pixels in the latest screenshot. Prefer keyboard shortcuts when they are reliable. Never enter passwords, payment details or other secrets, and don't buy, send or delete anything unless your instructions clearly ask for it — stop and say what you need instead. When you finish, summarize what you did.${computerUse.computer === 'ask' ? ' The user approves each action, so a declined action means: do something else or stop and ask.' : ''}` : '',
     plugins.length ? `Plugins connected (their tools start with mcp__<plugin>__): ${plugins.join(', ')}. Use them when the user asks for something in those apps. Actions that change data ask the user first.` : '',
   ].filter(Boolean).join('\n\n');
@@ -621,7 +622,8 @@ class AgentManager {
     const tools = [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(s.webAccess === 'off' ? [] : WEB_TOOLS), ...plugTools.map(({ mcp: _m, ...t }) => t), ...(computerUse ? computer.TOOLS : [])];
     const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
-    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))], computerUse);
+    const persona = agentOpts ? { name: String(agentOpts.name || 'Agent').slice(0, 60), instructions: String(agentOpts.instructions || '').slice(0, 8000) } : null;
+    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))], computerUse, persona);
     let retries = 0;
     let turns = 0;
 

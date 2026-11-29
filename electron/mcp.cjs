@@ -539,6 +539,8 @@ async function call(def, args) {
 
 function init(send) {
   sendFn = send;
+  // 2.6: Gmail is off the plugin list for now — take out copies people added.
+  if (servers().some((s) => s.plugin === 'gmail')) settings.update({ mcpServers: servers().filter((s) => s.plugin !== 'gmail') });
   // 2.3: Vercel moved from its MCP server (approved apps only) to the built-in plugin with an access token.
   const list = servers();
   if (list.some((s) => s.plugin === 'vercel' && s.kind !== 'native')) {

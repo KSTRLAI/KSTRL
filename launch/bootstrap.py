@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "0.9.6"
+VERSION = "0.9.7"
 PY_VERSION = "3.12.10"
 PY_EMBED = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-embed-amd64.zip"
 GET_PIP = "https://bootstrap.pypa.io/get-pip.py"
@@ -295,6 +295,12 @@ def attach_console():
 
 
 def main():
+    # Launch.exe --background: the full app (server, keys, tunnel, sharing) with no window — for remote or always-on PCs.
+    if len(sys.argv) > 1 and sys.argv[1] in ("--background", "--no-window", "--headless"):
+        os.environ["LAUNCH_NO_WINDOW"] = "1"
+        import webui
+        webui.main(sys.modules[__name__])
+        return
     if len(sys.argv) > 1:
         attach_console()
         if sys.argv[1] in ("--version", "-V"):
