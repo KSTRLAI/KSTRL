@@ -21,9 +21,9 @@ export const MODES = [
 ];
 export const nextMode = (m) => MODES[(MODES.findIndex((x) => x.id === m) + 1) % MODES.length].id;
 
-// White dots that pulse while Kestrel is thinking.
+// The Kestrel cog, animated, while Kestrel is thinking (loops for as long as it takes).
 export function ThinkingDots({ label = 'Thinking' }) {
-  return <div className="thinking-dots" role="status"><span className="dots"><i /><i /><i /></span>{label && <span className="lbl">{label}</span>}</div>;
+  return <div className="thinking-dots" role="status"><video className="think-cog" src="./thinking.webm" autoPlay loop muted playsInline aria-hidden="true" />{label && <span className="lbl">{label}</span>}</div>;
 }
 
 const TOOL_ICON = { list_files: FolderTree, read_file: FileCode2, search: Search, codebase_search: ScanSearch, write_file: FilePlus2, edit_file: FilePen, run_command: TermIcon, web_search: Globe, fetch_url: Globe };

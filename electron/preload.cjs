@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('kstrl', {
   server: { test: invoke('server:test') },
   mcp: {
     catalog: invoke('mcp:catalog'), status: invoke('mcp:status'), add: invoke('mcp:add'), update: invoke('mcp:update'), remove: invoke('mcp:remove'),
-    connect: invoke('mcp:connect'), signIn: invoke('mcp:signIn'), signOut: invoke('mcp:signOut'), onChanged: on('mcp:changed'),
+    connect: invoke('mcp:connect'), signIn: invoke('mcp:signIn'), signOut: invoke('mcp:signOut'), gmailSetup: invoke('mcp:gmailSetup'), onChanged: on('mcp:changed'),
   },
   onCommand: on('app:command'),
   isFocused: () => document.hasFocus(),

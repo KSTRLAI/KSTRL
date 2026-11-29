@@ -194,11 +194,12 @@ class StdioClient {
       this.pending.clear();
       resolve(code);
     }));
-    this.proc.on('error', (e) => { this.err += `\n${e.message}`; });
+    this.proc.on('error', (e) => { this.err += `\n${e.message}`; if (e.code === 'ENOENT') this.noNode = true; });
   }
   lastError(code) {
     const tail = this.err.trim().split('\n').slice(-3).join(' ').slice(0, 400);
-    if (/ENOENT|not recognized|not found/i.test(tail) && /npx|node/.test(this.server.command)) return 'Node.js isn’t installed (npx not found). Install it from nodejs.org, then reconnect.';
+    // Only when the command itself is missing — a server saying some *file* is "not found" is a different problem.
+    if (/npx|node/.test(this.server.command) && (this.noNode || /'(npx|node)(\.cmd)?' is not recognized|(npx|node): (command )?not found|command not found: (npx|node)/i.test(this.err))) return 'Node.js isn’t installed (npx not found). Install it from nodejs.org, then reconnect.';
     return `The server stopped${code != null ? ` (exit ${code})` : ''}${tail ? `: ${tail}` : '.'}`;
   }
   write(obj) { try { this.proc.stdin.write(JSON.stringify(obj) + '\n'); } catch {} }
@@ -359,6 +360,9 @@ async function connect(id) {
   } catch (e) {
     try { client.close(); } catch {}
     if (e instanceof AuthNeeded) setConn(id, { client: null, status: 'needs_auth', tools: [], error: null, meta: e.meta });
+    // Gmail before its one-time Google setup.
+    else if (server.plugin === 'gmail' && /OAuth keys file not found|gcp-oauth\.keys\.json|credentials\.json|invalid_grant|No access, refresh token/i.test(`${client.err || ''} ${e.message}`)) setConn(id, { client: null, status: 'needs_setup', setup: 'gmail', tools: [], error: null });
+    else if (client.noNode) setConn(id, { client: null, status: 'error', tools: [], error: client.lastError(), noNode: true });
     else setConn(id, { client: null, status: 'error', tools: [], error: String(e.message || e) });
   }
   return status();
@@ -369,7 +373,7 @@ function status() {
     const c = conns.get(s.id) || {};
     return {
       id: s.id, name: s.name, plugin: s.plugin || null, kind: s.kind, url: s.kind === 'http' ? redactUrl(s.url) : null, command: s.kind === 'stdio' ? [s.command, ...(s.args || [])].join(' ') : null,
-      enabled: !!s.enabled, auth: s.auth || 'none', signedIn: !!s.oauth?.accessEnc, hasToken: !!s.headersEnc,
+      enabled: !!s.enabled, auth: s.auth || 'none', signedIn: !!s.oauth?.accessEnc, hasToken: !!s.headersEnc, setup: c.setup || null, noNode: !!c.noNode,
       status: s.enabled ? c.status || 'connecting' : 'off', error: c.error || null,
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || t.annotations?.title || null, description: (t.description || '').slice(0, 300), readOnly: !!t.annotations?.readOnlyHint })),
     };
@@ -419,6 +423,41 @@ function remove(id) {
   settings.update({ mcpServers: servers().filter((s) => s.id !== id) });
   sendFn('mcp:changed', status());
   return status();
+}
+
+// Gmail's one-time setup: the user picks the Google OAuth client file (Desktop app) they downloaded; Kestrel saves it
+// where the Gmail server looks (~/.gmail-mcp/gcp-oauth.keys.json) and runs its sign-in, which opens Google in the browser.
+async function gmailSetup(id) {
+  const { dialog } = require('electron');
+  const os = require('node:os');
+  const server = serverById(id);
+  if (!server || server.plugin !== 'gmail') throw new Error('That plugin was removed.');
+  const pick = await dialog.showOpenDialog({ title: 'Choose your Google OAuth client file', buttonLabel: 'Use this file', filters: [{ name: 'Google OAuth client (JSON)', extensions: ['json'] }], properties: ['openFile'] });
+  if (pick.canceled || !pick.filePaths[0]) return status();
+  let j;
+  try { j = JSON.parse(fsx.readFileSync(pick.filePaths[0], 'utf8')); } catch { throw new Error('That isn’t a valid JSON file.'); }
+  const c = j.installed || j.web;
+  if (!c?.client_id || !c?.client_secret) throw new Error('That file isn’t a Google OAuth client. In Google Cloud → Credentials, create an OAuth client ID of type “Desktop app” and download its JSON.');
+  const dir = pathx.join(os.homedir(), '.gmail-mcp');
+  fsx.mkdirSync(dir, { recursive: true });
+  fsx.writeFileSync(pathx.join(dir, 'gcp-oauth.keys.json'), JSON.stringify(j, null, 2));
+  try { fsx.unlinkSync(pathx.join(dir, 'credentials.json')); } catch {} // a stale sign-in from another client would fail
+  setConn(id, { status: 'signing_in', error: null, setup: null });
+  const code = await new Promise((resolve) => {
+    let err = '';
+    const p = spawn(server.command, [...(server.args || []), 'auth'], { cwd: dir, env: withNodePath({ ...process.env }), shell: process.platform === 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+    p.stdout.on('data', () => {});
+    const t = setTimeout(() => { try { p.kill(); } catch {} resolve({ code: -1, err: 'Sign-in timed out. Try again.' }); }, 5 * 60 * 1000);
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: -1, err: e.code === 'ENOENT' ? 'Node.js isn’t installed (npx not found). Install it from nodejs.org, then try again.' : e.message }); });
+    p.on('close', (c2) => { clearTimeout(t); resolve({ code: c2, err }); });
+  });
+  if (!fsx.existsSync(pathx.join(dir, 'credentials.json'))) {
+    const tail = String(code.err || '').split('\n').filter((l) => l.trim() && !/^npm (warn|notice)/i.test(l)).slice(-2).join(' ').slice(0, 300);
+    setConn(id, { status: 'needs_setup', setup: 'gmail', error: tail || 'Google sign-in didn’t finish. Try again.' });
+    return status();
+  }
+  return connect(id);
 }
 
 function signOut(id) {
@@ -509,4 +548,4 @@ function init(send) {
 }
 function closeAll() { for (const c of conns.values()) { try { c.client?.close(); } catch {} } }
 
-module.exports = { CATALOG, init, status, add, update, remove, connect, signIn, signOut, toolsForAgent, call, closeAll };
+module.exports = { CATALOG, init, status, add, update, remove, connect, signIn, signOut, gmailSetup, toolsForAgent, call, closeAll };

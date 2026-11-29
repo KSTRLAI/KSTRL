@@ -296,6 +296,7 @@ handle('mcp:update', (id, p) => mcp.update(id, p || {}));
 handle('mcp:remove', (id) => mcp.remove(id));
 handle('mcp:connect', (id) => mcp.connect(id));
 handle('mcp:signIn', (id) => mcp.signIn(id));
+handle('mcp:gmailSetup', (id) => mcp.gmailSetup(id));
 handle('mcp:signOut', (id) => mcp.signOut(id));
 
 handle('update:state', () => updater.getState());

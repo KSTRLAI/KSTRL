@@ -113,17 +113,13 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
         <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
         {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
       </div>
-      <div className="set-row">
-        <div className="set-txt stack"><div className="t">Server</div><div className="d">{test?.busy ? 'Checking…' : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> {settings.usingHostedServer ? 'Kestrel Code server' : test.launch ? 'Launch' : 'Connected'}{!settings.usingHostedServer && <> · <span className="mono">{test.url}</span></>}</span> : test?.error ? <span className="set-error">{test.error}</span> : settings.unslothURL ? <span className="mono">{settings.unslothURL}</span> : settings.usingHostedServer ? 'Kestrel Code server' : 'Not connected yet'}</div></div>
-        {settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Use Kestrel Code server</button>}
-      </div>
-      {test?.ok && test.launch && !settings.usingHostedServer && <div className="set-row"><div className="set-txt stack"><div className="d">Which local model answers each Colossus model is set in Launch, under <b>Model map</b>.</div></div></div>}
       <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use a different server or an API key'}</button></div>
       {adv && (
         <>
           <div className="set-row col">
             <div className="set-txt stack"><div className="t">Server address</div><div className="d">Your own Launch or any OpenAI-compatible server, instead of the Kestrel Code server.</div></div>
-            <div><button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch on this PC</button></div>
+            {test?.error && <div className="set-error" style={{ fontSize: 12.5 }}>{test.error}</div>}
+            <div style={{ display: 'flex', gap: 8 }}>{settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Use Kestrel Code server</button>}<button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch on this PC</button></div>
             <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
           </div>
           <div className="set-row col">

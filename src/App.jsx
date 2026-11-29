@@ -647,10 +647,7 @@ export default function App() {
         <span className="item"><GitBranch size={12} /> {workspace ? workspace.name : 'No folder'}</span>
         {!isHome && active && <span className="item">{languageFor(active)}</span>}
         <span className="spacer" />
-        <button className="item" onClick={() => (settings.configured ? setSettingsOpen('server') : connectApi())} title="Model server">
-          {settings.configured ? <CircleCheck size={12} color="var(--ok)" /> : <CircleAlert size={12} color="var(--warn)" />}
-          {settings.configured ? (settings.provider === 'anthropic' ? 'Anthropic API' : 'Kestrel API') : 'Log in'}
-        </button>
+        {!settings.configured && <button className="item" onClick={connectApi} title="Log in to start chatting"><CircleAlert size={12} color="var(--warn)" /> Log in</button>}
         <button className="item" onClick={() => setSettingsOpen('server')}><Sparkles size={12} color="var(--accent)" /><span>{modelLabel(info, settings)}</span></button>
         {update?.status === 'downloading' && <span className="item">Downloading update {update.percent ?? 0}%</span>}
         {update?.status === 'ready' && <button className="item strong" onClick={() => api.update.install()}>Restart to update</button>}

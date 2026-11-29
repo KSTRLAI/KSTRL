@@ -1008,18 +1008,31 @@ def main(bootstrap_module):
     ui_log(f"Launch {B.VERSION} started on port {PORT}")
     open_window(url)
     started = time.time()
-    # Stay alive while a Launch window is open. Each window holds an /api/alive stream; Edge keeps it open even when the
-    # window is minimised or idle (when timers slow down), and drops it only when the window really closes.
+    # Stay alive while the Launch window is open. The window holds an /api/alive stream, but Edge puts idle windows to
+    # sleep (efficiency mode / sleeping tabs, often after 5 minutes), which can drop that stream while the window is still
+    # there — so a dropped stream alone never closes Launch. Launch closes when the window says goodbye (pagehide) and
+    # doesn't come back, or when the window's browser process has ended.
     reason = ""
+    tracked = BROWSER is not None
     while True:
         time.sleep(1)
         now = time.time()
         if ALIVE > 0:
             continue
-        if EVER_ALIVE and now - LAST_DISCONNECT > (4 if BYE_AT else 20):  # closed, and no reconnect (a reload reconnects at once)
+        browser_open = BROWSER is not None and BROWSER.poll() is None
+        if tracked and BROWSER is not None and BROWSER.poll() is not None and now - started < 15:
+            tracked = False  # Edge handed the window to another Edge process: we can't watch it, so rely on goodbye/timeouts
+        if EVER_ALIVE and BYE_AT and BYE_AT >= LAST_DISCONNECT - 5 and now - LAST_DISCONNECT > 4:
             reason = "window closed"
             break
-        if not EVER_ALIVE and now - started > 300:
+        if tracked and not browser_open and now - LAST_DISCONNECT > 10:
+            reason = "window closed (browser ended)"
+            break
+        quiet = now - max(LAST_DISCONNECT, LAST_BEAT, started)
+        if not tracked and quiet > 6 * 3600 and not S["server"].get("running"):
+            reason = "no window for 6 hours"
+            break
+        if not EVER_ALIVE and not browser_open and now - started > 300:
             reason = "the window never connected"
             break
     ui_log(f"closing: {reason}")

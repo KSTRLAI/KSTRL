@@ -17,7 +17,7 @@ function statusLine(s) {
   if (s.status === 'connecting') return <span className="cz-mut"><Loader2 size={12} className="spin" /> Connecting…</span>;
   if (s.status === 'signing_in') return <span className="cz-mut"><Loader2 size={12} className="spin" /> Waiting for you to sign in in the browser…</span>;
   if (s.status === 'needs_auth') return <span className="cz-warn"><CircleAlert size={12} /> {s.auth === 'token' ? 'Needs an access token' : 'Sign in to connect'}{s.error ? ` — ${s.error}` : ''}</span>;
-  if (s.status === 'needs_setup') return <span className="cz-warn"><CircleAlert size={12} /> Add your server URL</span>;
+  if (s.status === 'needs_setup') return <span className="cz-warn"><CircleAlert size={12} /> {s.setup === 'gmail' ? 'One-time Google setup needed' : 'Add your server URL'}{s.error ? ` — ${s.error}` : ''}</span>;
   if (s.status === 'off') return <span className="cz-mut">Off</span>;
   return <span className="cz-err" title={s.error}><CircleAlert size={12} /> {s.error || 'Couldn’t connect'}</span>;
 }
@@ -28,7 +28,8 @@ function ServerRow({ s, cat, onToast }) {
   const [tok, setTok] = useState('');
   const run = async (fn) => { try { await fn(); } catch (e) { onToast(cleanErr(e)); } };
   const needsToken = s.status === 'needs_auth' && s.auth === 'token';
-  const needsUrl = s.status === 'needs_setup';
+  const needsUrl = s.status === 'needs_setup' && s.setup !== 'gmail';
+  const gmail = s.status === 'needs_setup' && s.setup === 'gmail';
   return (
     <div className="cz-row">
       <div className="cz-main">
@@ -39,11 +40,25 @@ function ServerRow({ s, cat, onToast }) {
         </div>
         <div className="cz-acts">
           {s.status === 'needs_auth' && s.auth !== 'token' && <button className="btn grad sm" onClick={() => run(() => api.mcp.signIn(s.id))}><LogIn size={13} /> Sign in</button>}
+          {s.status === 'error' && s.noNode && <button className="btn grad sm" onClick={() => api.shell.openExternal('https://nodejs.org/en/download')}>Get Node.js <ExternalLink size={12} /></button>}
           {s.status === 'error' && <button className="btn sm" onClick={() => run(() => api.mcp.connect(s.id))}><RotateCw size={13} /> Retry</button>}
           <button className="icon-btn" title={open ? 'Hide details' : 'Details and tools'} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
           <Switch on={s.enabled} title={s.enabled ? 'Turn off' : 'Turn on'} onChange={(v) => run(() => api.mcp.update(s.id, { enabled: v }))} />
         </div>
       </div>
+      {gmail && (
+        <div className="cz-gmail">
+          <ol>
+            <li>In Google Cloud, create a project and turn on the <b>Gmail API</b>.</li>
+            <li>Under <b>Credentials</b>, create an <b>OAuth client ID</b> of type <b>Desktop app</b>, then download its JSON file.</li>
+            <li>Choose that file here. Kestrel saves it and opens Google so you can sign in.</li>
+          </ol>
+          <div className="row">
+            <button className="btn ghost sm" onClick={() => api.shell.openExternal('https://console.cloud.google.com/apis/credentials')}>Open Google Cloud <ExternalLink size={12} /></button>
+            <button className="btn grad sm" onClick={() => run(() => api.mcp.gmailSetup(s.id))}>Choose the JSON file…</button>
+          </div>
+        </div>
+      )}
       {(needsToken || needsUrl) && (
         <div className="cz-inline">
           <input className="input" type={needsToken ? 'password' : 'text'} placeholder={needsToken ? cat?.tokenHint || 'Access token' : cat?.urlHint || 'https://…'} value={tok} onChange={(e) => setTok(e.target.value)} />

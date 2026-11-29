@@ -1204,3 +1204,35 @@ body { background: var(--bg); }
 .ctx-meter:hover:not(:disabled) { background: #262626; color: #d0d0d0; }
 .ctx-meter.hot { color: #e0a84a; }
 .ctx-meter:disabled { cursor: default; opacity: .8; }
+
+/* ============ v14 ============ */
+.cz-gmail { margin: 10px 0 2px 46px; padding: 12px 14px; border-radius: 12px; background: #1f1f1f; border: 1px solid #2a2a2a; font-size: 13px; color: #bdbdbd; }
+.cz-gmail ol { margin: 0 0 10px; padding-left: 18px; line-height: 1.6; }
+.cz-gmail b { color: #e8e8e8; font-weight: 600; }
+.cz-gmail .row { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* grainy blue like the logo: flat colour + film grain, no glass highlights or glow */
+:root { --grain-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncG type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncB type='linear' slope='2' intercept='-.5'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); --blue: #1d50d4; }
+.grad, .send.stop { background: var(--blue) !important; border: 1px solid #1a49c2 !important; box-shadow: none !important; color: #fff !important; }
+.grad::before { content: ''; position: absolute; inset: 0; background: var(--grain-fine) !important; background-size: 90px 90px !important; opacity: .42 !important; mix-blend-mode: overlay !important; border-radius: inherit; pointer-events: none; display: block !important; }
+.grad:hover { filter: brightness(1.08); box-shadow: none !important; }
+.grad:active { filter: brightness(.96); }
+.toggle.on, .switch.on, .mm-switch.on { background: var(--blue) !important; background-image: var(--grain-fine) !important; background-size: 90px 90px !important; background-blend-mode: overlay !important; box-shadow: none !important; }
+
+/* updating screen: the logo's grainy blue, edge to edge */
+.up-screen.busy { background: #0a3fa5; }
+.up-screen.busy::after { content: ''; position: absolute; inset: 0; background: var(--grain-fine); background-size: 110px 110px; opacity: .5; mix-blend-mode: overlay; pointer-events: none; }
+.up-logo { position: relative; }
+.up-logo::after { content: ''; position: absolute; inset: 0; background: var(--grain-fine); background-size: 110px 110px; opacity: .45; mix-blend-mode: overlay; pointer-events: none; border-radius: inherit; }
+.up-screen.busy .up-logo::after { display: none; }
+.up-screen .up-stage { position: relative; z-index: 1; }
+.up-screen.busy::after { z-index: 2; }
+.thinking-dots { display: inline-flex; align-items: center; gap: 8px; }
+.thinking-dots .think-cog { width: 26px; height: 26px; flex-shrink: 0; display: block; }
+.thinking .thinking-dots .think-cog { width: 20px; height: 20px; }
+
+/* grain matched to the logo (≈ same noise strength) */
+.grad::before { opacity: .8 !important; background-size: 110px 110px !important; }
+.up-screen.busy { background: #06389c; }
+.up-screen.busy::after { opacity: .9; background-size: 110px 110px; }
+.up-logo::after { opacity: .8; }
