@@ -4,7 +4,7 @@ import { SquarePen, Search, Blocks, Bot, ArrowUpCircle, Folder, FolderOpen, Fold
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
-import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power } from 'lucide-react';
+import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
 
 const SITE = 'https://kstrlsi.base44.app/';
 const ISSUES = 'https://github.com/KSTRLAI/KSTRL/issues/new';
@@ -29,6 +29,12 @@ export default function HomeSidebar(props) {
   const current = activeChat(s);
   const [filter, setFilter] = useState(null);
   const [collapsed, setCollapsed] = useState({});
+  const [menu, setMenu] = useState(null);       // { root, anchor } — a project's ··· menu
+  const [renaming, setRenaming] = useState(null); // root being renamed
+  const [addMenu, setAddMenu] = useState(null);
+  const names = settings.projectNames || {};
+  const hidden = settings.hiddenProjects || [];
+  const label = (root) => names[root] || base(root);
 
   const projects = useMemo(() => {
     const roots = [...(settings.recentFolders || [])];
@@ -36,9 +42,34 @@ export default function HomeSidebar(props) {
     for (const c of s.chats) if (c.project && !roots.includes(c.project)) roots.push(c.project);
     const q = (filter || '').toLowerCase();
     return roots
+      .filter((root) => !hidden.includes(root) || workspace?.root === root)
       .map((root) => ({ root, chats: s.chats.filter((c) => c.project === root && (c.items.length || c.running)) }))
-      .filter((p) => !q || base(p.root).toLowerCase().includes(q) || p.chats.some((c) => c.title.toLowerCase().includes(q)));
-  }, [settings.recentFolders, workspace, s.chats, filter]);
+      .filter((p) => !q || label(p.root).toLowerCase().includes(q) || p.chats.some((c) => c.title.toLowerCase().includes(q)));
+  }, [settings.recentFolders, workspace, s.chats, filter, settings.projectNames, settings.hiddenProjects]); // eslint-disable-line
+
+  const rename = (root, name) => {
+    setRenaming(null);
+    const v = name.trim();
+    const next = { ...names };
+    if (!v || v === base(root)) delete next[root]; else next[root] = v.slice(0, 60);
+    props.onSettingsChange?.({ projectNames: next });
+  };
+  const removeProject = async (root) => {
+    if (!confirm(`Remove “${label(root)}” from Kestrel Code?\n\nIts chats are removed too. The folder and its files stay on your computer.`)) return;
+    for (const c of s.chats.filter((c) => c.project === root)) store.close(c.id);
+    await window.kstrl.projects.forget(root);
+    if (workspace?.root === root) props.onCloseProject?.();
+    onToast?.(`Removed ${label(root)}`);
+  };
+  const trashProject = async (root) => {
+    if (!confirm(`Delete “${label(root)}”?\n\nThe folder ${root} and everything in it will be moved to the ${navigator.platform.startsWith('Mac') ? 'Trash' : 'Recycle Bin'}. You can restore it from there.`)) return;
+    if (workspace?.root === root) props.onCloseProject?.();
+    const r = await window.kstrl.projects.trash(root);
+    if (r?.error) { onToast?.(r.error); return; }
+    for (const c of s.chats.filter((c) => c.project === root)) store.close(c.id);
+    onToast?.(`Moved ${label(root)} to the ${navigator.platform.startsWith('Mac') ? 'Trash' : 'Recycle Bin'}`);
+  };
+  const { onToast } = props;
 
   const loose = s.chats.filter((c) => !c.project && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())));
 
@@ -54,7 +85,7 @@ export default function HomeSidebar(props) {
     <aside className="home-side" style={{ width }}>
       <nav className="hs-nav">
         <button className={'hs-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New Chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New Chat</button>
-        <button className={'hs-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={16} /> Automations {(settings.automations || []).some((a) => a.enabled && a.schedule?.type !== 'manual') && <span className="hs-dot" title="Scheduled automations active" />}</button>
+        <button className={'hs-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={16} /> Agents {(settings.automations || []).some((a) => a.enabled && a.schedule?.type !== 'manual') && <span className="hs-dot" title="Scheduled agents active" />}</button>
         <button className={'hs-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Blocks size={16} /> Customize</button>
       </nav>
 
@@ -78,7 +109,7 @@ export default function HomeSidebar(props) {
         <span>Projects</span>
         <div className="actions">
           <button className="icon-btn" title="Filter" style={filter !== null ? { color: 'var(--accent)' } : null} onClick={() => setFilter((f) => (f === null ? '' : null))}><ListFilter size={14} /></button>
-          <button className="icon-btn" title="New project from scratch" onClick={onNewProject}><FolderPlus size={14} /></button>
+          <button className="icon-btn" title="Add project" onClick={(e) => setAddMenu(addMenu ? null : e.currentTarget)}><Plus size={15} /></button>
         </div>
       </div>
       {filter !== null && <div style={{ padding: '0 10px 6px' }}><input className="input" autoFocus placeholder="Filter projects and chats" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12 }} /></div>}
@@ -95,11 +126,14 @@ export default function HomeSidebar(props) {
           const coll = collapsed[p.root] ?? !isOpen;
           return (
             <div key={p.root}>
-              <div className={'hs-project' + (isOpen ? ' open' : '')} title={p.root} onClick={() => (isOpen ? setCollapsed((c) => ({ ...c, [p.root]: !coll })) : onOpenRecent(p.root))}>
+              <div className={'hs-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={p.root} onClick={() => (renaming === p.root ? null : isOpen ? setCollapsed((c) => ({ ...c, [p.root]: !coll })) : onOpenRecent(p.root))}>
                 <span className="chev" onClick={(e) => { e.stopPropagation(); setCollapsed((c) => ({ ...c, [p.root]: !coll })); }}>{p.chats.length ? (coll ? <ChevronRight size={12} /> : <ChevronDown size={12} />) : null}</span>
                 {isOpen ? <FolderOpen size={14} /> : <Folder size={14} />}
-                <span className="name">{base(p.root)}</span>
-                {isOpen && <Check size={12} color="var(--accent)" />}
+                {renaming === p.root
+                  ? <input className="hs-rename" autoFocus defaultValue={label(p.root)} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.root, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }} />
+                  : <span className="name">{label(p.root)}</span>}
+                {isOpen && renaming !== p.root && <Check size={12} className="hs-check" color="var(--accent)" />}
+                {renaming !== p.root && <button className="hs-more" title="More" onClick={(e) => { e.stopPropagation(); setMenu(menu?.root === p.root ? null : { root: p.root, anchor: e.currentTarget }); }}><MoreHorizontal size={15} /></button>}
               </div>
               {!coll && p.chats.map((c) => chatRow(c, 34))}
             </div>
@@ -108,6 +142,33 @@ export default function HomeSidebar(props) {
         {loose.length > 0 && <div className="hs-sub">Chats</div>}
         {loose.map((c) => chatRow(c, 14))}
       </div>
+
+      {menu && (
+        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={220} below align="left">
+          <div className="acct-menu">
+            {[
+              ...(workspace?.root === menu.root ? [] : [[FolderOpen, 'Open', () => onOpenRecent(menu.root)]]),
+              [Pencil, 'Rename', () => setRenaming(menu.root)],
+              [Folder, navigator.platform.startsWith('Mac') ? 'Show in Finder' : 'Show in Explorer', () => window.kstrl.projects.reveal(menu.root)],
+              '-',
+              [FolderX, 'Remove from Kestrel', () => removeProject(menu.root)],
+              [Trash2, 'Delete Folder…', () => trashProject(menu.root), true],
+            ].map((it, i) => it === '-' ? <div key={i} className="acct-sep" /> : (
+              <button key={it[1]} className={'acct-item' + (it[3] ? ' danger' : '')} onClick={() => { setMenu(null); it[2](); }}>
+                {React.createElement(it[0], { size: 15 })}<span>{it[1]}</span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {addMenu && (
+        <Popover anchor={addMenu} onClose={() => setAddMenu(null)} width={230} below align="right">
+          <div className="acct-menu">
+            <button className="acct-item" onClick={() => { setAddMenu(null); onOpenFolder(); }}><FolderOpen size={15} /><span>Open Existing Folder…</span></button>
+            <button className="acct-item" onClick={() => { setAddMenu(null); onNewProject(); }}><FolderPlus size={15} /><span>New Project from Scratch</span></button>
+          </div>
+        </Popover>
+      )}
 
       <SideFooter {...props} />
     </aside>

@@ -11,6 +11,7 @@ import Palette from './components/Palette.jsx';
 import { DiffModal, InputDialog, AuthScreen } from './components/Modals.jsx';
 import IdeWelcome from './components/IdeWelcome.jsx';
 import GitPanel from './components/GitPanel.jsx';
+import UpdateScreen from './components/UpdateScreen.jsx';
 import Customize from './components/Customize.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 import AutomationsPage, { useAutomationScheduler } from './components/Automations.jsx';
@@ -284,7 +285,7 @@ export default function App() {
     let ws = workspace;
     if (a.project && a.project !== workspace?.root) {
       if (busy) { toast(`“${a.name}” needs ${a.project.split(/[\\/]/).pop()} open — wait for the running chat to finish`); return; }
-      try { ws = await api.workspace.open(a.project); await adopt(ws); } catch (e) { toast(`Automation “${a.name}”: ${cleanErr(e)}`); return; }
+      try { ws = await api.workspace.open(a.project); await adopt(ws); } catch (e) { toast(`Agent “${a.name}”: ${cleanErr(e)}`); return; }
     }
     const list = (s.automations || []).map((x) => (x.id === a.id ? { ...x, lastRun: Date.now(), ran: true } : x));
     updateSettings({ automations: list });
@@ -292,9 +293,9 @@ export default function App() {
     const eff = { ...s, model: a.model || s.model, mode: a.mode };
     const { model, auto } = resolveModel(info, eff, { text: a.prompt, mode: a.mode });
     const effort = (info?.efforts || []).find((e) => e.id === s.effort);
-    store.send({ text: a.prompt, title: `⚡ ${a.name}`, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: a.mode, project: ws?.root ?? null });
-    if (why === 'manual') { setSettingsOpen(null); setHomePage('chat'); }
-    else toast(`Automation started: ${a.name}`);
+    store.send({ text: a.prompt, title: a.name, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', project: ws?.root ?? null, agent: { name: a.name, computer: a.computer || 'off' } });
+    if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('chat'); }
+    else toast(`Agent started: ${a.name}`);
   }, [workspace, info, toast, updateSettings]);
   useAutomationScheduler(IDE ? NO_AUTOMATIONS : settings, runAutomation); // only the home window runs automations
 
@@ -566,6 +567,8 @@ export default function App() {
                 onShortcuts={() => setSettingsOpen('keys')}
                 onLogin={connectApi}
                 onToast={toast}
+                onSettingsChange={updateSettings}
+                onCloseProject={closeFolder}
               />
               <div className={'resizer' + (dragHome ? ' dragging' : '')} onMouseDown={startHome} />
             </>
@@ -656,26 +659,7 @@ export default function App() {
       </div>}
 
       {!IDE && update && update.version && (['available', 'downloading', 'ready'].includes(update.status) || (update.status === 'error' && updateTried)) && updateDismissed !== update.version && (
-        <div className="overlay center">
-          <div className="update-prompt glass-strong">
-            <img src="./icon.png" alt="" />
-            <h3>{update.status === 'ready' ? `Kestrel Code ${update.version} is ready` : update.status === 'error' ? 'The update didn\u2019t work' : 'Update available'}</h3>
-            <p>{update.status === 'error'
-              ? <>{update.error || 'Something went wrong.'} You can download the new version from the releases page instead.</>
-              : update.status === 'downloading' ? <>Downloading Kestrel Code {update.version}… Kestrel Code restarts by itself when it’s done.</>
-              : update.status === 'ready' ? <>Restart to finish updating. Chats in progress will stop.</>
-              : <>Kestrel Code {update.version} is out — you have {update.current}. {update.manual ? 'Download it from the releases page.' : 'Update now and Kestrel Code restarts in the new version.'}</>}</p>
-            {update.status === 'downloading' && <div className="up-bar"><div style={{ width: `${update.percent ?? 0}%` }} /></div>}
-            <div className="up-row">
-              <button className="btn ghost" onClick={() => { setUpdateDismissed(update.version); setUpdateTried(false); }}>{update.status === 'downloading' ? 'Hide' : 'Later'}</button>
-              {update.status === 'error'
-                ? <button className="btn grad" onClick={() => { api.shell.openExternal(update.page); setUpdateDismissed(update.version); }}>Open releases page</button>
-                : <button className="btn grad" disabled={update.status === 'downloading'} onClick={() => { setUpdateTried(true); api.update.download(); if (update.manual) setUpdateDismissed(update.version); }}>
-                    {update.status === 'downloading' ? `Updating… ${update.percent ?? 0}%` : update.status === 'ready' ? 'Restart now' : update.manual ? 'Download' : 'Update now'}
-                  </button>}
-            </div>
-          </div>
-        </div>
+        <UpdateScreen update={update} onLater={() => { setUpdateDismissed(update.version); setUpdateTried(false); }} onTried={() => setUpdateTried(true)} />
       )}
 
       {moreMenu && (

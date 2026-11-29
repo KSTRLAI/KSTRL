@@ -28,7 +28,8 @@ export function ThinkingDots({ label = 'Thinking' }) {
 }
 
 const TOOL_ICON = { list_files: FolderTree, read_file: FileCode2, search: Search, codebase_search: ScanSearch, write_file: FilePlus2, edit_file: FilePen, run_command: TermIcon, web_search: Globe, fetch_url: Globe };
-const TOOL_VERB = { list_files: 'List', read_file: 'Read', search: 'Search', codebase_search: 'Search code', write_file: 'Write', edit_file: 'Edit', run_command: 'Run', web_search: 'Web search', fetch_url: 'Read page' };
+const COMPUTER_VERB = { computer_screenshot: 'Look at screen', computer_click: 'Click', computer_move: 'Move mouse', computer_drag: 'Drag', computer_scroll: 'Scroll', computer_type: 'Type', computer_key: 'Press', computer_open: 'Open', computer_wait: 'Wait' };
+const TOOL_VERB = { ...COMPUTER_VERB, list_files: 'List', read_file: 'Read', search: 'Search', codebase_search: 'Search code', write_file: 'Write', edit_file: 'Edit', run_command: 'Run', web_search: 'Web search', fetch_url: 'Read page' };
 
 // Pasted screenshots: shrink to at most 1568px (what vision models use) and keep a small thumbnail for the chat.
 async function imageItem(file) {
@@ -62,6 +63,13 @@ function toolArg(name, input) {
   if (name === 'search' || name === 'codebase_search' || name === 'web_search') return input.query;
   if (name === 'fetch_url') return input.url;
   if (name === 'list_files') return input.path || '.';
+  if (name === 'computer_type') return `“${String(input.text || '').slice(0, 80)}”`;
+  if (name === 'computer_key') return input.keys;
+  if (name === 'computer_open') return input.target;
+  if (name === 'computer_scroll') return input.direction;
+  if (name === 'computer_wait') return `${input.seconds}s`;
+  if (name === 'computer_drag') return `${input.from_x},${input.from_y} → ${input.to_x},${input.to_y}`;
+  if (/^computer_(click|move)$/.test(name)) return `${Math.round(input.x)}, ${Math.round(input.y)}${input.clicks === 2 ? ' ×2' : ''}${input.button && input.button !== 'left' ? ` ${input.button}` : ''}`;
   return input.path || '';
 }
 
@@ -85,7 +93,7 @@ function Markdown({ text }) {
 function ToolCard({ block, onApprove, onOpenDiff, onOpenFile }) {
   const [open, setOpen] = useState(block.name === 'run_command');
   const plug = block.name?.startsWith('mcp__') ? block.name.split('__') : null;
-  const Icon = plug ? Plug : TOOL_ICON[block.name] || FileCode2;
+  const Icon = plug ? Plug : COMPUTER_VERB[block.name] ? Monitor : TOOL_ICON[block.name] || FileCode2;
   const st = block.status;
   const stat = block.diff ? lineDiffStat(block.diff.before, block.diff.after) : null;
   const arg = toolArg(block.name, block.input);
@@ -103,13 +111,13 @@ function ToolCard({ block, onApprove, onOpenDiff, onOpenFile }) {
       </div>
       {block.approval && (
         <div className="approval">
-          <div className="label" style={{ color: 'var(--accent)' }}>{block.approvalKind === 'web' ? 'Allow web access?' : block.approvalKind === 'plugin' ? 'Allow this plugin action?' : 'Run this command?'}</div>
+          <div className="label" style={{ color: 'var(--accent)' }}>{block.approvalKind === 'web' ? 'Allow web access?' : block.approvalKind === 'plugin' ? 'Allow this plugin action?' : block.approvalKind === 'computer' ? 'Allow computer access?' : 'Run this command?'}</div>
           <code>{block.approvalText || block.input?.command}</code>
           <div className="row">
-            <button className="btn light" onClick={() => onApprove(block, true)}>{block.approvalKind === 'web' || block.approvalKind === 'plugin' ? 'Allow' : 'Run'}</button>
-            <button className="btn" onClick={() => onApprove(block, false)}>Skip</button>
+            <button className="btn light" onClick={() => onApprove(block, true)}>{block.approvalKind === 'computer' ? 'Allow for this run' : block.approvalKind === 'web' || block.approvalKind === 'plugin' ? 'Allow' : 'Run'}</button>
+            <button className="btn" onClick={() => onApprove(block, false)}>{block.approvalKind === 'computer' ? 'Don’t allow' : 'Skip'}</button>
             <span style={{ flex: 1 }} />
-            <span style={{ fontSize: 11, color: 'var(--text-3)', alignSelf: 'center' }}>{block.approvalKind === 'web' ? 'Web access can be set to Always in Settings' : block.approvalKind === 'plugin' ? 'Plugin actions can be set to Always in Settings → Agents' : 'Auto-run can be enabled in Settings'}</span>
+            <span style={{ fontSize: 11, color: 'var(--text-3)', alignSelf: 'center' }}>{block.approvalKind === 'computer' ? 'Stop any time from the bar at the top of the screen' : block.approvalKind === 'web' ? 'Web access can be set to Always in Settings' : block.approvalKind === 'plugin' ? 'Plugin actions can be set to Always in Settings → Agents' : 'Auto-run can be enabled in Settings'}</span>
           </div>
         </div>
       )}
@@ -419,7 +427,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const popovers = (
     <>
       {pop?.kind === 'model' && (
-        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={320} below={hero} align="right">
+        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={330} align="right">
           <ModelMenu info={info} settings={settings} onSettings={onSettings} onClose={() => setPop(null)} onManage={() => props.onManageModels?.()} />
         </Popover>
       )}

@@ -114,7 +114,7 @@ export const chats = {
   setProject(project) {
     set((s) => ({ ...s, chats: s.chats.map((c) => (c.id === s.activeId && c.items.length === 0 ? { ...c, project } : c)) }));
   },
-  async send({ text, title, context = [], model, effort, mode, activePath, project }) {
+  async send({ text, title, context = [], model, effort, mode, activePath, project, agent }) {
     const chat = activeChat();
     if (!text.trim() || chat.running) return;
     let full = text;
@@ -142,7 +142,7 @@ export const chats = {
       runId,
       items: [...c.items, { type: 'user', text, context: context.map(({ data, ...rest }) => rest) }, { type: 'assistant', runId, blocks: [], running: true, model: model?.name, mode }],
     }));
-    api.agent.run({ chatId: chat.id, runId, text: full, model: model?.id, effort: effort?.id, mode, history, images });
+    api.agent.run({ chatId: chat.id, runId, text: full, model: model?.id, effort: effort?.id, mode, history, images, ...(agent ? { agent } : {}) });
   },
   stop(id) { api.agent.stop(id || activeChat().id); },
   approve(chatId, block, ok) {

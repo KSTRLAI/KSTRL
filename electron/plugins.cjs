@@ -2,6 +2,7 @@
 //
 // kind 'http'  — a remote (or local) MCP server over Streamable HTTP.
 // kind 'stdio' — a local MCP server Kestrel starts itself (usually with npx; needs Node.js installed).
+// kind 'native' — built into Kestrel Code: talks to the service's own API (Vercel only lets approved apps use its MCP server).
 // auth 'oauth' — sign in through the browser (OAuth with dynamic client registration).
 // auth 'token' — paste an access token; it is sent as Authorization: Bearer.
 // auth 'url'   — paste your personal server URL (it carries its own secret).
@@ -47,9 +48,10 @@ const CATALOG = [
     suggestion: { t: 'Build my Figma design', d: 'Code the frame selected in Figma', prompt: 'Build the frame I have selected in Figma as a component in this project.' },
   },
   {
-    id: 'vercel', name: 'Vercel', category: 'Deploy', icon: 'vercel', kind: 'http', url: 'https://mcp.vercel.com', auth: 'oauth',
-    desc: 'Deploy projects, read build logs and manage domains.',
-    docs: 'https://vercel.com/docs/mcp/vercel-mcp',
+    id: 'vercel', name: 'Vercel', category: 'Deploy', icon: 'vercel', kind: 'native', native: 'vercel', auth: 'token',
+    tokenLabel: 'Access token', tokenUrl: 'https://vercel.com/account/settings/tokens', tokenHint: 'Vercel access token',
+    desc: 'Deploy the open project to a live link, check deployments and build logs, and list projects and domains.',
+    docs: 'https://vercel.com/docs/rest-api',
     suggestion: { t: 'Deploy my prototype', d: 'Put a project on a shareable live link', prompt: 'Deploy this project to Vercel and give me the live link.' },
   },
   {

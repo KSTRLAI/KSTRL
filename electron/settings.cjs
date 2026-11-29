@@ -25,6 +25,7 @@ const DEFAULTS = {
   unslothModels: {}, // { [colossusId]: serverModelId }
   // Anthropic API (optional alternative)
   apiKeyEnc: null,
+  fastMode: false, // model menu → Enable fast mode: lightest effort for quicker replies
   hostedURL: '', // the shared Kestrel Code server's current address, read from the address file Launch publishes (not secret)
   baseURL: '',
   backendOverrides: {},
@@ -227,7 +228,8 @@ function publicView() {
 
 function addRecent(folder) {
   load();
-  cache.recentFolders = [folder, ...cache.recentFolders.filter((f) => f !== folder)].slice(0, 12);
+  cache.recentFolders = [folder, ...cache.recentFolders.filter((f) => f !== folder)].slice(0, 30);
+  if ((cache.hiddenProjects || []).includes(folder)) cache.hiddenProjects = cache.hiddenProjects.filter((f) => f !== folder); // opened again: show it again
   cache.lastFolder = folder;
   save();
 }

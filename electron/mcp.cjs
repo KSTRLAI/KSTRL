@@ -6,14 +6,25 @@
 //
 // Servers live in settings.mcpServers: [{ id, name, plugin?, kind: 'http'|'stdio', url, command, args, env, enabled,
 //   headersEnc, oauth: { clientId, clientSecretEnc, tokenEndpoint, accessEnc, refreshEnc, expiresAt } }]
-const { shell } = require('electron');
+const { shell, net } = require('electron');
 const http = require('node:http');
+const fsx = require('node:fs');
+const pathx = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const settings = require('./settings.cjs');
 const { CATALOG } = require('./plugins.cjs');
 
 const PROTOCOL = '2025-06-18';
+// Network requests go through Chromium's stack, like a browser: it uses the system proxy and the certificates
+// Windows/macOS trust (antivirus and company networks add their own), which Node's built-in fetch ignores.
+// If that fails outright, Node's fetch gets one try.
+async function fetch(url, opts) {
+  try { return await net.fetch(url, opts); }
+  catch (e) { if (opts?.signal?.aborted) throw e; return globalThis.fetch(url, opts); }
+}
+// Built-in plugins that talk to a service's API directly instead of an MCP server.
+const NATIVE = { vercel: () => require('./vercel.cjs') };
 const CLIENT = { name: 'Kestrel Code', version: require('../package.json').version };
 let sendFn = () => {};
 const conns = new Map(); // id → { client, status, tools, error, at }
@@ -113,12 +124,55 @@ async function readSse(res, id) {
   return null;
 }
 
+// ---------- built-in (native) ----------
+class NativeClient {
+  constructor(server) { this.server = server; this.mod = NATIVE[server.native](); }
+  token() {
+    const s = serverById(this.server.id) || this.server;
+    try { return (JSON.parse(settings.unseal(s.headersEnc) || '{}').Authorization || '').replace(/^Bearer\s+/i, ''); } catch { return ''; }
+  }
+  async initialize() {
+    const tok = this.token();
+    if (!tok) throw new AuthNeeded(null);
+    const who = await this.mod.verify(tok);
+    return { serverInfo: { name: who } };
+  }
+  async request(method, params) {
+    if (method === 'tools/list') return { tools: this.mod.TOOLS };
+    if (method === 'tools/call') {
+      try { return { content: [{ type: 'text', text: await this.mod.call(this.token(), params.name, params.arguments || {}, { root: require('./workspace.cjs').getRoot() }) }] }; }
+      catch (e) { if (e.status === 401 || e.status === 403) throw new AuthNeeded(null); return { content: [{ type: 'text', text: String(e.message || e) }], isError: true }; }
+    }
+    throw new Error(`Unsupported: ${method}`);
+  }
+  close() {}
+}
+
 // ---------- stdio ----------
+// Apps opened from the Dock or Start menu often don't get the PATH a terminal has, so npx/node aren't found.
+// Add the usual Node.js install folders (and nvm/volta/fnm ones) so local plugins start anyway.
+function withNodePath(env) {
+  const home = require('node:os').homedir();
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const extra = process.platform === 'win32'
+    ? [pathx.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs'), pathx.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'nodejs'), pathx.join(process.env.APPDATA || pathx.join(home, 'AppData', 'Roaming'), 'npm'), pathx.join(process.env.LOCALAPPDATA || pathx.join(home, 'AppData', 'Local'), 'Volta', 'bin'), process.env.NVM_SYMLINK, process.env.NVM_HOME]
+    : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', pathx.join(home, '.volta', 'bin'), pathx.join(home, '.local', 'bin'), pathx.join(home, '.fnm', 'aliases', 'default', 'bin')];
+  try { // newest nvm version on macOS/Linux
+    const nvm = pathx.join(home, '.nvm', 'versions', 'node');
+    const v = fsx.readdirSync(nvm).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+    if (v) extra.push(pathx.join(nvm, v, 'bin'));
+  } catch {}
+  const key = Object.keys(env).find((k) => k.toLowerCase() === 'path') || 'PATH';
+  const have = String(env[key] || '').split(sep).filter(Boolean);
+  env[key] = [...have, ...extra.filter((d) => d && !have.includes(d) && fsx.existsSync(d))].join(sep);
+  return env;
+}
+
 class StdioClient {
   constructor(server) { this.server = server; this.nextId = 1; this.pending = new Map(); this.err = ''; }
   start() {
     const s = this.server;
-    const env = { ...process.env, ...(s.env || {}) };
+    const env = withNodePath({ ...process.env, ...(s.env || {}) });
     try { Object.assign(env, JSON.parse(settings.unseal(s.envEnc) || '{}')); } catch {}
     this.proc = spawn(s.command, s.args || [], { env, shell: process.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
@@ -290,7 +344,7 @@ async function connect(id) {
   try { old?.client?.close(); } catch {}
   if (!server.enabled) { setConn(id, { client: null, status: 'off', tools: [], error: null }); return status(); }
   if (server.kind === 'http' && !server.url) { setConn(id, { client: null, status: 'needs_setup', tools: [], error: null }); return status(); }
-  const client = server.kind === 'stdio' ? new StdioClient(server) : new HttpClient(server);
+  const client = server.kind === 'native' ? new NativeClient(server) : server.kind === 'stdio' ? new StdioClient(server) : new HttpClient(server);
   setConn(id, { client, status: 'connecting', error: null });
   try {
     const init = await client.initialize();
@@ -337,7 +391,7 @@ function add(opts) {
   let id = slug(cat?.id || name);
   while (list.some((s) => s.id === id)) id += '_2';
   const server = {
-    id, name, plugin: cat?.id || null, kind, url, auth: cat?.auth || (opts.token ? 'token' : 'none'),
+    id, name, plugin: cat?.id || null, kind, url, auth: cat?.auth || (opts.token ? 'token' : 'none'), native: cat?.native || null,
     command: opts.command || cat?.command || '', args: opts.args || cat?.args || [], env: opts.env || {}, enabled: true,
     headersEnc: opts.token ? settings.seal(JSON.stringify({ Authorization: /^bearer /i.test(opts.token) ? opts.token : `Bearer ${opts.token.trim()}` })) : opts.headers ? settings.seal(JSON.stringify(opts.headers)) : null,
     envEnc: opts.secretEnv ? settings.seal(JSON.stringify(opts.secretEnv)) : null,
@@ -387,11 +441,37 @@ async function toolsForAgent(mode) {
       let name = `mcp__${slug(s.id)}__${String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_')}`.slice(0, 64);
       while (used.has(name)) name = name.slice(0, 60) + '_' + used.size;
       used.add(name);
-      out.push({ name, description: `[${s.name}] ${t.description || t.title || t.name}`.slice(0, 1000), input_schema: t.inputSchema && t.inputSchema.type === 'object' ? t.inputSchema : { type: 'object', properties: {} }, mcp: { server: s.id, serverName: s.name, tool: t.name, readOnly: ro } });
+      out.push({ name, description: `[${s.name}] ${t.description || t.title || t.name}`.slice(0, 1000), input_schema: cleanSchema(t.inputSchema), mcp: { server: s.id, serverName: s.name, tool: t.name, readOnly: ro } });
     }
   }
   return out;
 }
+// Some servers' schemas use JSON Schema features that OpenAI, Grok or local models reject, which would fail the
+// whole chat request. Keep a plain, widely accepted subset.
+function cleanSchema(schema) {
+  const fix = (x, depth) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x) || depth > 12) return {};
+    const o = {};
+    for (const [k, v] of Object.entries(x)) {
+      if (k.startsWith('$') || ['examples', 'deprecated', 'readOnly', 'writeOnly', 'contentMediaType', 'contentEncoding', 'if', 'then', 'else', 'not', 'dependentSchemas', 'unevaluatedProperties', 'patternProperties'].includes(k)) continue;
+      if (k === 'properties' && v && typeof v === 'object') o.properties = Object.fromEntries(Object.entries(v).map(([pk, pv]) => [pk, fix(pv, depth + 1)]));
+      else if (k === 'items') o.items = Array.isArray(v) ? fix(v[0], depth + 1) : fix(v, depth + 1);
+      else if (['anyOf', 'oneOf', 'allOf'].includes(k) && Array.isArray(v)) o[k] = v.map((s) => fix(s, depth + 1));
+      else if (k === 'additionalProperties') o[k] = typeof v === 'object' ? fix(v, depth + 1) : v;
+      else if (k === 'required') { if (Array.isArray(v) && v.length) o.required = v.filter((r) => typeof r === 'string'); }
+      else o[k] = v;
+    }
+    if (o.type === 'array' && !o.items) o.items = {};
+    if (o.type === 'object' && !o.properties && o.additionalProperties === undefined) o.properties = {};
+    if (Array.isArray(o.required) && o.properties) o.required = o.required.filter((r) => r in o.properties);
+    return o;
+  };
+  const out = fix(schema && schema.type === 'object' ? schema : { type: 'object', properties: {} }, 0);
+  out.type = 'object';
+  if (!out.properties) out.properties = {};
+  return out;
+}
+
 function waitFor(id) {
   return new Promise((resolve) => {
     const t0 = Date.now();
@@ -420,6 +500,11 @@ async function call(def, args) {
 
 function init(send) {
   sendFn = send;
+  // 2.3: Vercel moved from its MCP server (approved apps only) to the built-in plugin with an access token.
+  const list = servers();
+  if (list.some((s) => s.plugin === 'vercel' && s.kind !== 'native')) {
+    settings.update({ mcpServers: list.map((s) => (s.plugin === 'vercel' && s.kind !== 'native' ? { ...s, kind: 'native', native: 'vercel', auth: 'token', url: '', oauth: null } : s)) });
+  }
   for (const s of servers()) if (s.enabled) connect(s.id).catch(() => {});
 }
 function closeAll() { for (const c of conns.values()) { try { c.client?.close(); } catch {} } }

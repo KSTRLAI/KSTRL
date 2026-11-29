@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('kstrl', {
     onChanged: on('fs:changed'), onTree: on('fs:tree'),
   },
   shell: { reveal: invoke('shell:reveal'), openExternal: invoke('shell:openExternal') },
+  projects: { forget: invoke('projects:forget'), reveal: invoke('projects:reveal'), trash: invoke('projects:trash') },
   agent: {
     run: invoke('agent:run'), stop: invoke('agent:stop'), reset: invoke('agent:reset'),
     approve: invoke('agent:approve'), revert: invoke('agent:revert'), inlineEdit: invoke('agent:inlineEdit'),

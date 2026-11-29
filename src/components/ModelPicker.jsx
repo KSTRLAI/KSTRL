@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronRight, ChevronLeft, Info, Wand2, SlidersHorizontal } from 'lucide-react';
+import { Check, ChevronRight, ChevronLeft, Info, SlidersHorizontal } from 'lucide-react';
 
 // Flagship first, like the reference dropdown.
 const ORDER = ['colossus-3', 'colossus-2.2', 'colossus-2.1'];
-const NOTE = { 'colossus-3': 'Flagship' };
+const NOTE = { 'colossus-3': 'Uses 4× usage' };
 
 export const enabledModels = (info, settings) => {
   const all = (info?.models || []).filter((m) => !m.hidden).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
@@ -44,7 +44,7 @@ export function modelParts(info, settings) {
   if (settings.mode === 'plan') name = 'Colossus 2.1';
   else if (settings.model === 'auto') name = 'Auto';
   else name = (info?.models || []).find((m) => m.id === settings.model)?.name || 'Model';
-  return { name, effort: effort?.name || '' };
+  return { name, effort: settings.fastMode ? 'Fast' : effort?.name || '' };
 }
 
 // Name shown on a reply. UltraCode runs Colossus 2.2 UC under the hood but is shown as an effort.
@@ -65,13 +65,14 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
   const efforts = info?.efforts || [];
   const effort = efforts.find((e) => e.id === settings.effort) || efforts[1];
   const plan = settings.mode === 'plan';
+  const fast = !!settings.fastMode;
 
   const choose = (m) => { onSettings({ model: m.id }); onClose(); };
 
   // Number keys pick a model, like the reference.
   useEffect(() => {
     const onKey = (e) => {
-      if (view !== 'models' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (view !== 'models' || e.ctrlKey || e.altKey || e.metaKey || /input|textarea/i.test(e.target?.tagName || '')) return;
       const n = Number(e.key);
       if (n >= 1 && n <= list.length) { e.preventDefault(); choose(list[n - 1]); }
     };
@@ -81,27 +82,25 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
 
   if (view === 'effort') return (
     <div className="mmenu">
-      <button className="mm-back" onClick={() => setView('models')}><ChevronLeft size={15} /> Effort</button>
+      <button className="mm-back" onClick={() => setView('models')}><ChevronLeft size={16} /> Effort</button>
       <div className="mm-sep" />
       {efforts.map((e) => (
-        <button key={e.id} className="mm-item" onClick={() => { onSettings({ effort: e.id }); onClose(); }} title={e.description}>
-          <span className="nm">{e.name}</span>
-          <span className="desc">{e.description}</span>
-          {e.id === effort?.id ? <Check size={16} className="ck" /> : <span className="num" />}
+        <button key={e.id} className="mm-item two" onClick={() => { onSettings({ effort: e.id }); onClose(); }}>
+          <span className="txt"><span className="nm">{e.name}</span><span className="desc">{e.description}</span></span>
+          {e.id === effort?.id && <Check size={18} className="ck" />}
         </button>
       ))}
+      {fast && <div className="mm-hint">Fast mode is on, so replies use the lightest effort.</div>}
     </div>
   );
 
   if (view === 'more') return (
     <div className="mmenu">
-      <button className="mm-back" onClick={() => setView('models')}><ChevronLeft size={15} /> More models</button>
+      <button className="mm-back" onClick={() => setView('models')}><ChevronLeft size={16} /> More models</button>
       <div className="mm-sep" />
-      <button className="mm-item" onClick={() => { onSettings({ model: 'auto' }); onClose(); }}>
-        <Wand2 size={15} className="lead" />
-        <span className="nm">Auto</span>
-        <span className="desc">Picks a Colossus model for each request</span>
-        {settings.model === 'auto' ? <Check size={16} className="ck" /> : <span className="num" />}
+      <button className="mm-item two" onClick={() => { onSettings({ model: 'auto' }); onClose(); }}>
+        <span className="txt"><span className="nm">Auto</span><span className="desc">Picks a Colossus model for each request</span></span>
+        {settings.model === 'auto' && <Check size={18} className="ck" />}
       </button>
       <div className="mm-sep" />
       <button className="mm-item" onClick={() => { onClose(); onManage(); }}>
@@ -121,7 +120,7 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
             <span className="nm">{m.name}</span>
             {NOTE[m.id] && <span className="note"><Info size={12} /> {NOTE[m.id]}</span>}
             <span className="sp" />
-            {sel ? <Check size={16} className="ck" /> : <span className="num">{i + 1}</span>}
+            {sel ? <Check size={18} className="ck" /> : <span className="num">{i + 1}</span>}
           </button>
         );
       })}
@@ -129,15 +128,22 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
       <button className="mm-item" onClick={() => setView('effort')}>
         <span className="nm">Effort</span>
         <span className="sp" />
-        <span className="val">{effort?.name}</span>
-        <ChevronRight size={16} className="chev" />
+        <span className="val">{fast ? 'Fast' : effort?.name}</span>
+        <ChevronRight size={17} className="chev" />
       </button>
       <div className="mm-sep" />
       <button className="mm-item" onClick={() => setView('more')}>
         <span className="nm">More models</span>
         <span className="sp" />
         {settings.model === 'auto' && <span className="val">Auto</span>}
-        <ChevronRight size={16} className="chev" />
+        <ChevronRight size={17} className="chev" />
+      </button>
+      <div className="mm-sep" />
+      <div className="mm-label">Fast mode</div>
+      <button className="mm-item" role="switch" aria-checked={fast} onClick={() => onSettings({ fastMode: !fast })}>
+        <span className="nm">Enable fast mode</span>
+        <span className="sp" />
+        <span className={'mm-switch' + (fast ? ' on' : '')}><i /></span>
       </button>
     </div>
   );

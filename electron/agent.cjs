@@ -13,6 +13,7 @@ const web = require('./web.cjs');
 const skills = require('./skills.cjs');
 const compactor = require('./compactor.cjs');
 const mcp = require('./mcp.cjs');
+const computer = require('./computer.cjs');
 const fs = require('node:fs');
 
 // Anthropic backends that accept the server-side refusal fallback parameter.
@@ -127,7 +128,7 @@ const EFFORT_HINT = {
   max: 'Effort: Max. Be exhaustive: investigate deeply, consider edge cases and verify thoroughly.',
 };
 
-function systemPrompt(model, mode, effort, provider, plugins = []) {
+function systemPrompt(model, mode, effort, provider, plugins = [], computerUse = null) {
   const s = settings.load();
   const root = ws.getRoot();
   const shell = process.platform === 'win32' ? 'PowerShell' : require('node:path').basename(process.env.SHELL || 'bash');
@@ -146,8 +147,21 @@ function systemPrompt(model, mode, effort, provider, plugins = []) {
     s.customInstructions ? `User's custom instructions:\n${s.customInstructions}` : '',
     projectRules(),
     skillList(s),
+    computerUse ? `You are the agent "${computerUse.name}" and you can use the user's computer with their permission: computer_screenshot shows the main screen and the other computer_ tools click, type, press keys, scroll and open apps, files and links. Work step by step: take a screenshot, act on what you see, and check the result in the screenshot that comes back after each action. Coordinates are pixels in the latest screenshot. Prefer keyboard shortcuts when they are reliable. Never enter passwords, payment details or other secrets, and don't buy, send or delete anything unless your instructions clearly ask for it — stop and say what you need instead. When you finish, summarize what you did.${computerUse.computer === 'ask' ? ' The user approves each action, so a declined action means: do something else or stop and ask.' : ''}` : '',
     plugins.length ? `Plugins connected (their tools start with mcp__<plugin>__): ${plugins.join(', ')}. Use them when the user asks for something in those apps. Actions that change data ask the user first.` : '',
   ].filter(Boolean).join('\n\n');
+}
+
+// Replace screenshots already in the conversation with a short note (only the newest one is kept).
+function dropImages(chat) {
+  for (const m of chat.messages) {
+    if (!Array.isArray(m.content)) continue;
+    m.content = m.content.map((b) => {
+      if (b.type === 'image' || b.type === 'image_url') return { type: 'text', text: '[earlier screenshot removed]' };
+      if (b.type === 'tool_result' && Array.isArray(b.content)) return { ...b, content: b.content.map((c) => (c.type === 'image' ? { type: 'text', text: '[earlier screenshot removed]' } : c)) };
+      return b;
+    });
+  }
 }
 
 function LIMIT_MSG(short) {
@@ -484,21 +498,46 @@ class AgentManager {
   pushResults(chat, results) {
     const window = settings.load().contextWindow;
     if (window) results = results.map((r) => ({ ...r, content: compactor.capResult(r.content, window) }));
+    // Screenshots are big: keep only the newest one in the conversation.
+    if (results.some((r) => r.image)) dropImages(chat);
     if (chat.provider === 'anthropic') {
-      chat.messages.push({ role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.content, ...(r.isError ? { is_error: true } : {}) })) });
+      chat.messages.push({ role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, ...(r.isError ? { is_error: true } : {}),
+        content: r.image ? [{ type: 'text', text: r.content }, { type: 'image', source: { type: 'base64', media_type: r.image.mediaType, data: r.image.data } }] : r.content })) });
     } else {
       for (const r of results) chat.messages.push({ role: 'tool', tool_call_id: r.id, content: (r.isError ? 'Error: ' : '') + r.content });
+      // OpenAI-style tool messages can't carry images: show the screenshot in a user message right after them.
+      const shots = results.filter((r) => r.image);
+      if (shots.length) chat.messages.push({ role: 'user', content: [{ type: 'text', text: 'Screenshot after the last action:' }, ...shots.slice(-1).map((r) => ({ type: 'image_url', image_url: { url: `data:${r.image.mediaType};base64,${r.image.data}` } }))] });
     }
   }
 
-  async run({ chatId, runId, text, model: modelId, effort: effortId, mode: modeId, history = [], images = [] }) {
+  // Computer use: the run's permission first (in the chat), then each action on the floating bar unless the user allowed the whole run.
+  async execComputer(chatId, toolId, name, input, ctx) {
+    const cu = ctx.computerUse;
+    if (ctx.computerDenied) return { text: 'The user did not allow computer access for this run. Do the task without it or explain what you need.', summary: 'not allowed', declined: true };
+    if (!ctx.computerStarted) {
+      const ok = await this.askApproval(chatId, toolId, `${cu.name} wants to use your computer.\nIt can see your screen and use your mouse and keyboard until it finishes or you press Stop (${process.platform === 'darwin' ? '⌘⌥Esc' : 'Ctrl+Alt+Esc'}).${cu.computer === 'ask' ? '\nYou’ll approve each action on a bar at the top of the screen.' : ''}`, 'computer');
+      if (!ok) { ctx.computerDenied = true; return { text: 'The user did not allow computer access for this run.', summary: 'not allowed', declined: true }; }
+      ctx.computerStarted = true;
+      computer.startSession(cu.name, () => this.stop(chatId));
+    }
+    if (cu.computer === 'ask' && !computer.READ_ONLY.has(name)) {
+      const ok = await computer.ask(computer.describe(name, input));
+      if (!ok) return { text: 'The user declined this action.', summary: 'declined', declined: true };
+    }
+    const r = await computer.run(name, input);
+    return { text: r.text, image: r.image, summary: computer.describe(name, input) };
+  }
+
+  async run({ chatId, runId, text, model: modelId, effort: effortId, mode: modeId, history = [], images = [], agent: agentOpts = null }) {
     const s = settings.load();
     const provider = s.provider === 'anthropic' ? 'anthropic' : 'unsloth';
     const mode = (MODES.find((m) => m.id === modeId) || MODES[0]).id; // older builds sent 'agent' → Build
     const eff = EFFORTS.find((e) => e.id === effortId) || EFFORTS[1];
     // Plan mode always runs Colossus 2.1 to save usage; otherwise UltraCode effort runs Colossus 2.2 UC.
     const model = settings.backendFor(MODES.find((m) => m.id === mode).model || eff.model || modelId);
-    const effort = eff.api;
+    // Fast mode: quicker replies — the lightest thinking budget, whatever the effort setting.
+    const effort = s.fastMode ? 'low' : eff.api;
 
     const done = () => this.emit(chatId, { type: 'done', runId, changed: this.checkpoints.has(runId) ? [...this.checkpoints.get(runId).keys()] : [] });
     if (!settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: LIMIT_MSG() }); return done(); }
@@ -528,15 +567,17 @@ class AgentManager {
 
     let plugTools = [];
     try { plugTools = await mcp.toolsForAgent(mode); } catch {}
-    const tools = [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(s.webAccess === 'off' ? [] : WEB_TOOLS), ...plugTools.map(({ mcp: _m, ...t }) => t)];
+    // Agents with computer access get the computer_ tools.
+    const computerUse = agentOpts && ['ask', 'session'].includes(agentOpts.computer) ? { name: String(agentOpts.name || 'Agent').slice(0, 60), computer: agentOpts.computer } : null;
+    const tools = [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(s.webAccess === 'off' ? [] : WEB_TOOLS), ...plugTools.map(({ mcp: _m, ...t }) => t), ...(computerUse ? computer.TOOLS : [])];
     const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
-    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))]);
+    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))], computerUse);
     let retries = 0;
     let turns = 0;
 
     try {
-      const ctx = { client, unsloth, model, effort, mode, system, tools, chatId, runId, provider, window: s.contextWindow || 0, signal: controller.signal };
+      var ctx = { client, unsloth, model, effort, mode, system, tools, chatId, runId, provider, window: s.contextWindow || 0, signal: controller.signal, computerUse };
       if (provider === 'unsloth') ctx.modelId = await this.serverModel(model, unsloth, controller.signal);
       while (true) {
         const maxSteps = Math.max(5, Math.min(500, s.maxSteps || 60));
@@ -600,8 +641,10 @@ class AgentManager {
           try {
             const r = plugByName[call.name]
               ? await this.execPlugin(chatId, call.id, plugByName[call.name], call.input)
-              : await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal);
-            results.push({ id: call.id, content: r.text });
+              : call.name.startsWith('computer_') && computerUse
+                ? await this.execComputer(chatId, call.id, call.name, call.input || {}, ctx)
+                : await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal);
+            results.push({ id: call.id, content: r.text, ...(r.image ? { image: r.image } : {}) });
             this.emit(chatId, { type: 'tool_end', runId, toolId: call.id, ok: !r.declined, summary: r.summary, diff: r.diff, output: call.name === 'run_command' ? r.text : undefined });
           } catch (e) {
             results.push({ id: call.id, content: cleanMsg(e), isError: true });
@@ -622,6 +665,7 @@ class AgentManager {
         this.emit(chatId, { type: 'error', runId, message: describeError(err) });
       }
     } finally {
+      if (ctx?.computerStarted) computer.endSession();
       chat.controller = null;
       require('./auth.cjs').refresh().catch(() => {}); // pick up server-side usage after each run
       done();

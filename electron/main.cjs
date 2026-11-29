@@ -252,6 +252,27 @@ handle('fs:rename', (a, b) => ws.renamePath(a, b));
 handle('fs:walk', () => ws.walk('.', 20000));
 handle('fs:search', (q, opts) => ws.search(q, opts, 1000));
 handle('shell:reveal', (p) => shell.showItemInFolder(ws.resolveInside(p)));
+// Projects in the sidebar. Only folders Kestrel Code already knows (recent projects) can be revealed or trashed.
+const knownProject = (p) => typeof p === 'string' && (settings.load().recentFolders || []).includes(p);
+handle('projects:forget', (p) => {
+  const s = settings.load();
+  const names = { ...(s.projectNames || {}) }; delete names[p];
+  settings.update({ recentFolders: (s.recentFolders || []).filter((f) => f !== p), hiddenProjects: [...new Set([...(s.hiddenProjects || []), p])].slice(-200), projectNames: names });
+  send('settings:changed', settings.publicView());
+  return true;
+});
+handle('projects:reveal', (p) => { if (knownProject(p)) shell.openPath(p); });
+handle('projects:trash', async (p) => {
+  if (!knownProject(p)) return { error: 'Unknown project.' };
+  const home = require('node:os').homedir();
+  if (path.resolve(p) === path.resolve(home) || path.parse(path.resolve(p)).root === path.resolve(p)) return { error: 'That folder can’t be deleted from here.' };
+  try { await shell.trashItem(p); } catch (e) { return { error: `Couldn’t move it to the trash: ${e.message}` }; }
+  const s = settings.load();
+  const names = { ...(s.projectNames || {}) }; delete names[p];
+  settings.update({ recentFolders: (s.recentFolders || []).filter((f) => f !== p), projectNames: names });
+  send('settings:changed', settings.publicView());
+  return { ok: true };
+});
 handle('shell:openExternal', (url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
 handle('agent:run', (opts) => { agent.run(opts); return true; });
