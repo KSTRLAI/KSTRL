@@ -144,4 +144,35 @@ async function streamChat({ baseURL, apiKey, body, signal, onText, onThinking, o
   return { text, reasoning, toolCalls, finish, usage };
 }
 
-module.exports = { streamChat, listModels, normalizeBase, ProviderError };
+// The context length the server reports for a model (Launch, vLLM, LM Studio, OpenRouter, llama.cpp… each name it differently).
+async function contextLength({ baseURL, apiKey, model, signal }) {
+  const base = normalizeBase(baseURL);
+  const pick = (o) => {
+    for (const k of ['context_length', 'max_model_len', 'max_context_length', 'context_window', 'n_ctx', 'max_seq_len', 'loaded_context_length']) {
+      const v = Number(o?.[k] ?? o?.meta?.[k] ?? o?.top_provider?.[k]);
+      if (Number.isFinite(v) && v >= 1024) return v;
+    }
+    return null;
+  };
+  try {
+    const h = await fetch(base.replace(/\/v1$/, '') + '/health', { signal: signal || AbortSignal.timeout(4000) });
+    if (h.ok) { const j = await h.json().catch(() => ({})); if (j.launch && pick(j)) return pick(j); }
+  } catch {}
+  try {
+    const r = await fetch(`${base}/models`, { headers: headers(apiKey), signal: signal || AbortSignal.timeout(6000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const list = Array.isArray(j) ? j : j.data || j.models || [];
+    const m = list.find((x) => x.id === model) || (list.length === 1 ? list[0] : null);
+    return m ? pick(m) : null;
+  } catch { return null; }
+}
+
+// Did the server reject the request for being longer than the model's context?
+function isOverflow(err) {
+  const m = String(err?.message || '');
+  return (err?.status === 400 || err?.status === 413 || err?.code === 'context_length_exceeded') &&
+    /context[_ ]length|context[_ ]window|maximum context|\d+[- ]token context|too many tokens|prompt is too long|input is too long|exceeds? the (model'?s )?(context|maximum)|reduce the length|token limit|n_ctx|longer than the model/i.test(m);
+}
+
+module.exports = { streamChat, listModels, contextLength, isOverflow, normalizeBase, ProviderError };

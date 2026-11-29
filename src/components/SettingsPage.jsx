@@ -258,7 +258,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       { t: 'Tab Autocomplete', d: 'Grey suggestions as you type, accepted with Tab. Uses Colossus 2.1 and a small amount of usage.', c: <Toggle on={settings.tabAutocomplete !== false} onChange={set('tabAutocomplete')} /> },
     ] },
     { tab: 'intel', title: 'Agent memory', rows: [
-      { t: 'Context Window', d: 'Long tasks are compacted (old tool output trimmed, earlier work summarised) so every request fits in this many tokens', c: <Select value={String(settings.contextWindow ?? 12000)} options={[['8000', '8k'], ['12000', '12k'], ['16000', '16k'], ['32000', '32k'], ['64000', '64k'], ['128000', '128k'], ['0', 'Off']]} onChange={(v) => set('contextWindow')(Number(v))} /> },
+      { t: 'Context Window', d: 'When a chat gets too long, Kestrel compacts it — trims old tool output and summarises earlier work — so every request fits. Auto uses the model server’s own limit; a smaller size saves usage', c: <Select value={String(settings.contextWindow ?? -1)} options={[['-1', 'Auto'], ['8000', '8k'], ['12000', '12k'], ['16000', '16k'], ['32000', '32k'], ['64000', '64k'], ['128000', '128k']]} onChange={(v) => set('contextWindow')(Number(v))} /> },
     ] },
 
     { tab: 'models', title: 'Model Picker', rows: pickable.map((m) => {

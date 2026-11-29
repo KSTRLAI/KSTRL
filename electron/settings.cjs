@@ -39,7 +39,7 @@ const DEFAULTS = {
   // Workspace / UI
   maxSteps: 60,
   authPrompted: false, // the Sign up screen was shown once on first launch
-  contextWindow: 12000, // tokens; the compactor keeps every request inside this (0 = off)
+  contextWindow: -1, // tokens the compactor keeps every request inside: -1 = Auto (the model server's own limit), 0 = only the server's limit
   // Models
   enabledModels: null, // null = all
   // Workspace / UI
@@ -92,6 +92,8 @@ function load() {
   for (const a of cache.automations || []) if (!MODES.some((m) => m.id === a.mode)) a.mode = 'build';
   if (Array.isArray(cache.enabledModels) && !cache.enabledModels.length) cache.enabledModels = null;
   for (const a of cache.automations || []) if (a.model === 'colossus-2.3' || a.model === 'colossus-2.2-uc') a.model = 'colossus-3';
+  // 2.4: the context window follows the model server's real limit unless the user picked a size themselves.
+  if (!cache.ctxAuto) { if (cache.contextWindow === 12000) cache.contextWindow = -1; cache.ctxAuto = true; }
   return cache;
 }
 

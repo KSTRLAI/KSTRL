@@ -479,8 +479,57 @@ class AgentManager {
   }
 
   // Keeps the conversation inside the context window (Settings → Agents → Context Window).
+  // The context window for a run: the model server's own limit (asked once per server and model), or the
+  // size picked in Settings → Context Window if that's smaller. -1 = Auto, 0 = the server's limit only.
+  async windowFor(provider, unsloth, modelId, setting) {
+    if (!this.ctxCache) this.ctxCache = new Map();
+    let limit = null;
+    if (provider === 'anthropic') limit = 200000;
+    else if (unsloth?.openai) limit = 128000;
+    else if (unsloth?.grok) limit = 256000;
+    else if (unsloth?.url) {
+      const key = `${unsloth.url}|${modelId}`;
+      const hit = this.ctxCache.get(key);
+      if (hit && Date.now() - hit.at < 5 * 60 * 1000) limit = hit.limit;
+      else { limit = await oai.contextLength({ baseURL: unsloth.url, apiKey: unsloth.key, model: modelId }).catch(() => null); this.ctxCache.set(key, { limit, at: Date.now() }); }
+    }
+    const n = Number(setting ?? -1);
+    if (n > 0) return limit ? Math.min(n, limit) : n;
+    if (limit) return limit;
+    return n === 0 ? 0 : provider === 'unsloth' && !unsloth?.openai && !unsloth?.grok ? 16000 : 0; // unknown local server: assume a modest window
+  }
+
+  // Compact a chat now (the context meter or /compact): trims old tool output and summarises earlier work.
+  async compactNow(chatId) {
+    const chat = this.chats.get(chatId);
+    if (!chat || !chat.messages.length) return { ok: false, error: 'Nothing to compact yet.' };
+    if (chat.controller) return { ok: false, error: 'Wait for Kestrel to finish, then compact.' };
+    const s = settings.load();
+    const unsloth = chat.provider === 'anthropic' ? null : settings.getOpenAI();
+    const window = chat.window || await this.windowFor(chat.provider, unsloth, null, s.contextWindow) || 128000;
+    const before = compactor.estimate(chat.messages);
+    if (before < 1500) return { ok: false, error: 'This chat is already short.' };
+    chat.controller = new AbortController();
+    try {
+      const r = await compactor.fit(chat.messages, {
+        window: Math.max(4000, Math.min(window, Math.floor(before * 1.2))), system: '', tools: [], ratio: chat.ratio, force: true,
+        quick: ({ system, user, maxTokens }) => this.quick({ system, user, modelId: 'colossus-2.1', mode: 'plan', maxTokens, signal: chat.controller.signal }),
+      });
+      const after = compactor.estimate(chat.messages);
+      this.emit(chatId, { type: 'context', used: Math.ceil(after * (chat.ratio || 1)), window });
+      return { ok: true, before, after, summarised: !!r?.summarised };
+    } catch (e) { return { ok: false, error: cleanMsg(e) }; }
+    finally { chat.controller = null; }
+  }
+
   async compact(chat, ctx) {
     if (!ctx.window) return;
+    const toolDefs = ctx.provider === 'unsloth' ? toOpenAITools(ctx.tools) : ctx.tools;
+    const meter = () => this.emit(ctx.chatId, { type: 'context', runId: ctx.runId, used: Math.ceil(compactor.estimate(chat.messages, ctx.system, toolDefs) * Math.min(2.5, Math.max(0.6, chat.ratio || 1))), window: ctx.window });
+    try { return await this.compactInner(chat, ctx); } finally { meter(); }
+  }
+
+  async compactInner(chat, ctx) {
     const r = await compactor.fit(chat.messages, {
       window: ctx.window,
       system: ctx.system,
@@ -496,7 +545,7 @@ class AgentManager {
   }
 
   pushResults(chat, results) {
-    const window = settings.load().contextWindow;
+    const window = chat.window || 0;
     if (window) results = results.map((r) => ({ ...r, content: compactor.capResult(r.content, window) }));
     // Screenshots are big: keep only the newest one in the conversation.
     if (results.some((r) => r.image)) dropImages(chat);
@@ -577,8 +626,9 @@ class AgentManager {
     let turns = 0;
 
     try {
-      var ctx = { client, unsloth, model, effort, mode, system, tools, chatId, runId, provider, window: s.contextWindow || 0, signal: controller.signal, computerUse };
+      var ctx = { client, unsloth, model, effort, mode, system, tools, chatId, runId, provider, window: 0, signal: controller.signal, computerUse };
       if (provider === 'unsloth') ctx.modelId = await this.serverModel(model, unsloth, controller.signal);
+      ctx.window = chat.window = await this.windowFor(provider, unsloth, ctx.modelId, s.contextWindow);
       while (true) {
         const maxSteps = Math.max(5, Math.min(500, s.maxSteps || 60));
         if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Kestrel stopped here. ' + LIMIT_MSG(true) }); break; }
@@ -598,6 +648,19 @@ class AgentManager {
             await require('./auth.cjs').refresh().catch(() => {});
             ctx.unsloth = unsloth = settings.getOpenAI();
             this.emit(chatId, { type: 'notice', runId, message: 'Your plan changed — switched to its API key.' });
+            continue;
+          }
+          // Too long for the model: compact to fit (harder each time) and try the step again.
+          if (oai.isOverflow(err) && (ctx.overflows || 0) < 3) {
+            ctx.overflows = (ctx.overflows || 0) + 1;
+            // The model's real limit, if the error says it (Launch, OpenAI/vLLM, Anthropic word it differently).
+            const lim = [/(\d{4,7})-token context/i, /maximum context length is (\d{4,7})/i, />\s*(\d{4,7})\s*maximum/i, /context (?:length|window|size)(?: of| is)? (\d{4,7})/i]
+              .map((re) => re.exec(err.message)).find(Boolean);
+            const said = Number(lim?.[1]) || 0;
+            const now = compactor.estimate(chat.messages, ctx.system, ctx.provider === 'unsloth' ? toOpenAITools(ctx.tools) : ctx.tools);
+            const next = Math.max(4000, Math.floor(Math.min(said || Infinity, ctx.window || Infinity, now * (chat.ratio || 1)) * (ctx.overflows === 1 ? 0.9 : 0.7)));
+            ctx.window = chat.window = next;
+            this.emit(chatId, { type: 'notice', runId, message: 'The conversation was too long for the model — compacting it and trying again…' });
             continue;
           }
           const apiErr = err instanceof Anthropic.APIError || (err instanceof oai.ProviderError && err.status !== 0);

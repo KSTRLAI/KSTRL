@@ -47,7 +47,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
     @app.get("/health")
     def health():
         from . import __version__
-        return {"ok": True, "launch": __version__, "model": manager.model_id}
+        return {"ok": True, "launch": __version__, "model": manager.model_id, "context_length": manager.ctx}
 
     @app.get("/v1/models")
     def models(req: Request):
@@ -57,7 +57,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         now = int(time.time())
         ids = manager.installed()
         mapped = [k for k in COLOSSUS if read_map().get(k) in ids]
-        return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "launch", "created": now} for i in ids + mapped]}
+        return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "launch", "created": now, "context_length": manager.ctx} for i in ids + mapped]}
 
     # ---- the Launch window controls loading (localhost + a per-run admin token only) ----
     def admin_ok(req: Request) -> bool:

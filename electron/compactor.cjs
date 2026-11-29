@@ -180,20 +180,20 @@ function latestUserRequest(messages) {
  * opts: { window, system, tools, quick(system,user,maxTokens) → text, ratio (measured tokens ÷ estimate) }
  * Returns null when nothing was needed, or { before, after, summarised }.
  */
-async function fit(messages, { window, system, tools, quick, ratio = 1 }) {
+async function fit(messages, { window, system, tools, quick, ratio = 1, force = false }) {
   const budget = budgetFor(window);
   const r = Math.min(2.5, Math.max(0.6, ratio || 1));
   const size = () => Math.ceil(estimate(messages, system, tools) * r);
   const fixed = Math.ceil((strTokens(system) + strTokens(JSON.stringify(tools))) * r);
   const target = Math.floor(budget.input * 0.85);
   const before = size();
-  if (before <= target) return null;
+  if (before <= target && !force) return null;
 
   // 2. Trim old tool output, then (if needed) everything except the very last step.
   const perItem = Math.max(400, Math.floor((budget.input - fixed) * 0.12 * CHARS_PER_TOKEN));
   trimOld(messages, 4, perItem);
   if (size() > target) trimOld(messages, 1, Math.floor(perItem / 2));
-  if (size() <= target) return { before, after: size(), summarised: false };
+  if (size() <= target && !force) return { before, after: size(), summarised: false };
 
   // 3. Summarise the head. The tail starts at an assistant message so the result stays a valid conversation:
   //    [user: summary + current request] [assistant …] [tool results …] …

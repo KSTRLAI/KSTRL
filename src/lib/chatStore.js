@@ -193,6 +193,9 @@ api.agent.onEvent((ev) => {
     case 'compact':
       upd((it) => ({ ...it, blocks: [...it.blocks, { kind: 'notice', compact: true, text: ev.message }] }));
       break;
+    case 'context':
+      patchChat(chatId, (c) => ({ ...c, context: { used: ev.used, window: ev.window } }));
+      break;
     case 'notice':
       upd((it) => ({ ...it, blocks: [...it.blocks, { kind: 'notice', text: ev.message }] }));
       break;

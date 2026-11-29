@@ -4,8 +4,7 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug,
-} from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
@@ -294,16 +293,27 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   }, [mention, files]);
 
   const slashQuery = /^\/([^\s]*)$/.exec(input)?.[1];
+  // Compact this chat now (context meter or /compact).
+  const [compacting, setCompacting] = useState(false);
+  const compactNow = async () => {
+    if (compacting) return;
+    setCompacting(true);
+    const r = await api.agent.compact(chat.id).catch((e) => ({ ok: false, error: String(e.message || e) }));
+    setCompacting(false);
+    const k = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n));
+    onToast?.(r?.ok ? `Compacted: ${k(r.before)} → ${k(r.after)} tokens${r.summarised ? ' (earlier work summarised)' : ''}` : r?.error || 'Couldn’t compact');
+  };
   const slashItems = useMemo(() => {
     if (slashQuery == null) return [];
     const q = slashQuery.toLowerCase();
     const items = [
       ...MODES.map((m) => ({ key: 'mode-' + m.id, I: m.I, name: m.id, label: `${m.name} mode`, d: m.d, run: () => { onSettings({ mode: m.id }); setInput(''); } })),
+      { key: 'compact', I: Minimize2, name: 'compact', label: 'Compact', d: 'Summarise this chat so far to free up context', run: () => { setInput(''); compactNow(); } },
       ...(settings.commands || []).map((c) => ({ key: 'cmd-' + c.name, I: Slash, name: c.name, label: c.name, d: c.prompt.slice(0, 80), run: () => setInput(c.prompt + (c.prompt.endsWith(' ') ? '' : ' ')) })),
       ...skillList.filter((k) => k.enabled).map((k) => ({ key: 'skill-' + k.id, I: Sparkles, name: k.name.toLowerCase().replace(/\s+/g, '-'), label: k.name, d: k.description, run: () => setInput(`Use the ${k.name} skill to `) })),
     ];
     return items.filter((x) => !q || x.name.includes(q) || x.label.toLowerCase().includes(q)).slice(0, 9);
-  }, [slashQuery, settings.commands, skillList, onSettings]);
+  }, [slashQuery, settings.commands, skillList, onSettings, chat.id]); // eslint-disable-line
   const pickSlash = (x) => { x.run(); setSlash(null); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(ta.value.length, ta.value.length); }, 0); };
 
   const onInput = (e) => {
@@ -412,6 +422,20 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           {modeDef.name} <ChevronDown size={11} />
         </button>}
         <span className="spacer" />
+        {chat.context?.window > 0 && chat.context.used > 0 && (() => {
+          const pct = Math.min(100, Math.round((chat.context.used / chat.context.window) * 100));
+          const k = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n));
+          const r = 6.5, c = 2 * Math.PI * r;
+          return (
+            <button className={'ctx-meter' + (pct >= 80 ? ' hot' : '')} disabled={chat.running || compacting} onClick={compactNow}
+              title={`Context: ${k(chat.context.used)} of ${k(chat.context.window)} tokens (${pct}%). Kestrel compacts automatically when it fills up — click to compact now.`}>
+              {compacting ? <Loader2 size={14} className="spin" /> : (
+                <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r={r} fill="none" stroke="#3a3a3a" strokeWidth="2" /><circle cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 8 8)" /></svg>
+              )}
+              {pct >= 50 && <span>{pct}%</span>}
+            </button>
+          );
+        })()}
         <button className="model-btn" title={mode === 'plan' ? 'Plan mode uses Colossus 2.1' : 'Model and effort'} onClick={openAt('model')}>
           <span className="mn">{parts.name}</span>{parts.effort && <span className="me">{parts.effort}</span>}
         </button>

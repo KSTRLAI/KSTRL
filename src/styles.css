@@ -1198,3 +1198,9 @@ body { background: var(--bg); }
 .auth-card { background: #1a1a1a !important; border: 1px solid #2a2a2a !important; box-shadow: none !important; }
 .auth-card .auth-tabs { background: #141414; }
 .modal, .input-dialog, .palette, .popover { box-shadow: 0 16px 40px -14px rgba(0,0,0,.7) !important; }
+
+/* ============ v13: context meter ============ */
+.ctx-meter { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 7px; border-radius: 8px; color: #8c8c8c; font-size: 12px; font-variant-numeric: tabular-nums; background: transparent; border: 0; cursor: pointer; }
+.ctx-meter:hover:not(:disabled) { background: #262626; color: #d0d0d0; }
+.ctx-meter.hot { color: #e0a84a; }
+.ctx-meter:disabled { cursor: default; opacity: .8; }
