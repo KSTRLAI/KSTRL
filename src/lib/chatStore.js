@@ -5,6 +5,18 @@ const api = window.kstrl;
 let seq = 0;
 export const uid = (p) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`; // unique across windows
 
+// A tidy placeholder name from the first message while the smart name is on its way.
+export function quickTitle(text) {
+  let t = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || 'New chat';
+  t = t.replace(/^(hey|hi|hello|ok|okay|so|please|pls)[,!.\s]+/i, '')
+    .replace(/^(can|could|would|will) you( please)?\s+/i, '')
+    .replace(/^(i (want|need|would like) (you )?to|help me( to)?|i'?d like (you )?to|let'?s)\s+/i, '')
+    .replace(/[?.!]+$/, '');
+  const words = t.split(/\s+/).filter(Boolean);
+  t = words.slice(0, 7).join(' ') + (words.length > 7 ? '…' : '');
+  return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 60) || 'New chat';
+}
+
 const newChatObj = (project = null) => ({ id: uid('chat'), title: 'New chat', project, items: [], running: false, runId: null, createdAt: Date.now() });
 
 let state = (() => { const c = newChatObj(); return { chats: [c], activeId: c.id, history: [c.id], historyIndex: 0 }; })();
@@ -137,11 +149,17 @@ export const chats = {
     patchChat(chat.id, (c) => ({
       ...c,
       project: c.project ?? project ?? null,
-      title: c.items.length === 0 ? (title || text.slice(0, 60)) : c.title,
+      title: c.items.length === 0 ? (title || quickTitle(text)) : c.title,
+      ...(c.items.length === 0 && !title ? { autoTitle: true } : {}),
       running: true,
       runId,
       items: [...c.items, { type: 'user', text, context: context.map(({ data, ...rest }) => rest) }, { type: 'assistant', runId, blocks: [], running: true, model: model?.name, mode }],
     }));
+    // Smart name: ask for a short title from the first message; keep it unless the chat was renamed meanwhile.
+    if (chat.items.length === 0 && !title && api.agent.title) {
+      const placeholder = quickTitle(text);
+      api.agent.title(text).then((t) => { if (t) patchChat(chat.id, (c) => (c.autoTitle && c.title === placeholder ? { ...c, title: t } : c)); }).catch(() => {});
+    }
     api.agent.run({ chatId: chat.id, runId, text: full, model: model?.id, effort: effort?.id, mode, history, images, ...(agent ? { agent } : {}) });
   },
   stop(id) { api.agent.stop(id || activeChat().id); },

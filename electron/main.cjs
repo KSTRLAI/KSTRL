@@ -278,6 +278,7 @@ handle('shell:openExternal', (url) => { if (/^https?:\/\//.test(url)) shell.open
 handle('agent:run', (opts) => { agent.run(opts); return true; });
 handle('agent:stop', (chatId) => agent.stop(chatId));
 handle('agent:compact', (chatId) => agent.compactNow(chatId));
+handle('agent:title', (text) => agent.title(text));
 handle('agent:reset', (chatId) => agent.reset(chatId));
 handle('agent:approve', (id, ok) => agent.resolveApproval(id, ok));
 handle('agent:revert', (runId) => agent.revert(runId));

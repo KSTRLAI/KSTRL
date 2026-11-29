@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('kstrl', {
   projects: { forget: invoke('projects:forget'), reveal: invoke('projects:reveal'), trash: invoke('projects:trash') },
   agent: {
     run: invoke('agent:run'), stop: invoke('agent:stop'), reset: invoke('agent:reset'),
-    approve: invoke('agent:approve'), compact: invoke('agent:compact'), revert: invoke('agent:revert'), inlineEdit: invoke('agent:inlineEdit'),
+    approve: invoke('agent:approve'), compact: invoke('agent:compact'), title: invoke('agent:title'), revert: invoke('agent:revert'), inlineEdit: invoke('agent:inlineEdit'),
     complete: invoke('agent:complete'), cancelComplete: invoke('agent:cancelComplete'),
     onEvent: on('agent:event'),
   },

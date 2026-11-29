@@ -796,6 +796,27 @@ class AgentManager {
     return r.text || '';
   }
 
+  // A short name for a new chat, from its first message (Colossus 2.1, billed like autocomplete).
+  async title(text) {
+    const msg = String(text || '').trim();
+    if (!msg) return null;
+    const signal = AbortSignal.timeout(20000);
+    try {
+      let out = await this.quick({
+        system: 'You name chats in a coding app. Reply with only a short, specific title (2 to 5 words) for the conversation that starts with the user message below. Use Title Case. No quotes, no emoji, no ending punctuation, and never words like "Chat", "Request" or "Help with".',
+        user: msg.slice(0, 2000), modelId: 'colossus-2.1', mode: 'complete', maxTokens: 40, signal,
+      });
+      out = String(out || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '').trim().split('\n').map((l) => l.trim()).find(Boolean) || '';
+      out = out.replace(/[*_`#]/g, '').trim().replace(/^(chat title|title|name)\s*[:\-–]\s*/i, '');
+      for (let i = 0; i < 3; i++) out = out.trim().replace(/^["'“‘«(\[]+|["'”’»)\]]+$/g, '').replace(/[.!?,;:]+$/, '');
+      out = out.replace(/\s+/g, ' ').trim();
+      if (!out || out.length < 2) return null;
+      const words = out.split(' ');
+      if (words.length > 7) out = words.slice(0, 6).join(' ');
+      return out.slice(0, 48);
+    } catch { return null; }
+  }
+
   // Tab autocomplete (Colossus 2.1). Cancelled when the user keeps typing.
   async complete({ id, prefix, suffix, language, path: filePath }) {
     const controller = new AbortController();
