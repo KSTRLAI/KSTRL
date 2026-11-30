@@ -49,10 +49,50 @@ function bigWord(word) {
   return lines;
 }
 
-// ---------- the mascot: a little cog with the Kestrel eyes ----------
-const MASCOT = ['..##....##..', '.##########.', '###.####.###', '###.####.###', '.##########.', '..##....##..'];
-function sprite(px) { // one '██' per pixel: square in a terminal
-  return px.map((row) => row.split('').map((p) => (p === '#' ? blue('██') : '  ')).join(''));
+// ---------- the mascot: Kestrel, a pixel kestrel on a branch ----------
+// Two pixel rows per text line (upper half block: foreground = top pixel, background = bottom pixel), so pixels stay square.
+const MASCOT = [
+  '................NNNNNNNNNN....',
+  '...............NDDDDDDDDDDN...',
+  '...............NDDDDDDDDDDN...',
+  '...............NDDBBBBBBBBNN..',
+  '...............NBBBLPWKPPPYKN.',
+  '...............NBBBLPKKPPPYKKN',
+  '.............NNNBBBPPKPPPPNDKN',
+  '............NBBBBBBPPKPPPPNNN.',
+  '.........NNNNBBBBBBPKPPPPPN...',
+  '......NNNDDDDDDDDDDBPPPPPPN...',
+  '.....NBBBLDDLDDLDDLDPPPPPPN...',
+  '.NNNNNBBBDDDDDDDDDDDPPLPPPN...',
+  'NBDBBDBBBDLDDLDDLDDLPPPPLPN...',
+  'NLDBBDBDDDDDDDDDDDDPPLPPPPN...',
+  'NLDBBDBDDDDDLDDLDDLPPPPLPPN...',
+  'NBDBBDBDDDBBBBBBBBPPLPPPPPN...',
+  '.NNNNNNNNNNNNNBBBBPPPPLPNN....',
+  '..............NNBBBPPPNN......',
+  '................YNNNYN........',
+  '................Y...Y.........',
+  '................Y...Y.........',
+  '...............OOO.OOO........',
+  '....tTTTTTTTTTTTTTTTTTTTTTTT..',
+  '.......ttttttttttttttttttt....',
+];
+const MPAL = {'N': [8, 30, 92], 'D': [14, 62, 172], 'B': [24, 96, 216], 'L': [88, 142, 242], 'P': [190, 212, 252], 'W': [255, 255, 255], 'K': [6, 18, 54], 'Y': [242, 184, 56], 'O': [214, 140, 30], 'T': [88, 64, 48], 't': [120, 90, 66]};
+function sprite(px) {
+  const lines = [];
+  for (let r = 0; r < px.length; r += 2) {
+    let s = '';
+    for (let c = 0; c < px[0].length; c++) {
+      const t = MPAL[px[r][c]], b = MPAL[(px[r + 1] || '')[c]];
+      if (!tty) { s += t || b ? '#' : ' '; continue; }
+      if (!t && !b) s += ' ';
+      else if (t && b) s += `\x1b[38;2;${t.join(';')}m\x1b[48;2;${b.join(';')}m▀\x1b[0m`;
+      else if (t) s += `\x1b[38;2;${t.join(';')}m▀\x1b[0m`;
+      else s += `\x1b[38;2;${b.join(';')}m▄\x1b[0m`;
+    }
+    lines.push(s);
+  }
+  return lines;
 }
 
 function welcome(cfg) {
@@ -75,7 +115,8 @@ function welcome(cfg) {
     gray(shortPath(process.cwd())),
     gray(`${(MODELS.find((x) => x[0] === cfg.model) || MODELS[1])[1]} · /help for commands`),
   ];
-  for (let i = 0; i < m.length; i++) line('  ' + m[i] + '    ' + (info[i - 1] || ''));
+  const top = Math.max(0, Math.floor((m.length - info.length) / 2));
+  for (let i = 0; i < m.length; i++) line('  ' + m[i] + '    ' + (info[i - top] || ''));
   line();
 }
 const shortPath = (p) => (p.startsWith(os.homedir()) ? '~' + p.slice(os.homedir().length) : p);
