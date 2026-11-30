@@ -85,7 +85,7 @@ export default function HomeSidebar(props) {
     <aside className="home-side" style={{ width }}>
       <nav className="hs-nav">
         <button className={'hs-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New Chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New Chat</button>
-        <button className={'hs-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={16} /> Agents {(settings.automations || []).some((a) => a.enabled && a.schedule?.type !== 'manual') && <span className="hs-dot" title="Scheduled agents active" />}</button>
+        {/* Agents are switched off for now */}
         <button className={'hs-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Blocks size={16} /> Customize</button>
       </nav>
 

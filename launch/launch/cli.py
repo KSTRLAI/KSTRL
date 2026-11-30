@@ -97,7 +97,11 @@ def cmd_serve(a):
         mgr.get(a.model)
     app = create_app(mgr, Store(), auth=not a.no_auth, admin_token=os.environ.get("LAUNCH_ADMIN_TOKEN"))
     if not a.no_auth:
-        print("API keys are required (Authorization: Bearer …). Kestrel Code installs get one automatically from /v1/kstrl/register.")
+        print("Kestrel Code connects without a key (identified by its install); other apps need an API key (Authorization: Bearer …).")
+    if a.host in ("0.0.0.0", "::"):  # reachable on the network: let Kestrel Code find it by itself
+        from . import __version__, beacon
+        beacon.start(a.port, __version__)
+        print("Announcing on the local network so Kestrel Code finds this server.")
     if not a.model:
         print("Models load on the first request (or from the Launch window).")
     print(f"Launch API on http://{a.host}:{a.port}/v1", flush=True)
@@ -129,8 +133,8 @@ def cmd_keys(a):
         sys.exit(f"No key matches {a.ref}")
     if a.action == "plan":
         s.set(row["hash"], plan=a.value)
-    elif a.action == "revoke":
-        s.set(row["hash"], revoked=1)
+    elif a.action == "revoke":  # revoking deletes the key
+        s.delete(row["hash"])
     elif a.action == "ban":
         s.set(row["hash"], banned=1)
     print("Done.")

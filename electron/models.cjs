@@ -42,7 +42,6 @@ const MODELS = [
 
 // Effort levels from kstrlsi — Flash / Normal / High (+ Max for Kestrel MAX-style deep runs).
 const EFFORTS = [
-  { id: 'flash', name: 'Flash', api: 'low', description: 'Instant, lightweight replies' },
   { id: 'normal', name: 'Normal', api: 'medium', description: 'Balanced speed and depth' },
   { id: 'high', name: 'High', api: 'high', description: 'Takes its time on multi-step work' },
   { id: 'max', name: 'Max', api: 'max', description: 'Full effort for the hardest problems' },

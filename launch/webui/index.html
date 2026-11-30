@@ -447,7 +447,7 @@ function pageServer() {
       <div class="row"><div class="txt"><div class="t">Port</div><div class="d">Kestrel Code's sign-up screen expects 8000.</div></div><input class="input w-sm mono" id="sv-port" value="${esc(c.port || 8000)}"></div>
       <div class="row"><div class="txt"><div class="t">Context</div><div class="d">Tokens a model can see at once. Keep it at least as big as Kestrel Code's context window (12k).</div></div>
         <select class="input w-sm" id="sv-ctx">${[8192, 12288, 16384, 32768].map((n) => `<option value="${n}" ${+(c.ctx || 16384) === n ? 'selected' : ''}>${n / 1024}k</option>`).join('')}</select></div>
-      <div class="row"><div class="txt"><div class="t">Allow other devices</div><div class="d">Listen on your network so other PCs (or the internet, with port forwarding) can connect.</div></div><button class="toggle ${c.public ? 'on' : ''}" data-tog="public"></button></div>
+      <div class="row"><div class="txt"><div class="t">Share on my network</div><div class="d">Every Kestrel Code on your network finds and connects to this Launch by itself.</div></div><button class="toggle ${c.public ? 'on' : ''}" data-tog="public"></button></div>
       <div class="row"><div class="txt"><div class="t">Require API keys</div><div class="d">Recommended. Accounts and usage limits need this on.</div></div><button class="toggle ${c.auth !== false ? 'on' : ''}" data-tog="auth"></button></div>
       ${Object.keys(draft).length ? `<div class="row"><div class="txt"><div class="d">Changes apply when the server restarts.</div></div><button class="btn light" data-act="restart">Save &amp; restart</button></div>` : ''}
     </div>
@@ -517,6 +517,22 @@ function pageKeys() {
       <table><tr><th>Email</th><th>Name</th><th>Plan</th><th>Today</th><th></th></tr>${us.map((u) => `<tr><td>${esc(u.email)}${u.banned ? ' <span class="pill bad">blocked</span>' : ''}</td><td>${esc(u.name)}</td><td><span class="pill ${u.plan === 'max' ? 'max' : ''}">${u.plan === 'max' ? 'MAX' : 'Free'}</span></td><td>${u.used} credits</td>
         <td style="text-align:right;white-space:nowrap">${u.banned ? '' : `<button class="btn sm" data-act="uplan" data-email="${esc(u.email)}" data-val="${u.plan === 'max' ? 'free' : 'max'}">Make ${u.plan === 'max' ? 'Free' : 'MAX'}</button> <button class="btn ghost sm" data-act="uban" data-email="${esc(u.email)}">Block</button>`}</td></tr>`).join('')}</table>`}</div></div>`;
 }
+// Who can use this server, and selling API usage to people who want Kestrel in their own apps.
+function billingCard() {
+  const b = S.billing || {};
+  const money = (c) => (c / 100).toLocaleString(undefined, { style: 'currency', currency: (b.currency || 'usd').toUpperCase() });
+  return `<div class="sub-h">Access and API sales</div><div class="card">
+    <div class="row"><div class="txt"><div class="t">Kestrel Code without a key</div><div class="d">Any Kestrel Code that finds this server can use it on the Free plan — no API key or sign-up needed. Accounts still get their plan.</div></div>
+      <button class="toggle ${b.open_access !== false ? 'on' : ''}" data-act="bill-open"></button></div>
+    <div class="row"><div class="txt"><div class="t">Stripe secret key</div><div class="d">${b.has_stripe ? '<span class="ok">Saved</span> — people can buy API usage in Kestrel Code → Settings → API. Paste to replace.' : 'To sell API usage: paste a Stripe secret key (dashboard.stripe.com → Developers → API keys). It stays on this PC.'}</div></div>
+      <input class="input w-md mono" id="bill-sk" type="password" placeholder="${b.has_stripe ? '••••••••' : 'sk_live_…'}"><button class="btn light sm" data-act="bill-sk">Save</button></div>
+    <div class="row"><div class="txt"><div class="t">Usage pack</div><div class="d">What one purchase buys. API keys stop working when the balance runs out.</div></div>
+      <input class="input w-sm mono" id="bill-credits" value="${esc(b.pack_credits || 100000)}" title="Credits per pack"> <span class="muted">credits for</span>
+      <input class="input w-sm mono" id="bill-price" value="${esc(((b.pack_cents || 500) / 100).toFixed(2))}" title="Price per pack"> <span class="muted">${esc((b.currency || 'usd').toUpperCase())}</span>
+      <button class="btn sm" data-act="bill-pack">Save</button></div>
+    <div class="row"><div class="txt"><div class="d">Now: ${esc(Number(b.pack_credits || 100000).toLocaleString())} credits for ${money(b.pack_cents || 500)}.</div></div></div>
+  </div>`;
+}
 function pageSettings() {
   const st = S.setup, u = S.update;
   return `<div class="inner">
@@ -527,6 +543,7 @@ function pageSettings() {
       <div class="row"><div class="txt"><div class="t">Runtime</div><div class="d">${st.ready ? `${esc(st.hw)} · PyTorch ${esc(st.torch)}` : esc(st.error || st.progress || 'Setting up…')}</div></div><button class="btn" data-act="reinstall" ${st.ready || st.error ? '' : 'disabled'}>Reinstall runtime</button></div>
       <div class="row"><div class="txt"><div class="t">Files</div><div class="d mono" style="font-size:12.5px">${esc(S.paths.base)}<br>${esc(S.paths.models)}</div></div><button class="btn" data-act="open" data-what="base">Launch folder</button><button class="btn" data-act="open" data-what="models">Models folder</button></div>
     </div>
+    ${billingCard()}
     <div class="sub-h">Setup log</div><div class="card"><pre class="log">${esc(st.log.map((l) => l.replace(/^\r/, '')).join('\n')) || '—'}</pre></div></div>`;
 }
 
@@ -657,6 +674,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'forget-token') { await act(() => api('hftoken/forget', {}), 'Token forgotten'); poll(); }
   else if (a === 'pull-gguf') { const q = document.querySelector(`.qsel[data-for="${CSS.escape(b.dataset.id)}"]`)?.value || 'Q4_K_M'; await act(() => api('pull', { repo: `${b.dataset.id}:${q}`, token: $('#hftoken')?.value.trim() || '' })); poll(); }
   else if (a === 'tunnel-toggle') { const on = !S.cfg.tunnel_on; await act(() => api('tunnel', { on, tunnel_mode: draft.tunnel_mode || S.cfg.tunnel_mode || 'quick' })); poll(); }
+  else if (a === 'bill-open') { await act(() => api('billing', { open_access: !(S.billing?.open_access !== false) })); poll(); }
+  else if (a === 'bill-sk') { const v = $('#bill-sk')?.value.trim() || ''; if (!v) return; await act(() => api('billing', { stripe_secret: v }), 'Saved'); if ($('#bill-sk')) $('#bill-sk').value = ''; poll(); }
+  else if (a === 'bill-pack') { const cr = parseInt($('#bill-credits')?.value || '0', 10), pr = Math.round(parseFloat($('#bill-price')?.value || '0') * 100); await act(() => api('billing', { pack_credits: cr, pack_cents: pr }), 'Saved'); poll(); }
   else if (a === 'share-toggle') { await act(() => api('share', { on: !S.cfg.share_on })); poll(); }
   else if (a === 'share-save') { const t = $('#sh-token')?.value.trim() || ''; if (!t) return; await act(() => api('share', { gh_token: t }), 'Saved'); if ($('#sh-token')) $('#sh-token').value = ''; poll(); }
   else if (a === 'share-now') { await act(() => api('share', {})); poll(); }

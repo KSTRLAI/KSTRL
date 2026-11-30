@@ -58,6 +58,20 @@ class Store:
                 self.db.execute("ALTER TABLE keys ADD COLUMN user_id INTEGER")
             if "slot" not in cols:  # an account's two keys: "free" and "max" — only the one matching the plan works
                 self.db.execute("ALTER TABLE keys ADD COLUMN slot TEXT")
+            if "kind" not in cols:  # "app" (Kestrel Code) or "api" (a developer's own API key, paid from the account's balance)
+                self.db.execute("ALTER TABLE keys ADD COLUMN kind TEXT DEFAULT 'app'")
+            ucols = [r[1] for r in self.db.execute("PRAGMA table_info(users)")]
+            if "api_credits" not in ucols:  # prepaid usage for the account's API keys
+                self.db.execute("ALTER TABLE users ADD COLUMN api_credits REAL DEFAULT 0")
+            self.db.executescript("""
+                -- Kestrel Code installs that connect without a key (identified by their install id)
+                CREATE TABLE IF NOT EXISTS installs (id TEXT PRIMARY KEY, created_at REAL, created_ip TEXT, plan TEXT DEFAULT 'free', banned INTEGER DEFAULT 0);
+                -- Stripe Checkout sessions for API usage: credited once when paid
+                CREATE TABLE IF NOT EXISTS purchases (session TEXT PRIMARY KEY, user_id INTEGER, credits REAL, cents INTEGER,
+                    created_at REAL, paid INTEGER DEFAULT 0);
+            """)
+            # Revoked keys are deleted now; clear out ones revoked by older versions.
+            self.db.execute("DELETE FROM keys WHERE revoked=1")
             self.db.commit()
 
     # ---- keys ----
@@ -91,7 +105,9 @@ class Store:
         if not row or not hmac.compare_digest(row["hash"], h) or row["revoked"] or row["banned"] or row["u_banned"]:
             return None
         r = dict(row)
-        if r["user_id"]:
+        if r.get("kind") == "api":  # a developer API key: billed per key against the account's prepaid balance
+            r.update(email=r["u_email"], name=r["name"], usage_id=r["hash"])
+        elif r["user_id"]:
             r.update(email=r["u_email"], name=r["u_name"], plan=r["u_plan"], usage_id=f"user:{r['user_id']}")
             r["standby"] = bool(r.get("slot")) and r["slot"] != r["u_plan"]  # the other plan's key: not in use right now
         else:
@@ -149,6 +165,93 @@ class Store:
         """A key by its prefix (sk-launch-xxxxxx), full key, or install id."""
         return self.db.execute("SELECT * FROM keys WHERE prefix=? OR hash=? OR install_id=? ORDER BY created_at DESC LIMIT 1",
                                (ref[:16], hash_key(ref), ref)).fetchone()
+
+    def delete(self, key_hash: str):
+        """Revoking a key deletes it."""
+        with self.lock:
+            self.db.execute("DELETE FROM keys WHERE hash=?", (key_hash,))
+            self.db.commit()
+
+    # ---- installs without a key ----
+    def install(self, install_id: str, ip: str | None = None, allow_new: bool = True):
+        """The install's usage row (made on first use). None when blocked, or when it's new and allow_new is False."""
+        row = self.db.execute("SELECT * FROM installs WHERE id=?", (install_id,)).fetchone()
+        if not row:
+            if not allow_new:
+                return None
+            with self.lock:
+                self.db.execute("INSERT OR IGNORE INTO installs (id, created_at, created_ip) VALUES (?,?,?)", (install_id, time.time(), ip))
+                self.db.commit()
+            row = self.db.execute("SELECT * FROM installs WHERE id=?", (install_id,)).fetchone()
+        if row["banned"]:
+            return None
+        return {"hash": f"install:{install_id}", "usage_id": f"install:{install_id}", "plan": row["plan"] or "free", "name": "", "email": "",
+                "user_id": None, "slot": None, "kind": "app", "install_id": install_id}
+
+    def installs_since(self, seconds: float, ip: str) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM installs WHERE created_at>? AND created_ip=?", (time.time() - seconds, ip)).fetchone()[0]
+
+    def all_installs(self):
+        day = today()
+        return self.db.execute("SELECT i.*, COALESCE(u.credits,0) AS used FROM installs i LEFT JOIN usage u ON u.hash='install:'||i.id AND u.day=? "
+                               "ORDER BY i.created_at DESC", (day,)).fetchall()
+
+    def set_install(self, install_id: str, **fields):
+        cols = ", ".join(f"{k}=?" for k in fields)
+        with self.lock:
+            self.db.execute(f"UPDATE installs SET {cols} WHERE id=?", (*fields.values(), install_id))
+            self.db.commit()
+
+    # ---- API keys (prepaid) ----
+    def api_keys(self, user_id: int):
+        return self.db.execute("SELECT k.prefix, k.name, k.created_at, COALESCE(SUM(u.credits),0) AS used FROM keys k "
+                               "LEFT JOIN usage u ON u.hash=k.hash WHERE k.user_id=? AND k.kind='api' GROUP BY k.hash ORDER BY k.created_at DESC",
+                               (user_id,)).fetchall()
+
+    def create_api_key(self, user_id: int, name: str, ip: str | None = None) -> str:
+        key = "sk-kestrel-" + secrets.token_urlsafe(32)
+        with self.lock:
+            self.db.execute("INSERT INTO keys (hash, prefix, plan, name, created_at, created_ip, user_id, kind) VALUES (?,?,?,?,?,?,?,?)",
+                            (hash_key(key), key[:18], "api", name, time.time(), ip, user_id, "api"))
+            self.db.commit()
+        return key
+
+    def delete_api_key(self, user_id: int, prefix: str) -> bool:
+        with self.lock:
+            n = self.db.execute("DELETE FROM keys WHERE user_id=? AND kind='api' AND prefix=?", (user_id, prefix)).rowcount
+            self.db.commit()
+        return n > 0
+
+    def api_credits(self, user_id: int) -> float:
+        r = self.db.execute("SELECT api_credits FROM users WHERE id=?", (user_id,)).fetchone()
+        return float(r[0] or 0) if r else 0.0
+
+    def add_api_credits(self, user_id: int, amount: float):
+        with self.lock:
+            self.db.execute("UPDATE users SET api_credits=MAX(0, COALESCE(api_credits,0)+?) WHERE id=?", (amount, user_id))
+            self.db.commit()
+
+    def add_purchase(self, session: str, user_id: int, credits: float, cents: int):
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO purchases (session, user_id, credits, cents, created_at) VALUES (?,?,?,?,?)",
+                            (session, user_id, credits, cents, time.time()))
+            self.db.commit()
+
+    def pending_purchases(self, user_id: int | None = None):
+        if user_id is None:
+            return self.db.execute("SELECT * FROM purchases WHERE paid=0 AND created_at>?", (time.time() - 2 * 86400,)).fetchall()
+        return self.db.execute("SELECT * FROM purchases WHERE paid=0 AND user_id=? AND created_at>?", (user_id, time.time() - 2 * 86400)).fetchall()
+
+    def mark_paid(self, session: str) -> bool:
+        """Credit a paid purchase exactly once."""
+        with self.lock:
+            row = self.db.execute("SELECT * FROM purchases WHERE session=? AND paid=0", (session,)).fetchone()
+            if not row:
+                return False
+            self.db.execute("UPDATE purchases SET paid=1 WHERE session=?", (session,))
+            self.db.execute("UPDATE users SET api_credits=COALESCE(api_credits,0)+? WHERE id=?", (row["credits"], row["user_id"]))
+            self.db.commit()
+        return True
 
     def set(self, key_hash: str, **fields):
         cols = ", ".join(f"{k}=?" for k in fields)

@@ -302,7 +302,7 @@ export default function App() {
     if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('automations'); }
     else toast(`${a.name} started its scheduled run`);
   }, [workspace, info, toast, updateSettings, ensureAgentProject]);
-  useAutomationScheduler(IDE ? NO_AUTOMATIONS : settings, runAutomation);
+  useAutomationScheduler(NO_AUTOMATIONS, runAutomation); // Agents are switched off for now (settings.automations is kept)
   // Leaving the Agents page: the home chat shouldn't keep showing an agent's conversation.
   useEffect(() => { if (homePage !== 'automations' && activeChat(getChatState())?.agentId) store.newChat(workspace?.root ?? null); }, [homePage]); // eslint-disable-line // only the home window runs automations
 
@@ -312,9 +312,9 @@ export default function App() {
   const connectApi = useCallback((tab) => setConnectOpen(tab === 'signup' ? 'signup' : 'login'), []);
   // First launch: offer the sign-up screen once (home window only). Automatic Free keys keep the app usable if they skip it.
   useEffect(() => {
-    if (IDE || !settings || settings.configured === undefined || settings.authPrompted || settings.loggedIn || settings.provider === 'anthropic') return;
+    // Kestrel Code no longer needs an account or key to chat, so the sign-up screen isn't opened by itself any more.
+    if (IDE || !settings || settings.authPrompted) return;
     updateSettings({ authPrompted: true });
-    setConnectOpen('signup');
   }, [settings?.authPrompted]); // eslint-disable-line
 
   // .kstrl/rules.md: create it with a starter template if needed, then open it in the IDE.

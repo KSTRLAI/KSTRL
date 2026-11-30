@@ -111,7 +111,7 @@ function welcome(cfg) {
   line();
   const m = sprite(MASCOT);
   const info = [
-    dim(`v${VERSION}`) + '  ' + gray(cfg.account?.email || (cfg.key ? 'API key' : 'not logged in')) + (cfg.account?.plan ? gray(` · ${cfg.account.plan === 'max' ? 'Kestrel MAX' : 'Free'}`) : ''),
+    dim(`v${VERSION}`) + '  ' + gray(cfg.account?.email || (cfg.key ? 'API key' : 'no account')) + (cfg.account?.plan ? gray(` · ${cfg.account.plan === 'max' ? 'Kestrel MAX' : 'Free'}`) : ''),
     gray(shortPath(process.cwd())),
     gray(`${(MODELS.find((x) => x[0] === cfg.model) || MODELS[1])[1]} · /help for commands`),
   ];
@@ -126,18 +126,52 @@ function loadCfg() { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
 function saveCfg(c) { fs.mkdirSync(CFG_DIR, { recursive: true }); fs.writeFileSync(CFG_FILE, JSON.stringify(c, null, 2), { mode: 0o600 }); }
 const base = (u) => { let s = String(u || '').trim().replace(/\/+$/, ''); if (!/\/v1$/.test(s)) s += '/v1'; return s; };
 
+// Finds a Launch, like the app: this PC, then the local network (Launch announces itself), then the shared server.
+async function health(url, ms = 2500) {
+  try { const r = await fetch(url.replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(ms) }); const j = r.ok ? await r.json() : null; return !!(j && j.ok); } catch { return false; }
+}
+function lanLaunch(ms = 1500) {
+  return new Promise((resolve) => {
+    const dgram = require('node:dgram');
+    const found = [];
+    let sock;
+    try { sock = dgram.createSocket({ type: 'udp4', reuseAddr: true }); } catch { return resolve([]); }
+    const done = () => { try { sock.close(); } catch {} resolve(found); };
+    sock.on('message', (buf, r) => { try { const j = JSON.parse(buf); if (j.kestrel === 'launch' && Number.isInteger(j.port)) found.push(`http://${r.address}:${j.port}/v1`); } catch {} });
+    sock.on('error', done);
+    sock.bind(() => {
+      try { sock.setBroadcast(true); } catch {}
+      for (const to of ['127.0.0.1', '255.255.255.255']) sock.send('kestrel?', 41235, to, () => {});
+      setTimeout(done, ms);
+    });
+  });
+}
 async function serverUrl(cfg) {
   if (process.env.KESTREL_URL) return base(process.env.KESTREL_URL);
   if (cfg.url) return base(cfg.url);
+  if (await health('http://127.0.0.1:8000/v1', 1500)) return 'http://127.0.0.1:8000/v1'; // a Launch on this computer
+  for (const u of await lanLaunch()) if (await health(u)) return u;                       // on the network
   try { // the shared Kestrel Code server
     const r = await fetch(POINTER, { signal: AbortSignal.timeout(8000) });
-    if (r.ok) { const j = await r.json(); if (/^https:\/\//.test(j.url || '')) return base(j.url); }
-  } catch {}
-  try { // a Launch on this computer
-    const r = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(2000) });
-    if (r.ok && (await r.json()).launch) return 'http://127.0.0.1:8000/v1';
+    if (r.ok) { const j = await r.json(); if (/^https:\/\//.test(j.url || '') && await health(base(j.url), 6000)) return base(j.url); }
   } catch {}
   return null;
+}
+// Keeps looking until a server answers (Ctrl+C to quit).
+async function findServer(cfg) {
+  let u = await serverUrl(cfg);
+  if (u) return u;
+  const spin = spinner('Couldn’t locate server. Still looking — open Launch on this PC or your network');
+  while (!u) { await new Promise((r) => setTimeout(r, 5000)); u = await serverUrl(cfg); }
+  spin.stop();
+  line(green('✓ ') + gray(`Found a server.`));
+  return u;
+}
+// Who this is to the server: the account's key if logged in, otherwise this install (no key needed).
+function authHeaders(cfg) {
+  if (cfg.key) return { authorization: `Bearer ${cfg.key}` };
+  if (!cfg.installId) { cfg.installId = crypto.randomUUID(); saveCfg(cfg); }
+  return { 'X-Kestrel-Install': cfg.installId };
 }
 
 // ---------- input helpers ----------
@@ -222,7 +256,7 @@ async function login(cfg) {
   const pick = await choose('Select login method:', [
     ['Kestrel Code account', 'email and password, same as the app'],
     ['Create an account', 'Free plan included'],
-    ['Free key for this computer', 'no account needed'],
+    ['No account', 'just use it — no key needed'],
     ['API key', 'from Launch, or your own server'],
   ], 2); // not a terminal (scripts): take a free key
   if (pick < 0) { line(gray('  Cancelled.')); line(); return !!cfg.key; }
@@ -237,7 +271,9 @@ async function login(cfg) {
       if (!cfg.installId) cfg.installId = crypto.randomUUID();
       let j;
       if (pick === 2) {
-        j = await post(url, '/kstrl/register', { install_id: cfg.installId, platform: process.platform, version: VERSION, client: 'cli' });
+        delete cfg.key; delete cfg.account; saveCfg(cfg);
+        line(green('✓ ') + 'Using Kestrel without an account (Free plan).'); line();
+        return true;
       } else {
         const name = pick === 1 ? (await ask('Name: ')).trim() : '';
         const email = (await ask('Email: ')).trim();
@@ -364,13 +400,13 @@ function systemPrompt(readOnly) {
 async function turn(cfg, url, messages, readOnly, signal) {
   const res = await fetch(url + '/chat/completions', {
     method: 'POST', signal,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}`, 'X-KSTRL-Mode': readOnly ? 'ask' : 'build', 'X-KSTRL-Model': cfg.model || 'colossus-2.2' },
+    headers: { 'content-type': 'application/json', ...authHeaders(cfg), 'X-KSTRL-Mode': readOnly ? 'ask' : 'build', 'X-KSTRL-Model': cfg.model || 'colossus-2.2' },
     body: JSON.stringify({ model: cfg.model || 'colossus-2.2', stream: true, stream_options: { include_usage: true }, messages, tools: (readOnly ? TOOLS.filter((t) => !ACTIONS.has(t.name)) : TOOLS).map((t) => ({ type: 'function', function: t })) }),
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');
     let m = t; try { const j = JSON.parse(t); m = j.error?.message || j.error || t; } catch {}
-    const e = new Error(res.status === 401 ? 'Your key was rejected. Run /login.' : res.status === 429 ? String(m || 'You ran out of usage for today.') : `Server error ${res.status}: ${String(m).slice(0, 300)}`);
+    const e = new Error(res.status === 401 ? 'The server didn’t accept this computer. Run /login.' : res.status === 429 ? String(m || 'You ran out of usage for today.') : `Server error ${res.status}: ${String(m).slice(0, 300)}`);
     e.status = res.status; throw e;
   }
   let text = '', started = false;
@@ -434,7 +470,8 @@ async function ask_(cfg, url, messages, prompt, readOnly) {
     }
   } catch (e) {
     if (ctrl.signal.aborted) line(gray('\n  Stopped.'));
-    else { line('\n' + red('✗ ' + (e.cause?.code ? `Couldn’t reach the server (${e.cause.code}).` : e.message))); if (e.status === 401) cfg.key = ''; }
+    else if (e.status === 401 && cfg.key) { delete cfg.key; delete cfg.account; saveCfg(cfg); line('\n' + amber('  That key was revoked, so it was removed. Send your message again — it works without one.')); }
+    else line('\n' + red('✗ ' + (e.cause?.code ? `Couldn’t reach the server (${e.cause.code}).` : e.message)));
   } finally { current = null; }
   line();
 }
@@ -455,9 +492,8 @@ async function main() {
   if (argv[0] === 'logout') { delete cfg.key; delete cfg.account; saveCfg(cfg); line('Logged out.'); return rl.close(); }
   const pIdx = argv.indexOf('-p');
   if (pIdx < 0) welcome(cfg);
-  if (argv[0] === 'login' || !cfg.key) { if (!(await login(cfg))) return rl.close(); }
-  const url = (cfg.url && base(cfg.url)) || await serverUrl(cfg);
-  if (!url) { line(red('✗ The Kestrel Code server isn’t reachable. Set KESTREL_URL to your Launch address.')); return rl.close(); }
+  if (argv[0] === 'login') { if (!(await login(cfg))) return rl.close(); }
+  const url = await findServer(cfg);
   const messages = [{ role: 'system', content: systemPrompt(pIdx >= 0 && !allowAll) }];
 
   if (pIdx >= 0) { await ask_(cfg, url, messages, argv.slice(pIdx + 1).join(' '), !allowAll); return rl.close(); }
@@ -486,7 +522,6 @@ async function main() {
     }
     if (q.startsWith('/')) { line(gray('  Unknown command — /help lists them.\n')); continue; }
     await ask_(cfg, url, messages, q, false);
-    if (!cfg.key) { line(amber('  Run /login to continue.\n')); }
   }
   rl.close();
 }

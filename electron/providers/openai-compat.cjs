@@ -14,9 +14,12 @@ function normalizeBase(url) {
   return u;
 }
 
+let installId = null; // set by settings: Kestrel Code connects to Launch without a key, identified by its install
+function setInstallId(id) { installId = id || null; }
 function headers(apiKey) {
   const h = { 'content-type': 'application/json', accept: 'text/event-stream, application/json' };
   if (apiKey) h.authorization = `Bearer ${apiKey}`;
+  else if (installId) h['x-kestrel-install'] = installId;
   return h;
 }
 
@@ -175,4 +178,4 @@ function isOverflow(err) {
     /context[_ ]length|context[_ ]window|maximum context|\d+[- ]token context|too many tokens|prompt is too long|input is too long|exceeds? the (model'?s )?(context|maximum)|reduce the length|token limit|n_ctx|longer than the model/i.test(m);
 }
 
-module.exports = { streamChat, listModels, contextLength, isOverflow, normalizeBase, ProviderError };
+module.exports = { streamChat, listModels, contextLength, isOverflow, normalizeBase, ProviderError, headers, setInstallId };

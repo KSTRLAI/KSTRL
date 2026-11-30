@@ -63,6 +63,23 @@ launch keys ban <install id>
 
 Keys and usage live in `~/.launch/launch.db`; models live in `~/.launch/models/`.
 
+## Kestrel Code finds Launch by itself — no key needed
+
+Launch announces itself on your local network (UDP port 41234, and it answers "kestrel?" on 41235), so every Kestrel Code
+on the network finds and connects to it without an address. Kestrel Code also checks this PC and the shared server below.
+If it can't find any, it says "Couldn't locate server" and keeps looking.
+
+Kestrel Code doesn't need an API key: it's identified by its install and gets the Free plan (Settings → Access and API
+sales → Kestrel Code without a key; on by default). Accounts still get their plan. Revoking a key deletes it, and Kestrel
+Code deletes its copy too and carries on without one.
+
+## Selling API usage
+
+People who want Kestrel in their own apps buy usage in Kestrel Code → Settings → API and create keys there. Keys draw from
+the account's prepaid balance and stop at zero. To turn this on, paste a Stripe secret key in Launch → Settings → Access and
+API sales, and set what one pack is (default 100,000 credits for .00). Payments go through Stripe Checkout and are
+credited once Stripe confirms them.
+
 ## One server for every Kestrel Code
 
 Nobody needs Launch on their own PC: every copy of Kestrel Code connects to one Launch server, yours.

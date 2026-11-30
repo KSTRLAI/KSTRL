@@ -1354,3 +1354,9 @@ body { background: var(--bg); }
 .ad-foot .btn { height: 40px; padding: 0 20px; border-radius: 999px; font-size: 15px; }
 .ad-foot .ad-cancel { background: #262626 !important; border-color: #333 !important; }
 @media (max-width: 1100px) { .bots.with-panel { grid-template-columns: 240px 1fr 300px; } .bots { grid-template-columns: 240px 1fr; } }
+
+/* ============ v17: server search ============ */
+.home-foot .locating { display: inline-flex; align-items: center; gap: 8px; color: #a3a3a3; font-size: 13px; }
+
+.set-sub { font-size: 14px; font-weight: 600; color: #cfcfcf; margin: 22px 0 10px; }
+.api-snippet { margin: 0; padding: 12px 14px; border-radius: 10px; background: #121212; border: 1px solid #262626; color: #cfd9ff; font: 12.5px/1.55 var(--mono, ui-monospace, monospace); white-space: pre-wrap; word-break: break-all; user-select: text; }

@@ -182,7 +182,11 @@ def start_server(o: dict):
         port, ctx = int(o.get("port") or 8000), int(o.get("ctx") or 16384)
     except ValueError:
         raise ApiError("Port and context must be numbers.") from None
-    public, auth = bool(o.get("public")), o.get("auth", True) is not False
+    # On the local network by default, so every Kestrel Code nearby finds this Launch by itself (turn off: Allow other devices).
+    if not cfg().get("lan_default"):
+        save_cfg(public=True, lan_default=True)
+        o = {**o, "public": True}
+    public, auth = o.get("public", True) is not False, o.get("auth", True) is not False
     save_cfg(port=port, ctx=ctx, public=public, auth=auth)
     host = "0.0.0.0" if public else "127.0.0.1"
     if not port_free(host, port):
@@ -683,6 +687,23 @@ def open_external(target: str):
         subprocess.Popen(["xdg-open", str(p)])
 
 
+def billing_path() -> Path:
+    return Path.home() / ".launch" / "billing.json"
+
+
+def billing_cfg() -> dict:
+    try:
+        return json.loads(billing_path().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_billing(**kw):
+    b = {**billing_cfg(), **kw}
+    billing_path().parent.mkdir(parents=True, exist_ok=True)
+    billing_path().write_text(json.dumps(b))
+
+
 def state():
     with LOCK:
         s = json.loads(json.dumps(S, default=str))
@@ -692,6 +713,9 @@ def state():
     s["setup"]["idle"] = int(time.time() - S["setup"].get("activity", time.time()))
     s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token", "tunnel_token", "gh_token")}
     s["cfg"]["has_gh_token"] = bool(cfg().get("gh_token"))
+    b = billing_cfg()
+    s["billing"] = {"open_access": b.get("open_access", True) is not False, "has_stripe": bool(b.get("stripe_secret")),
+                    "pack_credits": int(b.get("pack_credits") or 100000), "pack_cents": int(b.get("pack_cents") or 500), "currency": b.get("currency") or "usd"}
     s["cfg"]["has_tunnel_token"] = bool(cfg().get("tunnel_token"))
     s["cfg"]["has_hf_token"] = bool(cfg().get("hf_token"))
     s["paths"] = {"base": str(B.BASE), "models": str(Path.home() / ".launch" / "models")}
@@ -825,6 +849,20 @@ class Handler(BaseHTTPRequestHandler):
                 run_cmd("rm", str(body.get("id", "")))
             elif path == "/api/server/start":
                 start_server(body)
+            elif path == "/api/billing":
+                kw = {}
+                if "open_access" in body:
+                    kw["open_access"] = bool(body["open_access"])
+                if body.get("stripe_secret") is not None:
+                    sk = str(body["stripe_secret"]).strip()
+                    if sk and not sk.startswith(("sk_live_", "sk_test_", "rk_live_", "rk_test_")):
+                        raise ApiError("That doesn't look like a Stripe secret key (sk_live_… or sk_test_…).")
+                    kw["stripe_secret"] = sk
+                if body.get("pack_credits"):
+                    kw["pack_credits"] = max(1000, min(100_000_000, int(body["pack_credits"])))
+                if body.get("pack_cents"):
+                    kw["pack_cents"] = max(50, min(1_000_000, int(body["pack_cents"])))
+                save_billing(**kw)
             elif path == "/api/tunnel":
                 kw = {k: body[k] for k in ("tunnel_mode", "tunnel_host") if k in body}
                 if body.get("tunnel_token"):

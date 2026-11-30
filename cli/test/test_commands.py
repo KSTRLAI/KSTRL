@@ -70,7 +70,7 @@ o = send(b'/logout\r', 1); time.sleep(0.4); check('/logout', 'Logged out' in o a
 
 h2 = tempfile.mkdtemp()
 send, alive, pid = session(h2, ['login'])
-o = send(b'3', 3); check('kestrel login → free key', json.load(open(h2 + '/.kestrel/config.json')).get('key') == 'sk-launch-cli', o)
+o = send(b'3', 3); check('kestrel login → no account (no key needed)', 'without an account' in o and not json.load(open(h2 + '/.kestrel/config.json')).get('key'), o)
 def run(args, home):
     return subprocess.run(['node', CLI, *args], cwd=PROJ, env={**os.environ, 'HOME': home, 'KESTREL_URL': 'http://127.0.0.1:18765'}, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
 r = run(['logout'], h2); check('kestrel logout', 'Logged out' in r.stdout and 'key' not in json.load(open(h2 + '/.kestrel/config.json')), r.stdout + r.stderr)

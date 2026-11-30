@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
-  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal } from 'lucide-react';
+  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2 } from 'lucide-react';
 
 const api = window.kstrl;
 const SITE = 'https://kstrlsi.base44.app/';
@@ -11,6 +11,7 @@ const NAV = [
   { id: 'general', label: 'General', I: Gear },
   { id: 'appearance', label: 'Appearance', I: Palette },
   { id: 'plan', label: 'Plan & Usage', I: CreditCard },
+  { id: 'api', label: 'API', I: KeyRound },
   { id: 'agents', label: 'Agents', I: Bot },
   { id: 'models', label: 'Models', I: Boxes },
   { id: 'network', label: 'Browser & Network', I: Globe },
@@ -38,6 +39,88 @@ function Stepper({ value, min, max, onChange, suffix = '' }) {
       <span className="mono">{value}{suffix}</span>
       <button className="icon-btn" onClick={() => onChange(Math.min(max, value + 1))}><Plus size={13} /></button>
     </div>
+  );
+}
+
+// Settings → API: an account's own API keys for using Kestrel from other apps. Usage is bought up front; keys stop at zero.
+function ApiSettings({ settings, onLogin }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [name, setName] = useState('');
+  const [fresh, setFresh] = useState(null); // a key just made: shown once
+  const [busy, setBusy] = useState('');
+  const [packs, setPacks] = useState(1);
+  const clean = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const load = async () => { try { setD(await api.kapi.get()); setErr(''); } catch (e) { setErr(clean(e)); } };
+  const signedIn = settings.loggedIn;
+  useEffect(() => { if (signedIn) load(); }, [signedIn]); // eslint-disable-line
+  useEffect(() => { // after a checkout, watch for the payment for a couple of minutes
+    if (busy !== 'paying') return;
+    let n = 0;
+    const t = setInterval(async () => { n++; await load(); if (n > 24) { clearInterval(t); setBusy(''); } }, 5000);
+    return () => clearInterval(t);
+  }, [busy]); // eslint-disable-line
+  const run = async (what, fn) => { setBusy(what); setErr(''); try { await fn(); } catch (e) { setErr(clean(e)); } if (what !== 'paying') setBusy(''); };
+  const k = (n) => Math.round(n).toLocaleString();
+  const money = (c) => (c / 100).toLocaleString(undefined, { style: 'currency', currency: (d?.pack?.currency || 'usd').toUpperCase() });
+
+  if (!signedIn) return (
+    <div className="set-card"><div className="set-row">
+      <div className="set-txt stack"><div className="t">Kestrel API</div><div className="d">Use the Colossus models from your own apps and scripts with an API key. Log in to a Kestrel Code account to buy usage and create keys.</div></div>
+      <button className="btn light" onClick={() => onLogin?.('login')}>Log In</button>
+    </div></div>
+  );
+  return (
+    <>
+      <div className="set-note" style={{ marginBottom: 14 }}>Use the Colossus models from your own apps with an API key. Buy usage first — keys draw from your balance and stop when it runs out.</div>
+      {err && <div className="set-card"><div className="set-row"><span className="set-error">{err}</span></div></div>}
+      <div className="set-card">
+        <div className="set-row">
+          <div className="set-txt stack"><div className="t">Balance</div><div className="d">{d ? <><b style={{ color: '#ececec', fontSize: 15 }}>{k(d.credits)}</b> credits{busy === 'paying' ? ' · waiting for your payment…' : ''}</> : 'Loading…'}</div></div>
+          {d?.canBuy ? (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <select className="input" style={{ width: 'auto' }} value={packs} onChange={(e) => setPacks(+e.target.value)}>
+                {[1, 2, 5, 10, 25].map((n) => <option key={n} value={n}>{k(d.pack.credits * n)} credits · {money(d.pack.cents * n)}</option>)}
+              </select>
+              <button className="btn grad" disabled={!!busy} onClick={() => run('paying', () => api.kapi.checkout(packs))}>{busy === 'paying' ? <Loader2 size={13} className="spin" /> : <CreditCard size={13} />} Buy usage</button>
+            </div>
+          ) : d && <span className="set-note">Buying usage isn’t set up on this server yet.</span>}
+        </div>
+      </div>
+      <h3 className="set-sub">API keys</h3>
+      <div className="set-card">
+        {fresh && (
+          <div className="set-row col">
+            <div className="set-txt stack"><div className="t">Your new key</div><div className="d">Copy it now — it won’t be shown again.</div></div>
+            <div style={{ display: 'flex', gap: 8 }}><input className="input mono" readOnly value={fresh} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => navigator.clipboard.writeText(fresh)}>Copy</button><button className="btn ghost" onClick={() => setFresh(null)}>Done</button></div>
+          </div>
+        )}
+        <div className="set-row">
+          <input className="input" placeholder="Key name, e.g. My website" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} />
+          <button className="btn light" disabled={!d || d.credits <= 0 || !!busy} title={d && d.credits <= 0 ? 'Buy usage first' : ''} onClick={() => run('create', async () => { const r = await api.kapi.create(name.trim()); setFresh(r.key); setName(''); setD(r); })}><Plus size={13} /> Create key</button>
+        </div>
+        {d && d.credits <= 0 && <div className="set-row"><div className="set-txt"><div className="d">Buy usage to create keys.</div></div></div>}
+        {(d?.keys || []).map((x) => (
+          <div className="set-row" key={x.prefix}>
+            <div className="set-txt stack"><div className="t">{x.name}</div><div className="d"><span className="mono">{x.prefix}…</span> · made {new Date(x.created).toLocaleDateString()} · {k(x.used)} credits used</div></div>
+            <button className="btn ghost danger" disabled={!!busy} onClick={() => { if (confirm(`Delete the key “${x.name}”? Apps using it stop working.`)) run('del', async () => setD(await api.kapi.remove(x.prefix))); }}><Trash2 size={13} /> Delete</button>
+          </div>
+        ))}
+        {d && !d.keys.length && d.credits > 0 && !fresh && <div className="set-row"><div className="set-txt"><div className="d">No keys yet.</div></div></div>}
+      </div>
+      {d?.base && (
+        <>
+          <h3 className="set-sub">Use it</h3>
+          <div className="set-card"><div className="set-row col">
+            <div className="set-txt stack"><div className="d">OpenAI-compatible. Base URL <span className="mono">{d.base}</span> · models <span className="mono">colossus-2.1</span>, <span className="mono">colossus-2.2</span>, <span className="mono">colossus-3</span></div></div>
+            <pre className="api-snippet">{`curl ${d.base}/chat/completions \\
+  -H "Authorization: Bearer YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "colossus-2.2", "messages": [{"role": "user", "content": "Hello"}]}'`}</pre>
+          </div></div>
+        </>
+      )}
+    </>
   );
 }
 
@@ -279,6 +362,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       const on = enabled.includes(m.id);
       return { t: m.name, d: m.description, icon: <I size={14} />, c: <Toggle on={on} onChange={(v) => { const next = v ? [...new Set([...enabled, m.id])] : enabled.filter((x) => x !== m.id); if (next.length) onChange({ enabledModels: next }); }} /> };
     }) },
+    { tab: 'api', title: null, custom: 'api', rows: [{ t: 'API keys balance buy usage developers external apps', d: '' }] },
     { tab: 'models', title: 'Model Server', custom: 'server', rows: [{ t: 'Model server Kestrel Code Launch OpenAI API key Grok xAI Anthropic connection', d: '' }] },
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
@@ -293,6 +377,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   const totals = usageRows.reduce((a, { u }) => ({ requests: a.requests + u.requests, inputTokens: a.inputTokens + u.inputTokens, outputTokens: a.outputTokens + u.outputTokens }), { requests: 0, inputTokens: 0, outputTokens: 0 });
 
   const renderCustom = (s) => {
+    if (s.custom === 'api') return <ApiSettings settings={settings} onLogin={onLogin} />;
     if (s.custom === 'server') return <ServerSettings info={info} settings={settings} onChange={onChange} onLogin={onLogin} />;
     if (s.custom === 'plan') return (
       <div className="plan-grid">

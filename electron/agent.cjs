@@ -122,7 +122,7 @@ function validate(tool, input) {
 }
 
 const EFFORT_HINT = {
-  low: 'Effort: Flash. Answer quickly and concisely; keep exploration to the minimum needed.',
+  low: 'Fast mode. Answer quickly and concisely; keep exploration to the minimum needed.',
   medium: 'Effort: Normal. Balance speed and thoroughness.',
   high: 'Effort: High. Take the time to investigate carefully and verify your work.',
   max: 'Effort: Max. Be exhaustive: investigate deeply, consider edge cases and verify thoroughly.',
@@ -583,7 +583,7 @@ class AgentManager {
     const s = settings.load();
     const provider = s.provider === 'anthropic' ? 'anthropic' : 'unsloth';
     const mode = (MODES.find((m) => m.id === modeId) || MODES[0]).id; // older builds sent 'agent' → Build
-    const eff = EFFORTS.find((e) => e.id === effortId) || EFFORTS[1];
+    const eff = EFFORTS.find((e) => e.id === effortId) || EFFORTS.find((e) => e.id === 'normal');
     // Plan mode always runs Colossus 2.1 to save usage; otherwise UltraCode effort runs Colossus 2.2 UC.
     const model = settings.backendFor(MODES.find((m) => m.id === mode).model || eff.model || modelId);
     // Fast mode: quicker replies — the lightest thinking budget, whatever the effort setting.
@@ -599,7 +599,9 @@ class AgentManager {
       client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
     } else {
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'You\'re not logged in yet. Click Log in to create a Kestrel Code account (it sets up your API key automatically).', connect: !unsloth.grok && !unsloth.openai }); return done(); }
+      if (!settings.isConfigured() && !unsloth.openai && !unsloth.grok) await require('./locator.cjs').locate().catch(() => null); // one more look
+      unsloth = settings.getOpenAI();
+      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'Couldn\'t locate a Kestrel server. Kestrel Code keeps looking — make sure Launch is running on this PC or your network, then send your message again.' }); return done(); }
     }
 
     let chat = this.chats.get(chatId);
@@ -652,6 +654,14 @@ class AgentManager {
             this.emit(chatId, { type: 'notice', runId, message: 'Your plan changed — switched to its API key.' });
             continue;
           }
+          // The key was revoked (it's deleted on the server): delete it here too and carry on without one.
+          if (err instanceof oai.ProviderError && err.status === 401 && unsloth?.key && !ctx.dropKey && !unsloth.openai && !unsloth.grok) {
+            ctx.dropKey = true;
+            settings.update({ unslothKey: '', account: null });
+            ctx.unsloth = unsloth = settings.getOpenAI();
+            this.emit(chatId, { type: 'notice', runId, message: 'That key was revoked, so it was removed — continuing without one.' });
+            continue;
+          }
           // Too long for the model: compact to fit (harder each time) and try the step again.
           if (oai.isOverflow(err) && (ctx.overflows || 0) < 3) {
             ctx.overflows = (ctx.overflows || 0) + 1;
@@ -668,7 +678,7 @@ class AgentManager {
           const apiErr = err instanceof Anthropic.APIError || (err instanceof oai.ProviderError && err.status !== 0);
           // The shared server didn't answer (or its tunnel is gone): it may have a new address — follow it and retry.
           const gone = provider === 'unsloth' && !ctx.rehosted && (!apiErr || (err instanceof oai.ProviderError && [502, 503, 530].includes(err.status)));
-          if (gone && await require('./auth.cjs').rehost().catch(() => false)) {
+          if (gone && await require('./locator.cjs').lost().catch(() => null)) {
             ctx.rehosted = true;
             ctx.unsloth = unsloth = settings.getOpenAI();
             this.emit(chatId, { type: 'notice', runId, message: 'The Kestrel Code server moved — reconnecting…' });

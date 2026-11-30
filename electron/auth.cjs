@@ -52,16 +52,17 @@ async function handleUrl(raw) {
 // Pulls name, plan and today's usage from the server. Falls back to local tracking when the server has no account endpoint.
 async function refresh() {
   const { url, key } = settings.getUnsloth();
-  if (!url || !key) return null;
+  if (!url) return null;
   let base;
   try { base = oai.normalizeBase(url); } catch { return null; }
   try {
-    const res = await fetch(`${base}/kstrl/account`, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(`${base}/kstrl/account`, { headers: oai.headers(key), signal: AbortSignal.timeout(10000) });
     if (res.status === 401) {
-      const acct = settings.load().account || {};
-      // Automatic key revoked: ask for a new one (at most every 10 minutes, so a ban can't cause a loop).
-      if (acct.auto && Date.now() - lastReRegister > 600_000) { lastReRegister = Date.now(); settings.update({ unslothKey: '', account: null }); return ensureKey(); }
-      settings.update({ account: { ...acct, expired: true } }); notify(); return null;
+      // A revoked (deleted) key: delete it here too. Kestrel Code carries on without a key, as this install.
+      if (key) { settings.update({ unslothKey: '', account: null }); notify(); return refresh(); }
+      // An older Launch that still wants keys: get this install a Free key (at most every 10 minutes).
+      if (Date.now() - lastReRegister > 600_000) { lastReRegister = Date.now(); return ensureKey(); }
+      return null;
     }
     if (!res.ok) return null; // 404 etc.: the server doesn't do accounts — keep counting locally
     const j = await res.json();
@@ -71,7 +72,7 @@ async function refresh() {
     const usage = j.usage && Number.isFinite(+j.usage.used) && Number.isFinite(+j.usage.limit)
       ? { used: +j.usage.used, limit: +j.usage.limit, resetsAt: Number.isFinite(+j.usage.resetsAt) ? +j.usage.resetsAt : null }
       : null;
-    settings.update({ account: { name: String(j.name || prev.name || ''), email: String(j.email || prev.email || ''), plan: j.plan === 'max' ? 'max' : 'free', usage, source: 'server', auto: !!prev.auto, fetchedAt: Date.now(), expired: false } });
+    settings.update({ account: { name: String(j.name || prev.name || ''), email: String(j.email || prev.email || ''), plan: j.plan === 'max' ? 'max' : 'free', usage, source: 'server', auto: !key || !!prev.auto, fetchedAt: Date.now(), expired: false } });
     notify();
     return settings.load().account;
   } catch { return null; }
@@ -200,9 +201,8 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   const typed = String(url || '').trim();
   let apiUrl = typed || settings.getUnsloth().url;
   let found = false;
-  if (!apiUrl) apiUrl = await hosted() || '';  // the shared Kestrel Code server — no address to enter
-  if (!apiUrl) { apiUrl = await discover() || ''; found = !!apiUrl; } // or a Launch running on this PC
-  if (!apiUrl) return { ok: false, error: 'The Kestrel Code server isn\'t reachable right now. Check your internet connection and try again in a minute.', needsUrl: true };
+  if (!apiUrl) apiUrl = await require('./locator.cjs').locate() || '';  // whichever Launch Kestrel Code can find
+  if (!apiUrl) return { ok: false, error: 'Couldn\'t locate a Kestrel server. Kestrel Code keeps looking — make sure Launch is running on this PC or your network.', needsUrl: true };
   let base;
   try { base = oai.normalizeBase(apiUrl); } catch { return { ok: false, error: 'That server address isn\'t valid.', needsUrl: true }; }
   let installId = s.installId;
@@ -217,7 +217,7 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
     });
   } catch {
     // The shared server may have moved: look its address up again and retry once.
-    if (!typed && settings.getUnsloth().hosted && !account.retried && await rehost()) {
+    if (!typed && !account.retried && await require('./locator.cjs').lost()) {
       account.retried = true;
       try { return await account(kind, { name, email, password }); } finally { account.retried = false; }
     }
@@ -251,8 +251,22 @@ function logout() {
   }
   settings.update({ unslothKey: '', account: null });
   notify();
-  setTimeout(() => ensureKey().catch(() => {}), 500); // fall back to this install's automatic Free key
+  setTimeout(() => refresh().catch(() => {}), 500); // carry on without a key, as this install
   return true;
 }
 
-module.exports = { init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };
+// The account's own API keys (Settings → API): asked of the Kestrel server with the account's key.
+async function api(method, p, body) {
+  const { url, key } = settings.getUnsloth();
+  if (!url) throw new Error('Couldn’t locate a Kestrel server yet.');
+  if (!key || !settings.load().account || settings.load().account.auto) throw new Error('Log in to a Kestrel Code account to use the API.');
+  const res = await fetch(`${oai.normalizeBase(url)}/kstrl/api${p}`, {
+    method, headers: { ...oai.headers(key), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 404 && !j.error) throw new Error('This Kestrel server doesn’t offer the API yet (it needs Launch 0.9.9 or newer).');
+  if (!res.ok) throw new Error(j.error?.message || `Server error ${res.status}`);
+  return { ...j, base: oai.normalizeBase(url) };
+}
+
+module.exports = { api, init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };

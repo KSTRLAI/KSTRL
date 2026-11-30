@@ -92,6 +92,10 @@ function load() {
   for (const a of cache.automations || []) if (!MODES.some((m) => m.id === a.mode)) a.mode = 'build';
   if (Array.isArray(cache.enabledModels) && !cache.enabledModels.length) cache.enabledModels = null;
   for (const a of cache.automations || []) if (a.model === 'colossus-2.3' || a.model === 'colossus-2.2-uc') a.model = 'colossus-3';
+  if (!cache.installId) { cache.installId = require('node:crypto').randomUUID(); setTimeout(save, 0); }
+  require('./providers/openai-compat.cjs').setInstallId(cache.installId);
+  // 2.9: Flash effort is gone — fast mode does that job.
+  if (cache.effort === 'flash') { cache.effort = 'normal'; cache.fastMode = true; }
   // 2.4: the context window follows the model server's real limit unless the user picked a size themselves.
   if (!cache.ctxAuto) { if (cache.contextWindow === 12000) cache.contextWindow = -1; cache.ctxAuto = true; }
   return cache;
@@ -218,14 +222,18 @@ function isConfigured() {
   if (cache.provider === 'anthropic') return !!getApiKey();
   if (cache.provider === 'grok' || cache.provider === 'openai') return !!getOpenAI().key;
   const u = getUnsloth();
-  return !!u.url && !!u.key; // logged in (or a pasted API key)
+  return !!u.url; // a server was found (or set): no key needed — Launch knows this install
 }
+
+// Where the server search stands (from locator.cjs): { status: 'searching' | 'connected', url, via, name }
+let serverState = { status: 'searching' };
+function setServerState(st) { serverState = st; }
 
 function publicView() {
   load();
   const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, mcpServers: _m, ...rest } = cache;
   const un = getUnsloth();
-  return { ...rest, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
+  return { ...rest, server: { status: serverState.status, via: serverState.via || null, name: serverState.name || null }, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
 }
 
 function addRecent(folder) {
@@ -236,4 +244,4 @@ function addRecent(folder) {
   save();
 }
 
-module.exports = { seal, unseal, load, update, getApiKey, getUnsloth, getOpenAI, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };
+module.exports = { setServerState, seal, unseal, load, update, getApiKey, getUnsloth, getOpenAI, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };

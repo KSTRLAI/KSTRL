@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('kstrl', {
     onChanged: on('fs:changed'), onTree: on('fs:tree'),
   },
   shell: { reveal: invoke('shell:reveal'), openExternal: invoke('shell:openExternal') },
+  kapi: { get: invoke('kapi:get'), create: invoke('kapi:create'), remove: invoke('kapi:delete'), checkout: invoke('kapi:checkout') },
   cli: { status: invoke('cli:status'), install: invoke('cli:install'), onStep: on('cli:step') },
   projects: { forget: invoke('projects:forget'), reveal: invoke('projects:reveal'), trash: invoke('projects:trash') },
   agent: {

@@ -238,7 +238,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const efforts = info?.efforts || [];
   const parts = modelParts(info, settings);
   const label = parts.effort ? `${parts.name} ${parts.effort}` : parts.name;
-  const effort = efforts.find((e) => e.id === settings.effort) || efforts[1];
+  const effort = efforts.find((e) => e.id === settings.effort) || efforts.find((e) => e.id === 'normal') || efforts[0];
   const mode = MODES.some((m) => m.id === settings.mode) ? settings.mode : 'build';
   const modeDef = MODES.find((m) => m.id === mode);
   const usage = settings.usageToday;
@@ -576,7 +576,10 @@ const ChatView = forwardRef(function ChatView(props, ref) {
             ))}
           </div>
         </div>
-        <div className="home-foot">{settings.configured ? (settings.showTips !== false ? <Tip /> : null) : <button className="link" onClick={() => props.onConnect?.()}>Log in to start chatting →</button>}</div>
+        <div className="home-foot">{settings.configured ? (settings.showTips !== false ? <Tip /> : null)
+          : settings.provider === 'unsloth' || !settings.provider
+            ? <span className="locating"><Loader2 size={13} className="spin" /> Couldn’t locate server. Still looking — open Launch on this PC or your network.</span>
+            : <button className="link" onClick={() => props.onOpenSettings?.()}>Add your API key in Settings →</button>}</div>
         {popovers}
       </div>
     );

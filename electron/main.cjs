@@ -201,9 +201,13 @@ handle('skills:list', () => require('./skills.cjs').all(settings.load()));
 handle('auth:login', () => auth.login());
 handle('auth:logout', () => auth.logout());
 handle('auth:refresh', () => auth.refresh());
+handle('kapi:get', () => auth.api('GET', ''));
+handle('kapi:create', (name) => auth.api('POST', '/keys', { name: String(name || '').slice(0, 60) }));
+handle('kapi:delete', (prefix) => auth.api('DELETE', `/keys/${encodeURIComponent(String(prefix || ''))}`));
+handle('kapi:checkout', async (packs) => { const r = await auth.api('POST', '/checkout', { packs: Number(packs) || 1 }); if (/^https:\/\/checkout\.stripe\.com\//.test(r.url || '')) shell.openExternal(r.url); return r; });
 handle('auth:signup', (a) => auth.signup(a || {}));
 handle('auth:signin', (a) => auth.signin(a || {}));
-handle('auth:findLaunch', async () => ({ url: await auth.autoConnect(true) }));
+handle('auth:findLaunch', async () => ({ url: await require('./locator.cjs').locate() }));
 
 // kstrl://auth?… links from the website (login). Windows passes them in argv; macOS uses open-url.
 async function handleDeepLink(url) {
@@ -228,7 +232,7 @@ handle('settings:update', (patch) => {
   let r = settings.update(safe);
   send('settings:changed', r);
   if (typeof safe.unslothKey === 'string' && safe.unslothKey) auth.refresh().then(() => send('settings:changed', settings.publicView())).catch(() => {});
-  if ('unslothURL' in safe) auth.ensureKey();
+  if ('unslothURL' in safe || 'provider' in safe) require('./locator.cjs').locate().catch(() => {});
   if ('trayIcon' in patch) applyTray();
   if ('autoUpdate' in patch) updater.setAuto(patch.autoUpdate);
   return r;
@@ -329,7 +333,8 @@ else {
     auth.init(send);
     const startLink = linkFrom(process.argv);
     if (startLink) win.webContents.once('did-finish-load', () => handleDeepLink(startLink));
-    setTimeout(() => auth.autoConnect().catch(() => {}).then(() => auth.ensureKey()).then((got) => { if (!got) auth.refresh(); }), 2000);
+    // Find a Launch (this PC, the network, or the shared server) and keep looking until one answers.
+    require('./locator.cjs').init(() => { send('settings:changed', settings.publicView()); if (require('./locator.cjs').get().status === 'connected') auth.refresh().catch(() => {}); });
     setInterval(() => auth.refresh(), 10 * 60 * 1000);
     setInterval(() => auth.hosted().catch(() => {}), 30 * 60 * 1000);
     setTimeout(() => require('./cli-install.cjs').refresh(), 15000); // keep an installed kestrel command pointing at this version

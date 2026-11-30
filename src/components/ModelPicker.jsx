@@ -63,7 +63,7 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
   const [view, setView] = useState('models'); // models | effort | more
   const list = enabledModels(info, settings);
   const efforts = info?.efforts || [];
-  const effort = efforts.find((e) => e.id === settings.effort) || efforts[1];
+  const effort = efforts.find((e) => e.id === settings.effort) || efforts.find((e) => e.id === 'normal') || efforts[0];
   const plan = settings.mode === 'plan';
   const fast = !!settings.fastMode;
 

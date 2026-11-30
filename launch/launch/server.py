@@ -17,6 +17,34 @@ from .manager import COLOSSUS, Manager, read_map
 from .store import HOME, Store, credits, next_reset_ms
 
 UUID_RE = __import__("re").compile(r"^[0-9a-fA-F-]{32,36}$")
+BILLING = HOME / "billing.json"  # written by the Launch window: open access, Stripe key, usage packs
+
+
+def billing() -> dict:
+    try:
+        b = json.loads(BILLING.read_text())
+    except (OSError, ValueError):
+        b = {}
+    return {"open_access": b.get("open_access", True), "stripe_secret": (b.get("stripe_secret") or "").strip(),
+            "pack_credits": float(b.get("pack_credits") or 100000), "pack_cents": int(b.get("pack_cents") or 500),
+            "currency": (b.get("currency") or "usd").lower()}
+
+
+def stripe(method: str, path: str, secret: str, form: dict | None = None) -> dict:
+    import urllib.parse
+    import urllib.request
+    data = urllib.parse.urlencode(form).encode() if form else None
+    req = urllib.request.Request("https://api.stripe.com/v1/" + path, data=data, method=method,
+                                 headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:  # type: ignore[attr-defined]
+        try:
+            msg = json.loads(e.read()).get("error", {}).get("message")
+        except Exception:  # noqa: BLE001
+            msg = None
+        raise RuntimeError(msg or f"Stripe error {e.code}") from None
 
 
 def err(status: int, code: str, message: str) -> JSONResponse:
@@ -34,15 +62,48 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return req.headers["cf-connecting-ip"][:64]
         return host
 
-    def require_key(req: Request):
+    def require_key(req: Request, allow_install: bool = True):
         if not auth:
             return None, None
         h = req.headers.get("authorization", "")
         key = h[7:].strip() if h.lower().startswith("bearer ") else ""
-        row = store.lookup(key)
-        if not row:
-            return None, err(401, "invalid_key", "Invalid API key")
+        if key:
+            row = store.lookup(key)
+            if not row:
+                return None, err(401, "invalid_key", "This API key was revoked or doesn't exist.")
+            return row, None
+        # Kestrel Code without a key: it's identified by its install id and gets the Free plan.
+        install = req.headers.get("x-kestrel-install", "")
+        if allow_install and UUID_RE.match(install) and billing()["open_access"]:
+            ip = client_ip(req)
+            row = store.install(install, ip, allow_new=store.installs_since(86400, ip) < 20)
+            if row:
+                return row, None
+            return None, err(403, "blocked", "This install can't use this server right now.")
+        return None, err(401, "invalid_key", "Invalid API key")
+
+    def require_account(req: Request):
+        """The signed-in Kestrel Code account behind an app key (not an install, not an API key)."""
+        row, e = require_key(req, allow_install=False)
+        if e:
+            return None, e
+        if row is None or not row.get("user_id") or row.get("kind") == "api":
+            return None, err(403, "account_required", "Log in to a Kestrel Code account to use the API.")
         return row, None
+
+    def credit_paid(user_id: int | None = None, session: str | None = None):
+        """Credit any finished Stripe payments (checked with Stripe, credited exactly once)."""
+        b = billing()
+        if not b["stripe_secret"]:
+            return
+        rows = [r for r in store.pending_purchases(user_id) if not session or r["session"] == session]
+        for r in rows:
+            try:
+                s = stripe("GET", f"checkout/sessions/{r['session']}", b["stripe_secret"])
+            except Exception:  # noqa: BLE001
+                continue
+            if s.get("payment_status") == "paid":
+                store.mark_paid(r["session"])
 
     @app.get("/health")
     def health():
@@ -103,7 +164,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         row = store.by_install(install)
         if row and row["banned"]:
             return err(403, "banned", "This install is blocked")
-        if row and not row["revoked"] and row["secret"]:
+        if row and row["secret"]:
             return {"key": row["secret"], "plan": row["plan"]}
         ip = client_ip(req)
         if store.created_since(86400, ip) >= 3 or store.created_since(3600) >= 200:
@@ -174,8 +235,8 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
     @app.post("/v1/kstrl/auth/logout")
     def logout(req: Request):
         row, e = require_key(req)
-        if row is not None and row.get("user_id") and not row.get("slot"):  # old per-device keys; plan keys are shared by the account's devices
-            store.set(row["hash"], revoked=1)
+        if row is not None and row.get("user_id") and not row.get("slot") and row.get("kind") != "api":  # old per-device keys; plan keys are shared
+            store.delete(row["hash"])
         return Response(status_code=204)
 
     @app.get("/v1/kstrl/account")
@@ -185,11 +246,97 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return e
         if row is None:
             return {"name": "", "email": "", "plan": "max", "usage": {"used": 0, "limit": 50000, "resetsAt": next_reset_ms()}}
+        if row.get("kind") == "api":
+            return {"name": row["name"] or "", "email": row["email"] or "", "plan": "api", "credits": round(store.api_credits(row["user_id"]), 1)}
         out = {"name": row["name"] or "", "email": row["email"] or "", "plan": row["plan"],
                "usage": {"used": round(store.used(row["usage_id"]), 1), "limit": store.limit(row), "resetsAt": next_reset_ms()}}
         if row.get("standby") or (row.get("user_id") and not row.get("slot")):  # plan changed (or an old key): hand Kestrel Code the right key
             out["key"] = store.user_keys(row["user_id"], client_ip(req))[row["plan"] if row["plan"] in ("free", "max") else "free"]
         return out
+
+    # ---- the API: an account's own keys, paid for in advance ----
+    def api_view(row):
+        b = billing()
+        credit_paid(row["user_id"])
+        keys = [{"prefix": k["prefix"], "name": k["name"], "created": int(k["created_at"] * 1000), "used": round(k["used"], 1)} for k in store.api_keys(row["user_id"])]
+        return {"credits": round(store.api_credits(row["user_id"]), 1), "keys": keys,
+                "pack": {"credits": b["pack_credits"], "cents": b["pack_cents"], "currency": b["currency"]}, "canBuy": bool(b["stripe_secret"])}
+
+    @app.get("/v1/kstrl/api")
+    def api_get(req: Request):
+        row, e = require_account(req)
+        return e or api_view(row)
+
+    @app.post("/v1/kstrl/api/keys")
+    async def api_create(req: Request):
+        row, e = require_account(req)
+        if e:
+            return e
+        if store.api_credits(row["user_id"]) <= 0:
+            return err(402, "no_credits", "Buy API usage first — keys only work while there's a balance.")
+        try:
+            body = await req.json()
+        except Exception:
+            body = {}
+        if len(store.api_keys(row["user_id"])) >= 20:
+            return err(400, "too_many", "You can have up to 20 API keys. Delete one first.")
+        name = str(body.get("name", "")).strip()[:60] or "API key"
+        key = store.create_api_key(row["user_id"], name, client_ip(req))
+        return {"key": key, **api_view(row)}
+
+    @app.delete("/v1/kstrl/api/keys/{prefix}")
+    def api_delete(prefix: str, req: Request):
+        row, e = require_account(req)
+        if e:
+            return e
+        if not store.delete_api_key(row["user_id"], prefix):
+            return err(404, "not_found", "No such key")
+        return api_view(row)
+
+    @app.post("/v1/kstrl/api/checkout")
+    async def api_checkout(req: Request):
+        row, e = require_account(req)
+        if e:
+            return e
+        b = billing()
+        if not b["stripe_secret"]:
+            return err(503, "billing_off", "Buying API usage isn't set up on this server yet.")
+        try:
+            body = await req.json()
+        except Exception:
+            body = {}
+        packs = max(1, min(50, int(body.get("packs") or 1)))
+        proto = req.headers.get("x-forwarded-proto") or req.url.scheme
+        base = f"{proto}://{req.headers.get('host') or req.url.netloc}"
+        try:
+            s = await asyncio.to_thread(stripe, "POST", "checkout/sessions", b["stripe_secret"], {
+                "mode": "payment",
+                "success_url": base + "/billing/done?session_id={CHECKOUT_SESSION_ID}",
+                "cancel_url": base + "/billing/done?cancelled=1",
+                "client_reference_id": str(row["user_id"]),
+                **({"customer_email": row["email"]} if row.get("email") else {}),
+                "line_items[0][quantity]": str(packs),
+                "line_items[0][price_data][currency]": b["currency"],
+                "line_items[0][price_data][unit_amount]": str(b["pack_cents"]),
+                "line_items[0][price_data][product_data][name]": f"Kestrel API usage ({int(b['pack_credits']):,} credits)",
+            })
+        except Exception as ex:  # noqa: BLE001
+            return err(502, "stripe_error", f"Couldn't start the payment: {ex}")
+        store.add_purchase(s["id"], row["user_id"], b["pack_credits"] * packs, b["pack_cents"] * packs)
+        return {"url": s["url"]}
+
+    @app.get("/billing/done")
+    async def billing_done(req: Request):
+        sid = req.query_params.get("session_id", "")
+        ok = False
+        if sid:
+            await asyncio.to_thread(credit_paid, None, sid)
+            r = store.db.execute("SELECT paid FROM purchases WHERE session=?", (sid,)).fetchone()
+            ok = bool(r and r["paid"])
+        title = "Payment received" if ok else "Payment not finished" if req.query_params.get("cancelled") else "Checking your payment…"
+        note = "Your API usage is ready. Go back to Kestrel Code." if ok else "Nothing was charged. You can try again from Kestrel Code." if req.query_params.get("cancelled") else "It can take a moment — reopen Settings → API in Kestrel Code."
+        return Response(f"<!doctype html><meta charset=utf-8><title>Kestrel Code</title><body style='font-family:system-ui;background:#141414;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{title}</h2><p style='color:#999'>{note}</p></div>",
+                        media_type="text/html")
 
     crash_count: dict[str, list[float]] = {}
 
@@ -218,7 +365,10 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         if row is not None and row.get("standby"):
             return err(403, "plan_key_changed", f"This account is on the {'MAX' if row['plan'] == 'max' else 'Free'} plan now, so this key is "
                        "paused. Kestrel Code switches to the right key by itself — send your message again.")
-        if row is not None and store.used(row["usage_id"]) >= store.limit(row):
+        if row is not None and row.get("kind") == "api":
+            if store.api_credits(row["user_id"]) <= 0:
+                return err(402, "no_credits", "This account's API balance is used up. Buy more usage in Kestrel Code → Settings → API.")
+        elif row is not None and store.used(row["usage_id"]) >= store.limit(row):
             return err(429, "usage_limit", "Daily usage limit reached")
         try:
             body = await req.json()
@@ -273,7 +423,10 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
 
         def bill(ev):
             if row is not None:
-                store.add_usage(row["usage_id"], credits(ev["prompt_tokens"], ev["completion_tokens"], kmodel, mode))
+                c = credits(ev["prompt_tokens"], ev["completion_tokens"], kmodel, mode)
+                store.add_usage(row["usage_id"], c)
+                if row.get("kind") == "api":
+                    store.add_api_credits(row["user_id"], -c)
 
         def chunk(delta, finish=None):
             return "data: " + json.dumps({"id": cid, "object": "chat.completion.chunk", "created": created, "model": model_name,
