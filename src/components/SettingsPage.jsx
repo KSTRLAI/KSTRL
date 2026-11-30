@@ -44,13 +44,14 @@ function Stepper({ value, min, max, onChange, suffix = '' }) {
 function CliControl() {
   const [st, setSt] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.cli?.status().then(setSt).catch(() => {}); }, []);
+  const [step, setStep] = useState('');
+  useEffect(() => { api.cli?.status().then(setSt).catch(() => {}); return api.cli?.onStep?.(setStep); }, []);
   if (!api.cli) return null;
-  const go = async () => { setBusy(true); try { const r = await api.cli.install(); setSt({ ...r, done: true }); } catch (e) { setSt({ error: String(e.message || e) }); } setBusy(false); };
+  const go = async () => { setBusy(true); setStep(''); try { const r = await api.cli.install(); setSt({ ...r, done: true }); } catch (e) { setSt({ error: String(e.message || e) }); } setBusy(false); };
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      {st?.error ? <span className="set-error" style={{ fontSize: 12.5 }}>{st.error}</span> : st?.done ? <span className="set-note">{st.note}</span> : st?.installed ? <span className="status-ok"><CircleCheck size={13} /> Installed</span> : null}
-      <button className={'btn' + (st?.installed ? '' : ' grad')} disabled={busy} onClick={go}>{busy ? <Loader2 size={13} className="spin" /> : <Terminal size={13} />} {st?.installed ? 'Reinstall' : 'Install kestrel command'}</button>
+      {busy && step ? <span className="set-note">{step}</span> : st?.error ? <span className="set-error" style={{ fontSize: 12.5 }}>{st.error}</span> : st?.done ? <span className="set-note">{st.note}</span> : st?.installed ? <span className="status-ok"><CircleCheck size={13} /> Installed</span> : null}
+      <button className={'btn' + (st?.installed ? '' : ' grad')} disabled={busy} onClick={go}>{busy ? <Loader2 size={13} className="spin" /> : <Terminal size={13} />} {st?.installed ? 'Reinstall' : st?.stale ? 'Repair kestrel command' : 'Install kestrel command'}</button>
     </div>
   );
 }

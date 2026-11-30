@@ -142,11 +142,25 @@ async function serverUrl(cfg) {
 
 // ---------- input helpers ----------
 let rl = null;
-const ask = (q) => new Promise((res) => rl.question(q, res));
+let IN = process.stdin;
+// Kestrel Code's own runtime on Windows is a windowed app: its stdin may not be the console. Read the console directly then.
+function consoleInput() {
+  if (process.stdin.isTTY || process.platform !== 'win32') return process.stdin;
+  try {
+    const tty = require('node:tty');
+    const fd = fs.openSync('CONIN$', 'r+');
+    if (tty.isatty(fd)) return new tty.ReadStream(fd);
+  } catch {}
+  return process.stdin;
+}
+const ask = (q) => new Promise((res) => {
+  try { rl.question(q, res); }
+  catch { line(gray('\n  Input closed — bye.')); process.exit(0); }
+});
 function askHidden(q) {
   return new Promise((res) => {
     out(q);
-    const stdin = process.stdin; let buf = '';
+    const stdin = IN; let buf = '';
     const was = stdin.isRaw; if (stdin.isTTY) stdin.setRawMode(true);
     rl.pause();
     const on = (d) => {
@@ -162,24 +176,24 @@ function askHidden(q) {
 }
 function choose(title, items, fallback = 0) { // arrow-key menu; returns index
   return new Promise((res) => {
-    if (!process.stdin.isTTY) return res(fallback);
+    if (!IN.isTTY) return res(fallback);
     let sel = 0;
     const draw = (first) => {
       if (!first) out(`\x1b[${items.length}A`);
       items.forEach(([t, d], i) => out(`\x1b[2K ${i === sel ? blue('❯') : ' '} ${dim(i + 1 + '.')} ${i === sel ? soft(t) : t}${d ? gray(' · ' + d) : ''}\n`));
     };
     line(title); line(); draw(true);
-    rl.pause(); process.stdin.setRawMode(true);
+    rl.pause(); IN.setRawMode(true);
     const on = (d) => {
       const k = d.toString();
       if (k === '\u001b[A') sel = (sel + items.length - 1) % items.length;
       else if (k === '\u001b[B') sel = (sel + 1) % items.length;
       else if (/^[1-9]$/.test(k) && +k <= items.length) sel = +k - 1;
-      else if (k === '\r' || k === '\n') { process.stdin.off('data', on); process.stdin.setRawMode(false); rl.resume(); line(); return res(sel); }
-      else if (k === '\u0003' || k === '\u001b') { process.stdin.setRawMode(false); out('\n'); process.exit(130); }
+      else if (k === '\r' || k === '\n') { IN.off('data', on); IN.setRawMode(false); rl.resume(); line(); return res(sel); }
+      else if (k === '\u0003' || k === '\u001b') { IN.setRawMode(false); out('\n'); process.exit(130); }
       draw(false);
     };
-    process.stdin.on('data', on);
+    IN.on('data', on);
   });
 }
 
@@ -257,7 +271,7 @@ const ACTIONS = new Set(['write_file', 'edit_file', 'run_command']);
 let allowAll = process.argv.includes('--yes') || process.argv.includes('-y');
 async function approve(desc) {
   if (allowAll) return true;
-  if (!process.stdin.isTTY) return false;
+  if (!IN.isTTY) return false;
   const a = (await ask(`  ${amber('?')} ${desc}  ${dim('[y]es / [n]o / [a]lways')} `)).trim().toLowerCase();
   if (a === 'a' || a === 'always') { allowAll = true; return true; }
   return a === 'y' || a === 'yes' || a === '';
@@ -415,7 +429,10 @@ async function main() {
   if (argv.includes('--help') || argv.includes('-h')) {
     return line(`\n  ${bold('kestrel')}                 start a session in this folder\n  ${bold('kestrel -p "…"')}          answer once and exit\n  ${bold('kestrel --yes')}           don't ask before edits and commands\n  ${bold('kestrel login')} / ${bold('logout')}   manage your key\n`);
   }
-  rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
+  IN = consoleInput();
+  rl = readline.createInterface({ input: IN, output: process.stdout, terminal: !!IN.isTTY });
+  let closed = false;
+  rl.on('close', () => { closed = true; });
   const cfg = loadCfg();
   if (process.env.KESTREL_API_KEY) cfg.key = process.env.KESTREL_API_KEY;
   if (argv[0] === 'logout') { delete cfg.key; delete cfg.account; saveCfg(cfg); line('Logged out.'); return rl.close(); }
@@ -455,5 +472,5 @@ async function main() {
   rl.close();
 }
 
-if (require.main === module) main().catch((e) => { line(red('✗ ' + (e.stack || e))); process.exit(1); });
+if (require.main === module) main().catch((e) => { line(red('✗ ' + (e.code === 'ERR_USE_AFTER_CLOSE' ? 'The terminal closed the input.' : e.message || e))); if (process.env.KESTREL_DEBUG) line(gray(e.stack || '')); process.exit(1); });
 module.exports = { bigWord, sprite, MASCOT, welcome };

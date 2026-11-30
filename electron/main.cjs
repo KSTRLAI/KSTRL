@@ -280,7 +280,7 @@ handle('agent:stop', (chatId) => agent.stop(chatId));
 handle('agent:compact', (chatId) => agent.compactNow(chatId));
 handle('agent:title', (text) => agent.title(text));
 handle('cli:status', () => require('./cli-install.cjs').status());
-handle('cli:install', () => require('./cli-install.cjs').install());
+handle('cli:install', () => require('./cli-install.cjs').install((t) => send('cli:step', t)));
 handle('agent:reset', (chatId) => agent.reset(chatId));
 handle('agent:approve', (id, ok) => agent.resolveApproval(id, ok));
 handle('agent:revert', (runId) => agent.revert(runId));
@@ -332,6 +332,7 @@ else {
     setTimeout(() => auth.autoConnect().catch(() => {}).then(() => auth.ensureKey()).then((got) => { if (!got) auth.refresh(); }), 2000);
     setInterval(() => auth.refresh(), 10 * 60 * 1000);
     setInterval(() => auth.hosted().catch(() => {}), 30 * 60 * 1000);
+    setTimeout(() => require('./cli-install.cjs').refresh(), 15000); // keep an installed kestrel command pointing at this version
     updater.init(send);
     applyTray();
   });
