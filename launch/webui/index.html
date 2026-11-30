@@ -215,12 +215,57 @@ th { font-size: 12.5px; padding: 12px 16px; } td { padding: 14px 16px; font-size
 .grad > * { position: relative; }
 .grad:hover { filter: brightness(1.12); }
 .bar > div { background: linear-gradient(90deg, #2f5fe8, #9db4ff); }
+
+/* ===== Kestrel Code look: flat grays, grainy blue key buttons, no glass ===== */
+:root { --bg: #141414; --side: #181818; --line: #262626; --border: #2f2f2f; --text: #e8e8e8; --text-2: #a6a6a6; --text-3: #787878; --blue: #1d50d4;
+  --grain-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncG type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncB type='linear' slope='2' intercept='-.5'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body { background: #141414; }
+.titlebar { background: #141414; border-bottom-color: #222; }
+.toolbar { background: #141414; border-bottom-color: #222; }
+.side { background: #181818; border-right: 1px solid #222; }
+.main { background: #141414; }
+.nav button { border-radius: 8px; color: #cfcfcf; }
+.nav button:hover { background: #202020; }
+.nav button.on { background: #232323; color: #fff; }
+.card { background: #1a1a1a; border: 1px solid #262626; box-shadow: none; }
+.row + .row, .row { border-color: #242424; }
+th { background: transparent; color: #8c8c8c; border-color: #242424; } td { border-color: #242424; }
+.btn { background: #222; border: 1px solid #2f2f2f; color: #e8e8e8; box-shadow: none; }
+.btn:hover { background: #2a2a2a; }
+.btn.ghost { background: transparent; border-color: transparent; }
+.btn.ghost:hover { background: #222; }
+.btn.light { background: #ececec; border-color: #ececec; color: #111; }
+.btn.light:hover { background: #fff; }
+.input { background: #1b1b1b; border: 1px solid #2c2c2c; }
+.input:focus { border-color: #3868f0; }
+.grad { position: relative; overflow: hidden; background: var(--blue) !important; border: 1px solid #1a49c2 !important; box-shadow: none !important; color: #fff !important; }
+.grad::before { content: ''; position: absolute; inset: 0; background: var(--grain-fine) !important; background-size: 110px !important; opacity: .8 !important; mix-blend-mode: overlay; pointer-events: none; border-radius: inherit; }
+.grad:hover { filter: brightness(1.08); }
+.toggle { background: #333; box-shadow: none; }
+.toggle.on { background-color: var(--blue); background-image: var(--grain-fine); background-size: 110px; background-blend-mode: overlay; }
+.seg { background: #1b1b1b; border-color: #2a2a2a; } .seg button.on { background: #2a2a2a; color: #fff; box-shadow: none; }
+.srv-pill { box-shadow: none; } .srv-pill .d { box-shadow: none; }
+.srv-pill.off { background: #1b1b1b; border-color: #2a2a2a; }
+.pop { background: #1f1f1f; border: 1px solid #2e2e2e; box-shadow: 0 16px 40px -14px rgba(0,0,0,.7); }
+.pop button:hover, .pop button.sel { background: #2a2a2a; }
+.modal { background: #1c1c1c; border: 1px solid #2c2c2c; box-shadow: 0 20px 50px -16px rgba(0,0,0,.75); }
+.overlay { background: rgba(0,0,0,.55); }
+.composer { background: #1b1b1b; border: 1px solid #2a2a2a; box-shadow: none; }
+.bubble { background: #222; }
+.log { background: #111; border-color: #222; }
+.bar > div { background: var(--blue); background-image: var(--grain-fine); background-size: 110px; background-blend-mode: overlay; }
+.toast { background: #222; border: 1px solid #2f2f2f; box-shadow: 0 12px 30px -10px rgba(0,0,0,.7); }
+.gs { background: #1b1b1b; border: 1px solid #262626; box-shadow: none; }
+.avatar { background: #cccccc; color: #555; }
+::-webkit-scrollbar-thumb { background: #2c2c2c; background-clip: padding-box; border: 2px solid transparent; }
+.brand span { letter-spacing: 0 !important; font-weight: 650; font-size: 14.5px !important; }
 </style>
 </head>
 <body>
 <div class="app">
   <div class="titlebar">
-    <div class="brand"><img src="/icon.png" alt=""><span>LAUNCH</span></div>
+    <div class="brand"><img src="/icon.png" alt=""><span>Launch</span></div>
     <div class="menus" id="menus"><button data-menu="file">File</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div>
   </div>
   <div class="toolbar">
@@ -431,7 +476,7 @@ function shareRows() {
   return `
     <div class="row"><div class="txt"><div class="t">Kestrel Code server</div><div class="d">Make this the server every copy of Kestrel Code uses: sign-up, API keys and chats all come here, and nobody needs Launch on their PC. Launch publishes this server's public address to the Kestrel Code releases page and updates it whenever it changes.</div></div>
       <button class="toggle ${on ? 'on' : ''}" data-act="share-toggle"></button></div>
-    ${on ? `<div class="row"><div class="txt"><div class="t">GitHub token</div><div class="d">${c.has_gh_token ? 'Saved — paste to replace.' : 'A fine-grained token for <span class="mono">${esc(c.share_repo || 'KSTRLAI/KSTRL')}</span> with Contents: Read and write (github.com → Settings → Developer settings → Fine-grained tokens). It stays on this PC.'}</div></div><input class="input w-md mono" id="sh-token" type="password" placeholder="${c.has_gh_token ? '••••••••' : 'github_pat_…'}"><button class="btn light sm" data-act="share-save">Save</button></div>` : ''}
+    ${on ? `<div class="row"><div class="txt"><div class="t">GitHub token</div><div class="d">${c.has_gh_token ? 'Saved — paste to replace.' : `A fine-grained token for <span class="mono">${esc(c.share_repo || 'KSTRLAI/KSTRL')}</span> with Contents: Read and write (github.com → Settings → Developer settings → Fine-grained tokens). It stays on this PC.`}</div></div><input class="input w-md mono" id="sh-token" type="password" placeholder="${c.has_gh_token ? '••••••••' : 'github_pat_…'}"><button class="btn light sm" data-act="share-save">Save</button></div>` : ''}
     ${st ? `<div class="row"><div class="txt"><div class="d">${st}</div></div>${on && c.has_gh_token && S.tunnel.url && !sh.busy ? '<button class="btn sm" data-act="share-now">Share again</button>' : ''}</div>` : ''}`;
 }
 function md(text) {

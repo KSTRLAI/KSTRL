@@ -1,7 +1,7 @@
 {
   "name": "kstrl",
   "productName": "Kestrel Code",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Kestrel Code — the AI coding environment powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
@@ -53,6 +53,7 @@
     "files": [
       "dist/**",
       "electron/**",
+      "cli/**",
       "package.json",
       "!node_modules/node-pty/build/**",
       "!node_modules/node-pty/deps/**",
@@ -91,7 +92,8 @@
       "artifactName": "Kestrel-Code-Setup.${ext}"
     },
     "asarUnpack": [
-      "node_modules/node-pty/**"
+      "node_modules/node-pty/**",
+      "cli/**"
     ],
     "npmRebuild": false,
     "portable": {

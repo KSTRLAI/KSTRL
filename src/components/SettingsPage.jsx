@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
-  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks,
-} from 'lucide-react';
+  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal } from 'lucide-react';
 
 const api = window.kstrl;
 const SITE = 'https://kstrlsi.base44.app/';
@@ -38,6 +37,20 @@ function Stepper({ value, min, max, onChange, suffix = '' }) {
       <button className="icon-btn" onClick={() => onChange(Math.max(min, value - 1))}><Minus size={13} /></button>
       <span className="mono">{value}{suffix}</span>
       <button className="icon-btn" onClick={() => onChange(Math.min(max, value + 1))}><Plus size={13} /></button>
+    </div>
+  );
+}
+
+function CliControl() {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.cli?.status().then(setSt).catch(() => {}); }, []);
+  if (!api.cli) return null;
+  const go = async () => { setBusy(true); try { const r = await api.cli.install(); setSt({ ...r, done: true }); } catch (e) { setSt({ error: String(e.message || e) }); } setBusy(false); };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {st?.error ? <span className="set-error" style={{ fontSize: 12.5 }}>{st.error}</span> : st?.done ? <span className="set-note">{st.note}</span> : st?.installed ? <span className="status-ok"><CircleCheck size={13} /> Installed</span> : null}
+      <button className={'btn' + (st?.installed ? '' : ' grad')} disabled={busy} onClick={go}>{busy ? <Loader2 size={13} className="spin" /> : <Terminal size={13} />} {st?.installed ? 'Reinstall' : 'Install kestrel command'}</button>
     </div>
   );
 }
@@ -207,6 +220,9 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
         : <button className="btn light" onClick={() => onLogin?.()}>Log In</button> },
       { t: 'Plan', d: settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Kestrel Free', c: <button className="btn" onClick={() => setTab('plan')}>Manage</button> },
       { t: 'Upgrade to Kestrel MAX', d: '20× the daily usage of Free, Max effort on every model and early access to new models.', c: <button className="btn grad" onClick={() => api.shell.openExternal(SITE)}><ArrowUpCircle size={13} /> Upgrade</button> },
+    ] },
+    { tab: 'general', title: 'Command line', rows: [
+      { t: 'Kestrel in your terminal', d: 'Run kestrel in any folder to work with Kestrel from the command line. Uses Kestrel Code’s own runtime, so nothing else to install.', c: <CliControl /> },
     ] },
     { tab: 'general', title: 'Startup', rows: [
       { t: 'Tips', d: 'Show rotating tips on the empty screen', c: <Toggle on={settings.showTips !== false} onChange={set('showTips')} /> },

@@ -22,6 +22,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pyinstaller
+      - name: Check the window's script
+        shell: bash
+        working-directory: launch
+        run: |
+          python -c "import re,io; s=io.open('webui/index.html',encoding='utf-8').read(); io.open('ui-check.js','w',encoding='utf-8').write('\n'.join(re.findall(r'<script>([\s\S]*?)</script>', s)))"
+          node --check ui-check.js
+          rm ui-check.js
       - name: Build Launch.exe
         shell: bash
         working-directory: launch

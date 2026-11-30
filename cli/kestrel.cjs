@@ -1,0 +1,418 @@
+#!/usr/bin/env node
+// Kestrel Code in the terminal: a coding agent that reads, searches and edits the files in the current folder and
+// runs commands (it asks first). It talks to the same Kestrel Code server as the app (Launch), with its own key.
+//
+//   kestrel                 start a session in this folder
+//   kestrel -p "question"   answer once and exit (no file changes or commands unless --yes)
+//   kestrel --yes           don't ask before edits and commands
+//   kestrel login | logout | --version | --help
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const readline = require('node:readline');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+
+const VERSION = process.env.KESTREL_VERSION || (() => { try { return require('../package.json').version; } catch { return 'dev'; } })();
+const CFG_DIR = path.join(os.homedir(), '.kestrel');
+const CFG_FILE = path.join(CFG_DIR, 'config.json');
+const POINTER = 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json';
+const MODELS = [['colossus-2.1', 'Colossus 2.1', 'Fast, everyday coding'], ['colossus-2.2', 'Colossus 2.2', 'Stronger coding and reasoning'], ['colossus-3', 'Colossus 3', 'The flagship · uses 4× usage']];
+
+// ---------- colours ----------
+const tty = process.stdout.isTTY && !process.env.NO_COLOR;
+const rgb = (r, g, b) => (s) => (tty ? `\x1b[38;2;${r};${g};${b}m${s}\x1b[39m` : String(s));
+const blue = rgb(74, 128, 255), deep = rgb(29, 80, 212), shade = rgb(22, 46, 110), soft = rgb(160, 186, 255);
+const dim = (s) => (tty ? `\x1b[2m${s}\x1b[22m` : String(s));
+const bold = (s) => (tty ? `\x1b[1m${s}\x1b[22m` : String(s));
+const red = rgb(255, 110, 110), green = rgb(110, 220, 150), amber = rgb(240, 180, 90), gray = rgb(140, 140, 140);
+const out = (s = '') => process.stdout.write(s);
+const line = (s = '') => out(s + '\n');
+
+// ---------- the title: KESTREL / CODE in blocky blue letters with a shadow ----------
+const FONT = {
+  K: ['#..#', '#.#.', '##..', '#.#.', '#..#'], E: ['####', '#...', '###.', '#...', '####'], S: ['.###', '#...', '.##.', '...#', '###.'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..'], R: ['###.', '#..#', '###.', '#.#.', '#..#'], L: ['#...', '#...', '#...', '#...', '####'],
+  C: ['.###', '#...', '#...', '#...', '.###'], O: ['.##.', '#..#', '#..#', '#..#', '.##.'], D: ['###.', '#..#', '#..#', '#..#', '###.'],
+};
+function bigWord(word) {
+  const rows = [0, 1, 2, 3, 4].map((r) => word.split('').map((ch) => FONT[ch][r] + '.').join(''));
+  const H = rows.length + 1, W = rows[0].length + 1;
+  const on = (r, c) => r >= 0 && c >= 0 && r < rows.length && c < rows[0].length && rows[r][c] === '#';
+  const lines = [];
+  for (let r = 0; r < H; r++) {
+    let s = '';
+    for (let c = 0; c < W; c++) s += on(r, c) ? blue('██') : on(r - 1, c - 1) ? shade('██') : '  ';
+    lines.push(s);
+  }
+  return lines;
+}
+
+// ---------- the mascot: a little cog with the Kestrel eyes ----------
+const MASCOT = ['..##....##..', '.##########.', '###.####.###', '###.####.###', '.##########.', '..##....##..'];
+function sprite(px) { // one '██' per pixel: square in a terminal
+  return px.map((row) => row.split('').map((p) => (p === '#' ? blue('██') : '  ')).join(''));
+}
+
+function welcome(cfg) {
+  const cols = process.stdout.columns || 80;
+  line();
+  const box = '✱ Welcome to ' + 'Kestrel Code';
+  line('  ' + deep('╭' + '─'.repeat(box.length + 4) + '╮'));
+  line('  ' + deep('│') + '  ' + blue('✱') + ' Welcome to ' + bold('Kestrel Code') + '  ' + deep('│'));
+  line('  ' + deep('╰' + '─'.repeat(box.length + 4) + '╯'));
+  line();
+  if (cols >= 76) {
+    for (const l of bigWord('KESTREL')) line('  ' + l);
+    line();
+    for (const l of bigWord('CODE')) line('  ' + l);
+  } else line('  ' + bold(blue('KESTREL CODE')));
+  line();
+  const m = sprite(MASCOT);
+  const info = [
+    dim(`v${VERSION}`) + '  ' + gray(cfg.account?.email || (cfg.key ? 'API key' : 'not logged in')) + (cfg.account?.plan ? gray(` · ${cfg.account.plan === 'max' ? 'Kestrel MAX' : 'Free'}`) : ''),
+    gray(shortPath(process.cwd())),
+    gray(`${(MODELS.find((x) => x[0] === cfg.model) || MODELS[1])[1]} · /help for commands`),
+  ];
+  for (let i = 0; i < m.length; i++) line('  ' + m[i] + '    ' + (info[i - 1] || ''));
+  line();
+}
+const shortPath = (p) => (p.startsWith(os.homedir()) ? '~' + p.slice(os.homedir().length) : p);
+
+// ---------- config ----------
+function loadCfg() { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch { return {}; } }
+function saveCfg(c) { fs.mkdirSync(CFG_DIR, { recursive: true }); fs.writeFileSync(CFG_FILE, JSON.stringify(c, null, 2), { mode: 0o600 }); }
+const base = (u) => { let s = String(u || '').trim().replace(/\/+$/, ''); if (!/\/v1$/.test(s)) s += '/v1'; return s; };
+
+async function serverUrl(cfg) {
+  if (process.env.KESTREL_URL) return base(process.env.KESTREL_URL);
+  if (cfg.url) return base(cfg.url);
+  try { // the shared Kestrel Code server
+    const r = await fetch(POINTER, { signal: AbortSignal.timeout(8000) });
+    if (r.ok) { const j = await r.json(); if (/^https:\/\//.test(j.url || '')) return base(j.url); }
+  } catch {}
+  try { // a Launch on this computer
+    const r = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(2000) });
+    if (r.ok && (await r.json()).launch) return 'http://127.0.0.1:8000/v1';
+  } catch {}
+  return null;
+}
+
+// ---------- input helpers ----------
+let rl = null;
+const ask = (q) => new Promise((res) => rl.question(q, res));
+function askHidden(q) {
+  return new Promise((res) => {
+    out(q);
+    const stdin = process.stdin; let buf = '';
+    const was = stdin.isRaw; if (stdin.isTTY) stdin.setRawMode(true);
+    rl.pause();
+    const on = (d) => {
+      for (const ch of d.toString('utf8')) {
+        if (ch === '\r' || ch === '\n') { stdin.off('data', on); if (stdin.isTTY) stdin.setRawMode(was); out('\n'); rl.resume(); return res(buf); }
+        if (ch === '\u0003') { out('\n'); process.exit(130); }
+        if (ch === '\u007f' || ch === '\b') { buf = buf.slice(0, -1); continue; }
+        buf += ch;
+      }
+    };
+    stdin.on('data', on);
+  });
+}
+function choose(title, items, fallback = 0) { // arrow-key menu; returns index
+  return new Promise((res) => {
+    if (!process.stdin.isTTY) return res(fallback);
+    let sel = 0;
+    const draw = (first) => {
+      if (!first) out(`\x1b[${items.length}A`);
+      items.forEach(([t, d], i) => out(`\x1b[2K ${i === sel ? blue('❯') : ' '} ${dim(i + 1 + '.')} ${i === sel ? soft(t) : t}${d ? gray(' · ' + d) : ''}\n`));
+    };
+    line(title); line(); draw(true);
+    rl.pause(); process.stdin.setRawMode(true);
+    const on = (d) => {
+      const k = d.toString();
+      if (k === '\u001b[A') sel = (sel + items.length - 1) % items.length;
+      else if (k === '\u001b[B') sel = (sel + 1) % items.length;
+      else if (/^[1-9]$/.test(k) && +k <= items.length) sel = +k - 1;
+      else if (k === '\r' || k === '\n') { process.stdin.off('data', on); process.stdin.setRawMode(false); rl.resume(); line(); return res(sel); }
+      else if (k === '\u0003' || k === '\u001b') { process.stdin.setRawMode(false); out('\n'); process.exit(130); }
+      draw(false);
+    };
+    process.stdin.on('data', on);
+  });
+}
+
+// ---------- login ----------
+async function login(cfg) {
+  const url = await serverUrl(cfg);
+  line(`Kestrel Code can be used with your ${bold('Kestrel Code account')} or with a key for this computer.`); line();
+  const pick = await choose('Select login method:', [
+    ['Kestrel Code account', 'email and password, same as the app'],
+    ['Create an account', 'Free plan included'],
+    ['Free key for this computer', 'no account needed'],
+    ['API key', 'from Launch, or your own server'],
+  ], 2); // not a terminal (scripts): take a free key
+  try {
+    if (pick === 3) {
+      const key = (await askHidden('API key: ')).trim();
+      const u = (await ask(`Server address ${dim('(Enter for ' + (url || 'none found') + ')')}: `)).trim();
+      if (!key) throw new Error('No key entered.');
+      Object.assign(cfg, { key, url: u || cfg.url || '', account: null });
+    } else {
+      if (!url) throw new Error('The Kestrel Code server isn’t reachable. Check your internet, or set KESTREL_URL to your Launch address.');
+      if (!cfg.installId) cfg.installId = crypto.randomUUID();
+      let j;
+      if (pick === 2) {
+        j = await post(url, '/kstrl/register', { install_id: cfg.installId, platform: process.platform, version: VERSION, client: 'cli' });
+      } else {
+        const name = pick === 1 ? (await ask('Name: ')).trim() : '';
+        const email = (await ask('Email: ')).trim();
+        const password = await askHidden('Password: ');
+        j = await post(url, pick === 1 ? '/kstrl/auth/signup' : '/kstrl/auth/login', { name, email, password, install_id: cfg.installId });
+      }
+      if (!j?.key) throw new Error('The server didn’t send a key.');
+      Object.assign(cfg, { key: j.key, account: { email: j.email || '', name: j.name || '', plan: j.plan === 'max' ? 'max' : 'free' } });
+    }
+    saveCfg(cfg);
+    line(green('✓ ') + (cfg.account?.email ? `Logged in as ${cfg.account.email}` : 'Key saved') + gray(` (${CFG_FILE})`));
+    line();
+    return true;
+  } catch (e) { line(red('✗ ' + e.message)); line(); return false; }
+}
+async function post(url, p, body) {
+  const r = await fetch(url + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || j.error || `Server error ${r.status}`);
+  return j;
+}
+
+// ---------- tools ----------
+const IGNORE = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.venv', 'venv', '__pycache__', '.cache', 'target', '.idea', '.vscode']);
+const ROOT = process.cwd();
+function inside(p) {
+  const full = path.resolve(ROOT, String(p || '.'));
+  if (full !== ROOT && !full.startsWith(ROOT + path.sep)) throw new Error(`${p} is outside this folder.`);
+  return full;
+}
+function walk(dir, limit = 2000, acc = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (acc.length >= limit) break;
+    if (IGNORE.has(e.name) || (e.name.startsWith('.') && e.name !== '.github')) continue;
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) walk(f, limit, acc); else acc.push(path.relative(ROOT, f).split(path.sep).join('/'));
+  }
+  return acc;
+}
+const TOOLS = [
+  { name: 'list_files', description: 'List files under a folder (recursive, skips node_modules/.git).', parameters: { type: 'object', properties: { path: { type: 'string' } } } },
+  { name: 'read_file', description: 'Read a text file, optionally a line range.', parameters: { type: 'object', properties: { path: { type: 'string' }, start_line: { type: 'number' }, end_line: { type: 'number' } }, required: ['path'] } },
+  { name: 'search', description: 'Search file contents for text (case-insensitive). Returns path:line: text.', parameters: { type: 'object', properties: { query: { type: 'string' }, path: { type: 'string' } }, required: ['query'] } },
+  { name: 'write_file', description: 'Create or overwrite a file with the full content.', parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
+  { name: 'edit_file', description: 'Replace one exact snippet in a file. old_text must appear exactly once.', parameters: { type: 'object', properties: { path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, required: ['path', 'old_text', 'new_text'] } },
+  { name: 'run_command', description: `Run a shell command in the project folder (${process.platform === 'win32' ? 'PowerShell' : 'sh'}). Returns exit code and output.`, parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } },
+];
+const ACTIONS = new Set(['write_file', 'edit_file', 'run_command']);
+
+let allowAll = process.argv.includes('--yes') || process.argv.includes('-y');
+async function approve(desc) {
+  if (allowAll) return true;
+  if (!process.stdin.isTTY) return false;
+  const a = (await ask(`  ${amber('?')} ${desc}  ${dim('[y]es / [n]o / [a]lways')} `)).trim().toLowerCase();
+  if (a === 'a' || a === 'always') { allowAll = true; return true; }
+  return a === 'y' || a === 'yes' || a === '';
+}
+
+async function runTool(name, a, signal) {
+  switch (name) {
+    case 'list_files': { const f = walk(inside(a.path || '.')); return { text: f.join('\n') || '(empty)', note: `${f.length} files` }; }
+    case 'read_file': {
+      const t = fs.readFileSync(inside(a.path), 'utf8');
+      const lines = t.split('\n');
+      const s = Math.max(1, a.start_line || 1), e = Math.min(lines.length, a.end_line || lines.length);
+      const body = lines.slice(s - 1, e).map((l, i) => `${s + i}\t${l}`).join('\n');
+      return { text: body.length > 60000 ? body.slice(0, 60000) + '\n…(cut — read a smaller range)' : body, note: `${e - s + 1} lines` };
+    }
+    case 'search': {
+      const q = String(a.query || '').toLowerCase(); const hits = [];
+      for (const f of walk(inside(a.path || '.'), 5000)) {
+        let t; try { t = fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch { continue; }
+        if (t.length > 2e6 || t.includes('\u0000')) continue;
+        t.split('\n').forEach((l, i) => { if (hits.length < 120 && l.toLowerCase().includes(q)) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 200)}`); });
+        if (hits.length >= 120) break;
+      }
+      return { text: hits.join('\n') || 'No matches.', note: `${hits.length} matches` };
+    }
+    case 'write_file': {
+      const full = inside(a.path); const exists = fs.existsSync(full);
+      if (!(await approve(`${exists ? 'Overwrite' : 'Create'} ${bold(a.path)} ${dim(`(${String(a.content).split('\n').length} lines)`)}?`))) return { text: 'The user declined.', note: 'declined' };
+      fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, String(a.content));
+      return { text: `Wrote ${a.path}.`, note: exists ? 'updated' : 'created' };
+    }
+    case 'edit_file': {
+      const full = inside(a.path); const t = fs.readFileSync(full, 'utf8');
+      const n = t.split(String(a.old_text)).length - 1;
+      if (n !== 1) return { text: n ? `old_text appears ${n} times; include more context.` : 'old_text not found; read the file again.', note: 'no match', error: true };
+      const add = String(a.new_text).split('\n').length, del = String(a.old_text).split('\n').length;
+      if (!(await approve(`Edit ${bold(a.path)} ${green('+' + add)} ${red('-' + del)}?`))) return { text: 'The user declined.', note: 'declined' };
+      fs.writeFileSync(full, t.replace(String(a.old_text), String(a.new_text)));
+      return { text: `Edited ${a.path}.`, note: `+${add} -${del}` };
+    }
+    case 'run_command': {
+      if (!(await approve(`Run ${bold(a.command)}?`))) return { text: 'The user declined.', note: 'declined' };
+      return await new Promise((res) => {
+        const win = process.platform === 'win32';
+        const p = spawn(win ? 'powershell.exe' : '/bin/sh', win ? ['-NoProfile', '-Command', a.command] : ['-c', a.command], { cwd: ROOT, env: process.env });
+        let o = '';
+        const take = (d) => { o += d; out(gray(String(d).replace(/\n(?=.)/g, '\n    '))); };
+        out('    '); p.stdout.on('data', take); p.stderr.on('data', take);
+        const stop = () => { try { p.kill(); } catch {} };
+        signal?.addEventListener('abort', stop);
+        const t = setTimeout(stop, 10 * 60 * 1000);
+        p.on('close', (code) => { clearTimeout(t); if (!o.endsWith('\n')) out('\n'); res({ text: `Exit code: ${code}\n${o.length > 30000 ? '…' + o.slice(-30000) : o}`, note: `exit ${code}` }); });
+        p.on('error', (e) => res({ text: e.message, note: 'failed', error: true }));
+      });
+    }
+    default: return { text: `Unknown tool ${name}`, error: true };
+  }
+}
+const toolLabel = (n, a) => ({ list_files: ['List', a.path || '.'], read_file: ['Read', a.path], search: ['Search', `"${a.query}"`], write_file: ['Write', a.path], edit_file: ['Edit', a.path], run_command: ['Run', a.command] }[n] || [n, '']);
+
+// ---------- the model ----------
+function systemPrompt(readOnly) {
+  return [
+    `You are Kestrel, the AI coding agent of Kestrel Code, working in a terminal. The user's project is the current folder: ${ROOT} (${os.type()} ${os.release()}). Tool paths are relative to it.`,
+    readOnly ? 'Answer the question. You can read and search the project but this run cannot change files or run commands.'
+      : 'Use the tools to look at the code before changing it, make focused edits with edit_file, and verify your work (run the build or tests) when practical. The user approves edits and commands.',
+    'Write for a terminal: short paragraphs, plain Markdown, code in fenced blocks. Finish with a brief summary of what you did.',
+  ].join('\n\n');
+}
+
+async function turn(cfg, url, messages, readOnly, signal) {
+  const res = await fetch(url + '/chat/completions', {
+    method: 'POST', signal,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}`, 'X-KSTRL-Mode': readOnly ? 'ask' : 'build', 'X-KSTRL-Model': cfg.model || 'colossus-2.2' },
+    body: JSON.stringify({ model: cfg.model || 'colossus-2.2', stream: true, stream_options: { include_usage: true }, messages, tools: (readOnly ? TOOLS.filter((t) => !ACTIONS.has(t.name)) : TOOLS).map((t) => ({ type: 'function', function: t })) }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    let m = t; try { const j = JSON.parse(t); m = j.error?.message || j.error || t; } catch {}
+    const e = new Error(res.status === 401 ? 'Your key was rejected. Run /login.' : res.status === 429 ? String(m || 'You ran out of usage for today.') : `Server error ${res.status}: ${String(m).slice(0, 300)}`);
+    e.status = res.status; throw e;
+  }
+  let text = '', started = false;
+  const calls = [];
+  const dec = new TextDecoder(); let buf = '';
+  const think = spinner('Thinking');
+  for await (const chunk of res.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!l.startsWith('data:')) continue;
+      const d = l.slice(5).trim(); if (d === '[DONE]') continue;
+      let j; try { j = JSON.parse(d); } catch { continue; }
+      const delta = j.choices?.[0]?.delta || j.choices?.[0]?.message || {};
+      if (delta.content) {
+        if (!started) { think.stop(); started = true; out('\n' + blue('● ')); }
+        text += delta.content; out(delta.content.replace(/\n/g, '\n  '));
+      }
+      for (const tc of delta.tool_calls || []) {
+        const k = tc.index ?? calls.length;
+        calls[k] = calls[k] || { id: tc.id || 'call_' + k, name: '', args: '' };
+        if (tc.id) calls[k].id = tc.id;
+        if (tc.function?.name) calls[k].name += tc.function.name;
+        if (tc.function?.arguments) calls[k].args += tc.function.arguments;
+      }
+    }
+  }
+  think.stop();
+  if (started) out('\n');
+  return { text, calls: calls.filter(Boolean) };
+}
+
+function spinner(label) {
+  if (!tty) return { stop() {} };
+  const frames = ['✶', '✸', '✹', '✺', '✹', '✷'];
+  let i = 0, stopped = false;
+  const t = setInterval(() => { out(`\r\x1b[2K${blue(frames[i++ % frames.length])} ${soft(label + '…')} ${dim('(Ctrl+C to stop)')}`); }, 120);
+  return { stop() { if (stopped) return; stopped = true; clearInterval(t); out('\r\x1b[2K'); } };
+}
+
+async function ask_(cfg, url, messages, prompt, readOnly) {
+  messages.push({ role: 'user', content: prompt });
+  const ctrl = new AbortController();
+  current = ctrl;
+  try {
+    for (let step = 0; step < 60; step++) {
+      const { text, calls } = await turn(cfg, url, messages, readOnly, ctrl.signal);
+      messages.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) } : {}) });
+      if (!calls.length) break;
+      for (const c of calls) {
+        let a = {}; try { a = JSON.parse(c.args || '{}'); } catch {}
+        const [verb, arg] = toolLabel(c.name, a);
+        line(`${deep('●')} ${bold(verb)} ${gray(String(arg || '').slice(0, 90))}`);
+        let r;
+        try { r = await runTool(c.name, a, ctrl.signal); } catch (e) { r = { text: String(e.message || e), note: e.message, error: true }; }
+        line(`  ${gray('⎿')}  ${r.error ? red(r.note || 'failed') : gray(r.note || 'done')}`);
+        messages.push({ role: 'tool', tool_call_id: c.id, content: r.text });
+      }
+      if (ctrl.signal.aborted) break;
+    }
+  } catch (e) {
+    if (ctrl.signal.aborted) line(gray('\n  Stopped.'));
+    else { line('\n' + red('✗ ' + (e.cause?.code ? `Couldn’t reach the server (${e.cause.code}).` : e.message))); if (e.status === 401) cfg.key = ''; }
+  } finally { current = null; }
+  line();
+}
+let current = null;
+let lastInt = 0;
+
+// ---------- main ----------
+async function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--version') || argv.includes('-v')) return line(`Kestrel Code ${VERSION} (CLI)`);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    return line(`\n  ${bold('kestrel')}                 start a session in this folder\n  ${bold('kestrel -p "…"')}          answer once and exit\n  ${bold('kestrel --yes')}           don't ask before edits and commands\n  ${bold('kestrel login')} / ${bold('logout')}   manage your key\n`);
+  }
+  rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
+  const cfg = loadCfg();
+  if (process.env.KESTREL_API_KEY) cfg.key = process.env.KESTREL_API_KEY;
+  if (argv[0] === 'logout') { delete cfg.key; delete cfg.account; saveCfg(cfg); line('Logged out.'); return rl.close(); }
+  const pIdx = argv.indexOf('-p');
+  if (pIdx < 0) welcome(cfg);
+  if (argv[0] === 'login' || !cfg.key) { if (!(await login(cfg))) return rl.close(); }
+  const url = (cfg.url && base(cfg.url)) || await serverUrl(cfg);
+  if (!url) { line(red('✗ The Kestrel Code server isn’t reachable. Set KESTREL_URL to your Launch address.')); return rl.close(); }
+  const messages = [{ role: 'system', content: systemPrompt(pIdx >= 0 && !allowAll) }];
+
+  if (pIdx >= 0) { await ask_(cfg, url, messages, argv.slice(pIdx + 1).join(' '), !allowAll); return rl.close(); }
+
+  rl.on('SIGINT', () => {
+    if (current) { current.abort(); return; }
+    if (rl.line) { rl.write(null, { ctrl: true, name: 'u' }); return; }
+    if (Date.now() - lastInt < 2000) { line(gray('\n  Bye.')); process.exit(0); }
+    lastInt = Date.now(); out(gray('\n  Press Ctrl+C again to exit.\n')); rl.prompt();
+  });
+  while (true) {
+    rl.setPrompt(blue('> '));
+    const q = (await ask(blue('> '))).trim();
+    if (!q) continue;
+    if (q === '/exit' || q === '/quit') break;
+    if (q === '/help') { line(`\n  ${bold('/model')}   pick the Colossus model\n  ${bold('/clear')}   start over\n  ${bold('/login')}   log in again   ${bold('/logout')}\n  ${bold('/yes')}     stop asking before edits and commands\n  ${bold('/exit')}    quit (or Ctrl+C twice)\n`); continue; }
+    if (q === '/clear') { messages.splice(1); console.clear(); welcome(cfg); continue; }
+    if (q === '/yes') { allowAll = true; line(gray('  Edits and commands won’t ask any more this session.\n')); continue; }
+    if (q === '/login') { await login(cfg); continue; }
+    if (q === '/logout') { delete cfg.key; delete cfg.account; saveCfg(cfg); line('Logged out.'); break; }
+    if (q === '/model') {
+      const i = await choose('Model:', MODELS.map(([, n, d]) => [n, d]));
+      cfg.model = MODELS[i][0]; saveCfg(cfg); line(gray(`  Using ${MODELS[i][1]}.\n`)); continue;
+    }
+    if (q.startsWith('/')) { line(gray('  Unknown command — /help lists them.\n')); continue; }
+    await ask_(cfg, url, messages, q, false);
+    if (!cfg.key) { line(amber('  Run /login to continue.\n')); }
+  }
+  rl.close();
+}
+
+if (require.main === module) main().catch((e) => { line(red('✗ ' + (e.stack || e))); process.exit(1); });
+module.exports = { bigWord, sprite, MASCOT, welcome };
