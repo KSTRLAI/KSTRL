@@ -110,31 +110,4 @@ async function refresh() {
   try { if (status().stale) await install(); } catch {}
 }
 
-// Kestrel Terminal: open a terminal window in `dir` with kestrel already running (installs the command first if needed).
-async function openTerminal(dir, onStep) {
-  if (!status().installed) await install(onStep);
-  const cwd = dir && fs.existsSync(dir) ? dir : os.homedir();
-  const cmd = target();
-  if (process.platform === 'win32') {
-    // `start` opens the user's default terminal (Windows Terminal on Windows 11, the console host otherwise).
-    const bad = /["&|<>^%\r\n]/;
-    if (bad.test(cwd) || bad.test(cmd)) throw new Error('The project path has characters the terminal can’t open. Open a terminal there and type kestrel.');
-    await run('cmd.exe', [`/d /s /c start "Kestrel Terminal" /D "${cwd}" cmd.exe /k "${cmd}"`], { windowsVerbatimArguments: true, timeout: 15000 });
-    return { ok: true };
-  }
-  if (process.platform === 'darwin') {
-    const sh = `cd ${JSON.stringify(cwd)} && ${JSON.stringify(cmd)}`;
-    await run('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(sh)}`, '-e', 'tell application "Terminal" to activate']);
-    return { ok: true };
-  }
-  for (const [bin, args] of [['x-terminal-emulator', ['-e', cmd]], ['gnome-terminal', ['--', cmd]], ['konsole', ['-e', cmd]], ['xterm', ['-e', cmd]]]) {
-    try {
-      const { spawn } = require('node:child_process');
-      await new Promise((resolve, reject) => { const c = spawn(bin, args, { cwd, detached: true, stdio: 'ignore' }); c.on('error', reject); c.on('spawn', resolve); c.unref(); });
-      return { ok: true };
-    } catch {}
-  }
-  throw new Error('No terminal app found. Open one in your project and type kestrel.');
-}
-
-module.exports = { status, install, refresh, openTerminal };
+module.exports = { status, install, refresh };

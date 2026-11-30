@@ -157,43 +157,61 @@ const ask = (q) => new Promise((res) => {
   try { rl.question(q, res); }
   catch { line(gray('\n  Input closed — bye.')); process.exit(0); }
 });
-function askHidden(q) {
-  return new Promise((res) => {
-    out(q);
-    const stdin = IN; let buf = '';
-    const was = stdin.isRaw; if (stdin.isTTY) stdin.setRawMode(true);
-    rl.pause();
-    const on = (d) => {
-      for (const ch of d.toString('utf8')) {
-        if (ch === '\r' || ch === '\n') { stdin.off('data', on); if (stdin.isTTY) stdin.setRawMode(was); out('\n'); rl.resume(); return res(buf); }
-        if (ch === '\u0003') { out('\n'); process.exit(130); }
-        if (ch === '\u007f' || ch === '\b') { buf = buf.slice(0, -1); continue; }
-        buf += ch;
-      }
-    };
-    stdin.on('data', on);
+// The line prompt (readline) and the key-by-key readers below can't share the keyboard: a paused prompt also pauses the
+// input, so keys never arrive. Menus and password entry close the prompt, read keys themselves, then open a new prompt.
+let onSigint = null;
+function makeRl() {
+  rl = readline.createInterface({ input: IN, output: process.stdout, terminal: !!IN.isTTY });
+  if (onSigint) rl.on('SIGINT', onSigint);
+}
+function rawKeys(handler) {
+  return new Promise((resolve) => {
+    if (rl) { rl.removeAllListeners('SIGINT'); rl.close(); }
+    if (IN.isTTY) IN.setRawMode(true);
+    IN.resume();
+    const on = (d) => handler(d.toString('utf8'), (v) => {
+      IN.off('data', on);
+      if (IN.isTTY) IN.setRawMode(false);
+      makeRl();
+      resolve(v);
+    });
+    IN.on('data', on);
   });
 }
+
+function askHidden(q) {
+  if (!IN.isTTY) return ask(q); // piped input: nothing to hide
+  out(q);
+  let buf = '';
+  return rawKeys((chunk, done) => {
+    for (const ch of chunk) {
+      if (ch === '\r' || ch === '\n') { out('\n'); return done(buf); }
+      if (ch === '\u0003') { out('\n'); process.exit(130); }
+      if (ch === '\u007f' || ch === '\b') { buf = buf.slice(0, -1); continue; }
+      if (ch >= ' ') buf += ch;
+    }
+  });
+}
+
 function choose(title, items, fallback = 0) { // arrow-key menu; returns index
-  return new Promise((res) => {
-    if (!IN.isTTY) return res(fallback);
-    let sel = 0;
-    const draw = (first) => {
-      if (!first) out(`\x1b[${items.length}A`);
-      items.forEach(([t, d], i) => out(`\x1b[2K ${i === sel ? blue('❯') : ' '} ${dim(i + 1 + '.')} ${i === sel ? soft(t) : t}${d ? gray(' · ' + d) : ''}\n`));
-    };
-    line(title); line(); draw(true);
-    rl.pause(); IN.setRawMode(true);
-    const on = (d) => {
-      const k = d.toString();
-      if (k === '\u001b[A') sel = (sel + items.length - 1) % items.length;
-      else if (k === '\u001b[B') sel = (sel + 1) % items.length;
-      else if (/^[1-9]$/.test(k) && +k <= items.length) sel = +k - 1;
-      else if (k === '\r' || k === '\n') { IN.off('data', on); IN.setRawMode(false); rl.resume(); line(); return res(sel); }
-      else if (k === '\u0003' || k === '\u001b') { IN.setRawMode(false); out('\n'); process.exit(130); }
-      draw(false);
-    };
-    IN.on('data', on);
+  if (!IN.isTTY) return Promise.resolve(fallback);
+  let sel = 0;
+  const draw = (first) => {
+    if (!first) out(`\x1b[${items.length}A`);
+    items.forEach(([t, d], i) => out(`\x1b[2K ${i === sel ? blue('❯') : ' '} ${dim(i + 1 + '.')} ${i === sel ? soft(t) : t}${d ? gray(' · ' + d) : ''}\n`));
+  };
+  line(title); line(); draw(true);
+  out(dim('   ↑/↓ to move · Enter to pick · Esc to cancel\n'));
+  return rawKeys((k, done) => {
+    const finish = (v) => { out('\x1b[1A\x1b[2K'); line(); done(v); };
+    if (k === '\u001b[A' || k === '\u001bOA' || k === 'k') sel = (sel + items.length - 1) % items.length;
+    else if (k === '\u001b[B' || k === '\u001bOB' || k === 'j') sel = (sel + 1) % items.length;
+    else if (/^[1-9]$/.test(k) && +k <= items.length) { sel = +k - 1; out('\x1b[1A'); draw(false); out('\n'); return finish(sel); }
+    else if (k === '\r' || k === '\n') return finish(sel);
+    else if (k === '\u0003') { out('\n'); process.exit(130); }
+    else if (k === '\u001b') return finish(-1); // Esc: cancel
+    else return;
+    out('\x1b[1A'); draw(false); out('\n');
   });
 }
 
@@ -207,6 +225,7 @@ async function login(cfg) {
     ['Free key for this computer', 'no account needed'],
     ['API key', 'from Launch, or your own server'],
   ], 2); // not a terminal (scripts): take a free key
+  if (pick < 0) { line(gray('  Cancelled.')); line(); return !!cfg.key; }
   try {
     if (pick === 3) {
       const key = (await askHidden('API key: ')).trim();
@@ -430,9 +449,7 @@ async function main() {
     return line(`\n  ${bold('kestrel')}                 start a session in this folder\n  ${bold('kestrel -p "…"')}          answer once and exit\n  ${bold('kestrel --yes')}           don't ask before edits and commands\n  ${bold('kestrel login')} / ${bold('logout')}   manage your key\n`);
   }
   IN = consoleInput();
-  rl = readline.createInterface({ input: IN, output: process.stdout, terminal: !!IN.isTTY });
-  let closed = false;
-  rl.on('close', () => { closed = true; });
+  makeRl();
   const cfg = loadCfg();
   if (process.env.KESTREL_API_KEY) cfg.key = process.env.KESTREL_API_KEY;
   if (argv[0] === 'logout') { delete cfg.key; delete cfg.account; saveCfg(cfg); line('Logged out.'); return rl.close(); }
@@ -445,12 +462,13 @@ async function main() {
 
   if (pIdx >= 0) { await ask_(cfg, url, messages, argv.slice(pIdx + 1).join(' '), !allowAll); return rl.close(); }
 
-  rl.on('SIGINT', () => {
+  onSigint = () => {
     if (current) { current.abort(); return; }
     if (rl.line) { rl.write(null, { ctrl: true, name: 'u' }); return; }
     if (Date.now() - lastInt < 2000) { line(gray('\n  Bye.')); process.exit(0); }
     lastInt = Date.now(); out(gray('\n  Press Ctrl+C again to exit.\n')); rl.prompt();
-  });
+  };
+  rl.on('SIGINT', onSigint);
   while (true) {
     rl.setPrompt(blue('> '));
     const q = (await ask(blue('> '))).trim();
@@ -463,7 +481,8 @@ async function main() {
     if (q === '/logout') { delete cfg.key; delete cfg.account; saveCfg(cfg); line('Logged out.'); break; }
     if (q === '/model') {
       const i = await choose('Model:', MODELS.map(([, n, d]) => [n, d]));
-      cfg.model = MODELS[i][0]; saveCfg(cfg); line(gray(`  Using ${MODELS[i][1]}.\n`)); continue;
+      if (i >= 0) { cfg.model = MODELS[i][0]; saveCfg(cfg); line(gray(`  Using ${MODELS[i][1]}.\n`)); }
+      continue;
     }
     if (q.startsWith('/')) { line(gray('  Unknown command — /help lists them.\n')); continue; }
     await ask_(cfg, url, messages, q, false);

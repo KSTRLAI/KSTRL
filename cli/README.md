@@ -17,3 +17,5 @@ In a session: `/model`, `/clear`, `/login`, `/logout`, `/yes`, `/exit`. Ctrl+C s
 
 Your key is kept in `~/.kestrel/config.json`. `KESTREL_URL` points it at another server (e.g. your own Launch),
 and `KESTREL_API_KEY` supplies a key without logging in.
+
+Tests: `python3 cli/test/test_commands.py` runs every command in a real terminal against a fake server.

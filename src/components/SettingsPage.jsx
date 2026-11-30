@@ -223,7 +223,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       { t: 'Upgrade to Kestrel MAX', d: '20× the daily usage of Free, Max effort on every model and early access to new models.', c: <button className="btn grad" onClick={() => api.shell.openExternal(SITE)}><ArrowUpCircle size={13} /> Upgrade</button> },
     ] },
     { tab: 'general', title: 'Command line', rows: [
-      { t: 'Kestrel Terminal', d: 'Run kestrel in any folder to work with Kestrel from the command line — or click Terminal in the sidebar to open it in your project.', c: <CliControl /> },
+      { t: 'Kestrel Terminal', d: 'After installing, open a new terminal in any project folder and type kestrel to work with Kestrel from the command line.', c: <CliControl /> },
     ] },
     { tab: 'general', title: 'Startup', rows: [
       { t: 'Tips', d: 'Show rotating tips on the empty screen', c: <Toggle on={settings.showTips !== false} onChange={set('showTips')} /> },
