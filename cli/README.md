@@ -1,4 +1,4 @@
-# Kestrel in the terminal
+# Kestrel Terminal
 
 `kestrel` is Kestrel Code's coding agent for the command line. Run it in any project folder: it reads and searches
 the code, edits files and runs commands (it asks first), and talks to the same Kestrel Code server as the app.

@@ -281,6 +281,7 @@ handle('agent:compact', (chatId) => agent.compactNow(chatId));
 handle('agent:title', (text) => agent.title(text));
 handle('cli:status', () => require('./cli-install.cjs').status());
 handle('cli:install', () => require('./cli-install.cjs').install((t) => send('cli:step', t)));
+handle('cli:open', (dir) => require('./cli-install.cjs').openTerminal(typeof dir === 'string' ? dir : null, (t) => send('cli:step', t)));
 handle('agent:reset', (chatId) => agent.reset(chatId));
 handle('agent:approve', (id, ok) => agent.resolveApproval(id, ok));
 handle('agent:revert', (runId) => agent.revert(runId));

@@ -4,7 +4,7 @@ import { SquarePen, Search, Blocks, Bot, ArrowUpCircle, Folder, FolderOpen, Fold
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
-import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
+import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus, SquareTerminal } from 'lucide-react';
 
 const SITE = 'https://kstrlsi.base44.app/';
 const ISSUES = 'https://github.com/KSTRLAI/KSTRL/issues/new';
@@ -32,6 +32,16 @@ export default function HomeSidebar(props) {
   const [menu, setMenu] = useState(null);       // { root, anchor } — a project's ··· menu
   const [renaming, setRenaming] = useState(null); // root being renamed
   const [addMenu, setAddMenu] = useState(null);
+  // Kestrel Terminal: a terminal window with kestrel running in this project.
+  const [terminalBusy, setTerminalBusy] = useState(false);
+  const openTerminal = async () => {
+    if (terminalBusy) return;
+    setTerminalBusy(true);
+    const off = window.kstrl.cli.onStep?.((t) => props.onToast?.(t));
+    try { await window.kstrl.cli.open(workspace?.root || null); }
+    catch (e) { props.onToast?.(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
+    finally { off?.(); setTerminalBusy(false); }
+  };
   const names = settings.projectNames || {};
   const hidden = settings.hiddenProjects || [];
   const label = (root) => names[root] || base(root);
@@ -85,6 +95,7 @@ export default function HomeSidebar(props) {
     <aside className="home-side" style={{ width }}>
       <nav className="hs-nav">
         <button className={'hs-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New Chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New Chat</button>
+        <button className={'hs-item' + (terminalBusy ? ' busy' : '')} title="Open Kestrel Terminal: kestrel in a terminal window, in this project" onClick={openTerminal}>{terminalBusy ? <Loader2 size={16} className="spin" /> : <SquareTerminal size={16} />} Terminal</button>
         <button className={'hs-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={16} /> Agents {(settings.automations || []).some((a) => a.enabled && a.schedule?.type !== 'manual') && <span className="hs-dot" title="Scheduled agents active" />}</button>
         <button className={'hs-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Blocks size={16} /> Customize</button>
       </nav>
