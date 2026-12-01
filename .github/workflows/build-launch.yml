@@ -9,6 +9,8 @@ on:
         description: 'Publish a pre-release with Launch.exe'
         type: boolean
         default: true
+  push:
+    tags: ['launch-v*']   # or push a tag like launch-v0.9.9 that matches bootstrap.py's VERSION
 
 permissions:
   contents: write
@@ -58,7 +60,7 @@ jobs:
             launch/dist/Launch.exe
             launch/dist/Launch-Setup.exe
       - name: Publish pre-release
-        if: inputs.publish
+        if: inputs.publish || startsWith(github.ref, 'refs/tags/launch-v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
