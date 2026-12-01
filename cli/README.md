@@ -3,7 +3,16 @@
 `kestrel` is Kestrel Code's coding agent for the command line. Run it in any project folder: it reads and searches
 the code, edits files and runs commands (it asks first), and talks to the same Kestrel Code server as the app.
 
-Install it from the app: **Settings → General → Command line → Install kestrel command**. It runs on Kestrel Code's
+Install it with one line:
+
+```
+# Windows (PowerShell)
+irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
+# macOS / Linux
+curl -fsSL https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.sh | sh
+```
+
+Or from the app: **Settings → General → Kestrel Terminal → Install kestrel command**. It runs on Kestrel Code's
 own runtime, so Node.js isn't needed. Then open a new terminal:
 
 ```

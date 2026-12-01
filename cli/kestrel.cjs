@@ -249,6 +249,71 @@ function choose(title, items, fallback = 0) { // arrow-key menu; returns index
   });
 }
 
+// ---------- the follow-up box ----------
+// ┌──────────────────────────────┐
+// │ → Add a follow-up             │
+// └──────────────────────────────┘
+//   Colossus 2.2 · 4% context
+//   / for commands · @ for files · ! shell
+// A small line editor (not readline, which would wipe the lines under the cursor as you type).
+const history = [];
+function inputBox(status, hint = 'Add a follow-up') {
+  if (!IN.isTTY) return ask('> ');
+  const cols = process.stdout.columns || 80;
+  const w = Math.max(30, Math.min(cols - 1, 110));
+  const room = w - 6; // "│ → " + text + " │"
+  let text = '', pos = 0, hi = history.length, ph = hint, warned = false;
+  out('\n' + gray('┌' + '─'.repeat(w - 2) + '┐') + '\n\n' + gray('└' + '─'.repeat(w - 2) + '┘') + '\n');
+  for (const s of status) out('  ' + s + '\n');
+  const below = 1 + status.length; // lines between the input row and where the cursor rests
+  out(`\x1b[${below + 1}A`);
+  const draw = () => {
+    const start = Math.max(0, pos - room + 1);
+    const shown = text.slice(start, start + room);
+    const body = text ? shown : dim(ph.slice(0, room));
+    const pad = ' '.repeat(Math.max(0, room - (text ? shown.length : Math.min(ph.length, room))));
+    out(`\r\x1b[2K${gray('│')} ${blue('→')} ${body}${pad} ${gray('│')}\r\x1b[${4 + (pos - start)}C`);
+  };
+  draw();
+  return rawKeys((chunk, done) => {
+    const finish = (v) => { out(`\r\x1b[${below + 1}B`); done(v); };
+    for (let i = 0; i < chunk.length; i++) {
+      const rest = chunk.slice(i);
+      const seq = /^\x1b(\[[0-9;]*[A-Za-z~]|O[A-Za-z])/.exec(rest);
+      if (seq) {
+        const k = seq[1]; i += seq[0].length - 1;
+        if (k === '[D' || k === 'OD') pos = Math.max(0, pos - 1);
+        else if (k === '[C' || k === 'OC') pos = Math.min(text.length, pos + 1);
+        else if (k === '[H' || k === '[1~' || k === 'OH') pos = 0;
+        else if (k === '[F' || k === '[4~' || k === 'OF') pos = text.length;
+        else if (k === '[3~') text = text.slice(0, pos) + text.slice(pos + 1);
+        else if ((k === '[A' || k === 'OA') && hi > 0) { text = history[--hi]; pos = text.length; }
+        else if ((k === '[B' || k === 'OB') && hi < history.length) { hi++; text = history[hi] || ''; pos = text.length; }
+        continue;
+      }
+      const ch = chunk[i];
+      if (ch === '\r' || (ch === '\n' && chunk.length === 1)) { if (text.trim()) history.push(text); return finish(text); }
+      if (ch === '\u0003') {
+        if (text) { text = ''; pos = 0; continue; }
+        if (Date.now() - lastInt < 2000) { out(`\r\x1b[${below + 1}B\n`); line(gray('  Bye.')); process.exit(0); }
+        lastInt = Date.now(); warned = true; continue;
+      }
+      if (ch === '\u007f' || ch === '\b') { if (pos > 0) { text = text.slice(0, pos - 1) + text.slice(pos); pos--; } continue; }
+      if (ch === '\u0015') { text = ''; pos = 0; continue; }                    // Ctrl+U
+      if (ch === '\u0017') { const b = text.slice(0, pos).replace(/\S+\s*$/, ''); text = b + text.slice(pos); pos = b.length; continue; } // Ctrl+W
+      if (ch === '\u0001') { pos = 0; continue; }                               // Ctrl+A
+      if (ch === '\u0005') { pos = text.length; continue; }                     // Ctrl+E
+      if (ch === '\u001b') continue;
+      const c = ch === '\n' || ch === '\t' ? ' ' : ch;                         // pasted newlines become spaces
+      if (c < ' ') continue;
+      text = text.slice(0, pos) + c + text.slice(pos); pos++;
+    }
+    ph = warned ? 'Press Ctrl+C again to exit' : hint;
+    warned = false;
+    draw();
+  });
+}
+
 // ---------- login ----------
 async function login(cfg) {
   const url = await serverUrl(cfg);
@@ -409,7 +474,8 @@ async function turn(cfg, url, messages, readOnly, signal) {
     const e = new Error(res.status === 401 ? 'The server didn’t accept this computer. Run /login.' : res.status === 429 ? String(m || 'You ran out of usage for today.') : `Server error ${res.status}: ${String(m).slice(0, 300)}`);
     e.status = res.status; throw e;
   }
-  let text = '', started = false;
+  let text = '', started = false, pending = '';
+  const st = { code: false };
   const calls = [];
   const dec = new TextDecoder(); let buf = '';
   const think = spinner('Thinking');
@@ -423,8 +489,10 @@ async function turn(cfg, url, messages, readOnly, signal) {
       let j; try { j = JSON.parse(d); } catch { continue; }
       const delta = j.choices?.[0]?.delta || j.choices?.[0]?.message || {};
       if (delta.content) {
-        if (!started) { think.stop(); started = true; out('\n' + blue('● ')); }
-        text += delta.content; out(delta.content.replace(/\n/g, '\n  '));
+        if (!started) { think.stop(); started = true; out('\n'); }
+        text += delta.content; pending += delta.content;
+        let n;
+        while ((n = pending.indexOf('\n')) >= 0) { line(mdLine(pending.slice(0, n), st)); pending = pending.slice(n + 1); }
       }
       for (const tc of delta.tool_calls || []) {
         const k = tc.index ?? calls.length;
@@ -436,20 +504,48 @@ async function turn(cfg, url, messages, readOnly, signal) {
     }
   }
   think.stop();
+  if (pending) line(mdLine(pending, st));
   if (started) out('\n');
   return { text, calls: calls.filter(Boolean) };
 }
 
+// One line of Markdown for the terminal: **bold**, `code`, headings, bullets, fenced code.
+function mdLine(l, st) {
+  if (/^\s*```/.test(l)) { st.code = !st.code; return gray(l.trim() === '```' ? '' : l.replace(/```/, '').trim()); }
+  if (st.code) return soft(l);
+  let s = l.replace(/^#{1,6}\s+(.*)$/, (_, t) => bold(t));
+  s = s.replace(/\*\*([^*]+)\*\*/g, (_, t) => bold(t)).replace(/`([^`]+)`/g, (_, t) => soft(t));
+  return s.replace(/^(\s*)[-*] /, '$1• ');
+}
+
 function spinner(label) {
   if (!tty) return { stop() {} };
-  const frames = ['✶', '✸', '✹', '✺', '✹', '✷'];
+  const frames = ['⬡', '⬢', '⬢', '⬡'];
   let i = 0, stopped = false;
   const t = setInterval(() => { out(`\r\x1b[2K${blue(frames[i++ % frames.length])} ${soft(label + '…')} ${dim('(Ctrl+C to stop)')}`); }, 120);
   return { stop() { if (stopped) return; stopped = true; clearInterval(t); out('\r\x1b[2K'); } };
 }
 
+// @path in a message attaches that file (inside this folder, text, up to 200 KB).
+function withFiles(prompt) {
+  const parts = [];
+  for (const m of prompt.matchAll(/(^|\s)@([^\s]+)/g)) {
+    try {
+      const f = inside(m[2]);
+      const st = fs.statSync(f);
+      if (!st.isFile() || st.size > 200000) continue;
+      const t = fs.readFileSync(f, 'utf8');
+      if (t.includes('\u0000')) continue;
+      parts.push(`<file path="${m[2]}">\n${t}\n</file>`);
+      line(`⬢ ${bold('Attached')} ${gray(m[2])}`);
+    } catch {}
+  }
+  return parts.length ? `${prompt}\n\n${parts.join('\n\n')}` : prompt;
+}
+
 async function ask_(cfg, url, messages, prompt, readOnly) {
-  messages.push({ role: 'user', content: prompt });
+  line();
+  messages.push({ role: 'user', content: withFiles(prompt) });
   const ctrl = new AbortController();
   current = ctrl;
   try {
@@ -460,10 +556,12 @@ async function ask_(cfg, url, messages, prompt, readOnly) {
       for (const c of calls) {
         let a = {}; try { a = JSON.parse(c.args || '{}'); } catch {}
         const [verb, arg] = toolLabel(c.name, a);
-        line(`${deep('●')} ${bold(verb)} ${gray(String(arg || '').slice(0, 90))}`);
+        const t0 = Date.now();
+        if (c.name === 'run_command') line(`${blue('⬡')} ${bold(verb)} ${gray(String(arg || '').slice(0, 90))}`);
         let r;
         try { r = await runTool(c.name, a, ctrl.signal); } catch (e) { r = { text: String(e.message || e), note: e.message, error: true }; }
-        line(`  ${gray('⎿')}  ${r.error ? red(r.note || 'failed') : gray(r.note || 'done')}`);
+        const secs = ((Date.now() - t0) / 1000).toFixed(1) + 's';
+        line(`${r.error ? red('⬢') : '⬢'} ${bold(verb)} ${gray(String(arg || '').slice(0, 70))}  ${gray((r.error ? '' : (r.note || 'done') + ' · ') + secs)}${r.error ? '  ' + red(r.note || 'failed') : ''}`);
         messages.push({ role: 'tool', tool_call_id: c.id, content: r.text });
       }
       if (ctrl.signal.aborted) break;
@@ -506,11 +604,12 @@ async function main() {
   };
   rl.on('SIGINT', onSigint);
   while (true) {
-    rl.setPrompt(blue('> '));
-    const q = (await ask(blue('> '))).trim();
+    const pct = Math.min(99, Math.round((JSON.stringify(messages).length / 3.5 / 32000) * 100));
+    const mname = (MODELS.find((x) => x[0] === cfg.model) || MODELS[1])[1];
+    const q = (await inputBox([gray(`${mname}${allowAll ? ' · auto-approve' : ''}${pct > 1 ? ` · ${pct}% context` : ''}`), dim('/ for commands · @ for files · ! shell')])).trim();
     if (!q) continue;
     if (q === '/exit' || q === '/quit') break;
-    if (q === '/help') { line(`\n  ${bold('/model')}   pick the Colossus model\n  ${bold('/clear')}   start over\n  ${bold('/login')}   log in again   ${bold('/logout')}\n  ${bold('/yes')}     stop asking before edits and commands\n  ${bold('/exit')}    quit (or Ctrl+C twice)\n`); continue; }
+    if (q === '/help') { line(`\n  ${bold('/model')}   pick the Colossus model\n  ${bold('/clear')}   start over\n  ${bold('/login')}   log in again   ${bold('/logout')}\n  ${bold('/yes')}     stop asking before edits and commands\n  ${bold('/exit')}    quit (or Ctrl+C twice)\n  ${bold('@file')}    attach a file to your message\n  ${bold('!cmd')}     run a shell command\n`); continue; }
     if (q === '/clear') { messages.splice(1); console.clear(); welcome(cfg); continue; }
     if (q === '/yes') { allowAll = true; line(gray('  Edits and commands won’t ask any more this session.\n')); continue; }
     if (q === '/login') { await login(cfg); continue; }
@@ -521,6 +620,11 @@ async function main() {
       continue;
     }
     if (q.startsWith('/')) { line(gray('  Unknown command — /help lists them.\n')); continue; }
+    if (q.startsWith('!')) { // run a shell command yourself
+      const cmd = q.slice(1).trim();
+      if (cmd) { const was = allowAll; allowAll = true; const r = await runTool('run_command', { command: cmd }); allowAll = was; line(gray(`  ${r.note}`)); }
+      continue;
+    }
     await ask_(cfg, url, messages, q, false);
   }
   rl.close();

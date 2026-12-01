@@ -41,6 +41,12 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --draft --target "$GITHUB_SHA" --title "Kestrel Code $v" --notes "Kestrel Code $v. Windows: Kestrel-Code-Setup.exe (installed copies update automatically). Mac: Kestrel-Code-mac-arm64.dmg (Apple Silicon) or Kestrel-Code-mac-x64.dmg (Intel)."
+      - name: Upload the Kestrel CLI and its one-line installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release upload "v$v" cli/kestrel.cjs scripts/install.ps1 scripts/install.sh --clobber
 
   windows:
     needs: release
