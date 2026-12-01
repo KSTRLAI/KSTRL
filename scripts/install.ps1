@@ -1,7 +1,9 @@
-# Kestrel CLI installer for Windows:  irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
+# Kestrel CLI installer for Windows:  [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
 # Puts the kestrel command in %LOCALAPPDATA%\Kestrel and on your PATH. Uses your Node.js (18+) if you have it,
 # otherwise downloads a private copy from nodejs.org and checks its SHA-256 first.
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 can default to TLS 1.0, which GitHub closes the connection on.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $ProgressPreference = 'SilentlyContinue'
 $base = if ($env:KESTREL_BASE) { $env:KESTREL_BASE } else { 'https://github.com/KSTRLAI/KSTRL/releases/latest/download' }
 $root = Join-Path $env:LOCALAPPDATA 'Kestrel'

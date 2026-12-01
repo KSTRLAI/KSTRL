@@ -7,7 +7,7 @@ Install it with one line:
 
 ```
 # Windows (PowerShell)
-irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
 # macOS / Linux
 curl -fsSL https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.sh | sh
 ```
