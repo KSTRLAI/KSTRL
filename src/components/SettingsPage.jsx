@@ -210,11 +210,11 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
         <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
         {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
       </div>
-      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use a different server or an API key'}</button></div>
+      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Connect to a Launch anywhere, or use an API key'}</button></div>
       {adv && (
         <>
           <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Server address</div><div className="d">Your own Launch or any OpenAI-compatible server, instead of the Kestrel Code server.</div></div>
+            <div className="set-txt stack"><div className="t">Connect to a Launch anywhere</div><div className="d">Paste the internet address Launch shows under Connect from anywhere (https://….trycloudflare.com/v1), or any OpenAI-compatible server. Launches on this PC and your network are found by themselves.</div></div>
             {test?.error && <div className="set-error" style={{ fontSize: 12.5 }}>{test.error}</div>}
             <div style={{ display: 'flex', gap: 8 }}>{settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Use Kestrel Code server</button>}<button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch on this PC</button></div>
             <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
@@ -222,7 +222,7 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
           <div className="set-row col">
             <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only for your own server — signing up sets this up for you.</div></div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'sk-launch-…'} value={key} onChange={(e) => setKey(e.target.value)} />
+              <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'sk-kestrel-…'} value={key} onChange={(e) => setKey(e.target.value)} />
               <button className="btn light" disabled={!url.trim() || test?.busy} onClick={save}>Save &amp; connect</button>
             </div>
           </div>

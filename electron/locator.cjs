@@ -2,7 +2,8 @@
 //   1. the user's own server address (Settings → Models → Use a different server)
 //   2. a Launch on this PC (its server.json, or the default port)
 //   3. a Launch on the local network (it announces itself over UDP; Kestrel Code also asks "kestrel?")
-//   4. the shared Kestrel Code server (its address is published by its Launch; see auth.cjs → hosted)
+//   4. Launches this install has met before, at their internet address (Launch's Cloudflare tunnel) — from anywhere
+//   5. the shared Kestrel Code server (its address is published by its Launch; see auth.cjs → hosted)
 // If none answers: "Couldn't locate server", and it keeps looking every few seconds until one does.
 const dgram = require('node:dgram');
 const settings = require('./settings.cjs');
@@ -82,11 +83,13 @@ async function locate() {
     listen(); probe();
     const auth = require('./auth.cjs');
     const local = await auth.discover().catch(() => null);
-    if (local) return found(local, 'local', require('node:os').hostname());
+    if (local) return found(local, 'local', require('node:os').hostname(), await health(local));
     await new Promise((r) => setTimeout(r, 1200)); // give network replies a moment
     const recent = [...lan.entries()].filter(([, v]) => Date.now() - v.seen < 15000).sort((a, b) => (b[1].local ? 1 : 0) - (a[1].local ? 1 : 0));
-    for (const [url, v] of recent) if (await health(url)) return found(url, v.local ? 'local' : 'lan', v.name);
-    // 4. the shared server
+    for (const [url, v] of recent) { const h = await health(url); if (h) return found(url, v.local ? 'local' : 'lan', v.name, h); }
+    // 4. Launches met before, over the internet
+    for (const k of s.knownLaunches || []) { const h = k.public && await health(k.public, 6000); if (h) return found(k.public, 'internet', k.name, h); }
+    // 5. the shared server
     const shared = await auth.hosted().catch(() => null);
     if (shared && await health(shared, 6000)) return found(shared, 'shared', null);
     // nothing: keep looking
@@ -96,11 +99,21 @@ async function locate() {
   return looking;
 }
 
-function found(url, via, name) {
+function found(url, via, name, h) {
   const u = oai.normalizeBase(url);
+  remember(h, name);
   if (settings.load().hostedURL !== u) settings.update({ hostedURL: u });
   set({ status: 'connected', url: u, via, name });
   return u;
+}
+
+// A Launch that has an internet address: keep it (newest first, up to 5) so it can be found again from anywhere.
+function remember(h, name) {
+  if (!h || typeof h.public !== 'string' || !/^https:\/\//.test(h.public)) return;
+  const pub = oai.normalizeBase(h.public);
+  const nm = String(h.name || name || 'Launch').slice(0, 64);
+  const list = (settings.load().knownLaunches || []).filter((k) => k.public !== pub && k.name !== nm);
+  settings.update({ knownLaunches: [{ name: nm, public: pub, seen: Date.now() }, ...list].slice(0, 5) });
 }
 
 // Keep looking while nothing is found; re-check now and then once connected (servers come and go).

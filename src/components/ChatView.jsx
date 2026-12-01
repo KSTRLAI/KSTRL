@@ -578,7 +578,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         </div>
         <div className="home-foot">{settings.configured ? (settings.showTips !== false ? <Tip /> : null)
           : settings.provider === 'unsloth' || !settings.provider
-            ? <span className="locating"><Loader2 size={13} className="spin" /> Couldn’t locate server. Still looking — open Launch on this PC or your network.</span>
+            ? <span className="locating"><Loader2 size={13} className="spin" /> Couldn’t locate server. Still looking — open Launch on this PC or your network, or connect to one anywhere in Settings → Models.</span>
             : <button className="link" onClick={() => props.onOpenSettings?.()}>Add your API key in Settings →</button>}</div>
         {popovers}
       </div>

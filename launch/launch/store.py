@@ -76,12 +76,12 @@ class Store:
 
     # ---- keys ----
     def create(self, plan="free", name="", email="", install_id=None, ip=None, user_id=None, slot=None) -> str:
-        key = "sk-launch-" + secrets.token_urlsafe(32)
+        key = "sk-kestrel-" + secrets.token_urlsafe(32)
         with self.lock:
             # The full key is kept only where Launch must hand it out again: automatic (install) keys and an account's plan keys.
             keep = key if (install_id and not user_id) or slot else None
             self.db.execute("INSERT INTO keys (hash, prefix, install_id, plan, name, email, created_at, created_ip, secret, user_id, slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                            (hash_key(key), key[:16], None if user_id else install_id, plan, name, email, time.time(), ip, keep, user_id, slot))
+                            (hash_key(key), key[:18], None if user_id else install_id, plan, name, email, time.time(), ip, keep, user_id, slot))
             self.db.commit()
         return key
 
@@ -162,9 +162,9 @@ class Store:
         return self.db.execute("SELECT COUNT(*) FROM keys WHERE created_at>? AND install_id IS NOT NULL", (since,)).fetchone()[0]
 
     def find(self, ref: str):
-        """A key by its prefix (sk-launch-xxxxxx), full key, or install id."""
-        return self.db.execute("SELECT * FROM keys WHERE prefix=? OR hash=? OR install_id=? ORDER BY created_at DESC LIMIT 1",
-                               (ref[:16], hash_key(ref), ref)).fetchone()
+        """A key by its prefix (sk-kestrel-xxxxxxx; older keys: sk-launch-xxxxxx), full key, or install id."""
+        return self.db.execute("SELECT * FROM keys WHERE prefix IN (?,?) OR hash=? OR install_id=? ORDER BY created_at DESC LIMIT 1",
+                               (ref[:16], ref[:18], hash_key(ref), ref)).fetchone()
 
     def delete(self, key_hash: str):
         """Revoking a key deletes it."""

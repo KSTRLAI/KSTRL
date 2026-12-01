@@ -16,6 +16,19 @@ from .engine import SampleParams
 from .manager import COLOSSUS, Manager, read_map
 from .store import HOME, Store, credits, next_reset_ms
 
+def public_address() -> dict:
+    """This Launch's internet address (its Cloudflare tunnel), from the server.json the Launch app keeps.
+    Kestrel Code remembers it, so a laptop that met this Launch at home still finds it from anywhere."""
+    import os
+    base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "Launch"
+    try:
+        j = json.loads((base / "server.json").read_text())
+        u = j.get("public")
+        return {"public": u, "name": __import__("socket").gethostname()} if isinstance(u, str) and u.startswith("https://") else {"name": __import__("socket").gethostname()}
+    except (OSError, ValueError):
+        return {"name": __import__("socket").gethostname()}
+
+
 UUID_RE = __import__("re").compile(r"^[0-9a-fA-F-]{32,36}$")
 BILLING = HOME / "billing.json"  # written by the Launch window: open access, Stripe key, usage packs
 
@@ -108,7 +121,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
     @app.get("/health")
     def health():
         from . import __version__
-        return {"ok": True, "launch": __version__, "model": manager.model_id, "context_length": manager.ctx}
+        return {"ok": True, "launch": __version__, "model": manager.model_id, "context_length": manager.ctx, **public_address()}
 
     @app.get("/v1/models")
     def models(req: Request):

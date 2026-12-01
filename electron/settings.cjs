@@ -21,6 +21,7 @@ const DEFAULTS = {
   grokModels: {}, // { [colossusId]: xAI model id }
   // Unsloth server
   unslothURL: '',
+  knownLaunches: [], // Launches met before, with their internet address (see locator.cjs)
   unslothKeyEnc: null,
   unslothModels: {}, // { [colossusId]: serverModelId }
   // Anthropic API (optional alternative)

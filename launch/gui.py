@@ -530,7 +530,7 @@ class App:
             return k
         out = []
         self.b.stream(self.b.launch_cmd("keys", "create", "--plan", "max", "--name", "Launch app"), lambda t, p: out.append(t), env=self.b.child_env())
-        k = next((t.strip() for t in out if t.strip().startswith("sk-launch-")), None)
+        k = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
         if k:
             self.save_cfg(chat_key=k)
         return k
@@ -636,7 +636,7 @@ class App:
         out = []
         def run():
             self.b.stream(self.b.launch_cmd("keys", "create", "--plan", plan, *(["--name", name] if name else [])), lambda t, p: out.append(t), env=self.b.child_env())
-            key = next((t.strip() for t in out if t.strip().startswith("sk-launch-")), None)
+            key = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
             self.ui(self.show_key, key or "\n".join(out))
             self.refresh_keys()
         self.bg(run)

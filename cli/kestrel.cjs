@@ -127,8 +127,14 @@ function saveCfg(c) { fs.mkdirSync(CFG_DIR, { recursive: true }); fs.writeFileSy
 const base = (u) => { let s = String(u || '').trim().replace(/\/+$/, ''); if (!/\/v1$/.test(s)) s += '/v1'; return s; };
 
 // Finds a Launch, like the app: this PC, then the local network (Launch announces itself), then the shared server.
+let seenPublic = null; // a Launch's internet address, from its /health
 async function health(url, ms = 2500) {
-  try { const r = await fetch(url.replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(ms) }); const j = r.ok ? await r.json() : null; return !!(j && j.ok); } catch { return false; }
+  try {
+    const r = await fetch(url.replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(ms) });
+    const j = r.ok ? await r.json() : null;
+    if (j && j.ok && typeof j.public === 'string' && /^https:\/\//.test(j.public)) seenPublic = base(j.public);
+    return !!(j && j.ok);
+  } catch { return false; }
 }
 function lanLaunch(ms = 1500) {
   return new Promise((resolve) => {
@@ -151,6 +157,7 @@ async function serverUrl(cfg) {
   if (cfg.url) return base(cfg.url);
   if (await health('http://127.0.0.1:8000/v1', 1500)) return 'http://127.0.0.1:8000/v1'; // a Launch on this computer
   for (const u of await lanLaunch()) if (await health(u)) return u;                       // on the network
+  for (const u of cfg.launches || []) if (await health(u, 6000)) return u;                 // Launches met before, from anywhere
   try { // the shared Kestrel Code server
     const r = await fetch(POINTER, { signal: AbortSignal.timeout(8000) });
     if (r.ok) { const j = await r.json(); if (/^https:\/\//.test(j.url || '') && await health(base(j.url), 6000)) return base(j.url); }
@@ -159,13 +166,17 @@ async function serverUrl(cfg) {
 }
 // Keeps looking until a server answers (Ctrl+C to quit).
 async function findServer(cfg) {
+  const keep = (u) => { // remember the Launch's internet address so it's found again away from home
+    if (seenPublic && !(cfg.launches || []).includes(seenPublic)) { cfg.launches = [seenPublic, ...(cfg.launches || [])].slice(0, 5); saveCfg(cfg); }
+    return u;
+  };
   let u = await serverUrl(cfg);
-  if (u) return u;
-  const spin = spinner('Couldn’t locate server. Still looking — open Launch on this PC or your network');
+  if (u) return keep(u);
+  const spin = spinner('Couldn’t locate server. Still looking — open Launch on this PC or your network, or run kestrel with KESTREL_URL=<its internet address>');
   while (!u) { await new Promise((r) => setTimeout(r, 5000)); u = await serverUrl(cfg); }
   spin.stop();
   line(green('✓ ') + gray(`Found a server.`));
-  return u;
+  return keep(u);
 }
 // Who this is to the server: the account's key if logged in, otherwise this install (no key needed).
 function authHeaders(cfg) {

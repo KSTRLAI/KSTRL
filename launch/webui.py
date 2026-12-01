@@ -186,6 +186,9 @@ def start_server(o: dict):
     if not cfg().get("lan_default"):
         save_cfg(public=True, lan_default=True)
         o = {**o, "public": True}
+    # And from anywhere: Launch is the data center Kestrel Code connects to, at home or away (turn off: Connect from anywhere).
+    if not cfg().get("anywhere_default"):
+        save_cfg(tunnel_on=True, tunnel_mode=cfg().get("tunnel_mode") or "quick", anywhere_default=True)
     public, auth = o.get("public", True) is not False, o.get("auth", True) is not False
     save_cfg(port=port, ctx=ctx, public=public, auth=auth)
     host = "0.0.0.0" if public else "127.0.0.1"
@@ -606,7 +609,7 @@ def chat_key(fresh=False):
     if k and not fresh:
         return k
     out = run_cmd("keys", "create", "--plan", "max", "--name", "Launch app")
-    k = next((t.strip() for t in out if t.strip().startswith("sk-launch-")), None)
+    k = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
     if k:
         save_cfg(chat_key=k)
     return k
@@ -915,7 +918,7 @@ class Handler(BaseHTTPRequestHandler):
                 need_ready()
                 name, plan = str(body.get("name", "")).strip(), "max" if body.get("plan") == "max" else "free"
                 out = run_cmd("keys", "create", "--plan", plan, *(["--name", name] if name else []))
-                key = next((t.strip() for t in out if t.strip().startswith("sk-launch-")), None)
+                key = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
                 if not key:
                     raise ApiError(" ".join(out) or "Couldn't create a key")
                 return self._send(200, {"key": key})
