@@ -1441,3 +1441,22 @@ body { background: var(--bg); }
 .kx-foot { min-height: 18px; padding-top: 10px; text-align: center; font-size: 12.5px; color: var(--kx-text-3); }
 .kx-foot .locating { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-height: 620px) { .kx-sugs { display: none; } }
+
+/* Sidebar cleanup: quiet empty state, compact Getting Started, lighter footer */
+.kx-ghost { width: 100%; text-align: left; color: var(--kx-text-3); }
+.kx-ghost svg { color: var(--kx-text-3) !important; }
+.kx-ghost:hover { color: var(--kx-text); }
+.kx-ghost:hover svg { color: var(--kx-text-2) !important; }
+.gs-card.gs-compact { display: flex; align-items: center; gap: 11px; width: calc(100% - 16px); margin: 8px 8px 6px; padding: 10px 10px 10px 12px; border-radius: 10px; background: transparent !important; border: 1px solid var(--kx-line) !important; text-align: left; cursor: pointer; transition: background .12s, border-color .12s; }
+.gs-card.gs-compact:hover { background: var(--kx-hover) !important; }
+.gs-compact > svg:first-child { flex-shrink: 0; }
+.gs-compact .gs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gs-compact .gs-title { font-size: 12px; color: var(--kx-text-3); }
+.gs-compact .gs-count { display: inline; font-size: 12px; color: var(--kx-text-3); margin-left: 4px; }
+.gs-compact .gs-next { font-size: 13.5px; font-weight: 500; color: var(--kx-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-compact .gs-arrow { color: var(--kx-text-3); flex-shrink: 0; transition: transform .12s, color .12s; }
+.gs-compact:hover .gs-arrow { color: var(--kx-text-2); transform: translateX(2px); }
+.kx-side .hs-user { margin: 0 8px; padding: 10px 6px 12px; border-top: 1px solid var(--kx-line) !important; }
+.kx-side .hs-user .name { font-size: 13px; color: var(--kx-text-2); }
+.kx-side .hs-user .icon-btn { color: var(--kx-text-3); }
+.kx-side .hs-user .icon-btn:hover { color: var(--kx-text); }

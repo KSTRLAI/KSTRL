@@ -111,10 +111,9 @@ export default function HomeSidebar(props) {
           <button className="icon-btn" title="Add project" onClick={(e) => setAddMenu(addMenu ? null : e.currentTarget)}><Plus size={14} /></button>
         </div>
         {projects.length === 0 && (
-          <div className="hs-empty">
-            No projects yet.
-            <button className="btn" style={{ marginTop: 10, width: '100%' }} onClick={onOpenFolder}><FolderOpen size={13} /> Open Folder</button>
-          </div>
+          <button className="kx-project kx-ghost" onClick={onOpenFolder} title="Open a folder to start a project">
+            <FolderPlus size={16} /><span className="name">Open a folder</span>
+          </button>
         )}
         {projects.map((p) => {
           const isOpen = workspace?.root === p.root;
@@ -191,10 +190,14 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
   return (
     <>
       {next && (
-        <div className="gs-card">
-          <div className="gs-head"><span>Getting Started</span><span className="gs-count">{doneCount}/3 <Ring value={doneCount} total={3} /></span></div>
-          <button className="btn gs-btn" onClick={next.run}><next.Icon size={14} /> {next.action}</button>
-        </div>
+        <button className="gs-card gs-compact" onClick={next.run} title={`Getting started: ${next.action}`}>
+          <Ring value={doneCount} total={3} />
+          <span className="gs-text">
+            <span className="gs-title">Getting started <span className="gs-count">{doneCount} of 3</span></span>
+            <span className="gs-next">{next.action}</span>
+          </span>
+          <ChevronRight size={15} className="gs-arrow" />
+        </button>
       )}
       <div className="hs-user">
         <button className="hs-acct" title="Account" onClick={(e) => setAcct(acct ? null : e.currentTarget)}>
