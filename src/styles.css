@@ -1376,7 +1376,7 @@ body { background: var(--bg); }
 .kx-rail-btn:hover { background: var(--kx-hover); color: var(--kx-text); }
 .kx-rail-btn.on { background: var(--kx-hover); color: var(--kx-text); }
 .kx-rail-btn.logo { margin-bottom: 6px; }
-.kx-rail-btn.logo img { width: 24px; height: 18px; image-rendering: pixelated; }
+.kx-rail-btn.logo img { width: 22px; height: 22px; }
 .kx-rail-sep { width: 20px; height: 1px; background: var(--kx-line); margin: 4px 0; }
 
 /* sidebar */
@@ -1414,7 +1414,7 @@ body { background: var(--bg); }
 /* home */
 .kx-home { justify-content: flex-start !important; padding: 0 40px 18px !important; overflow: hidden !important; }
 .kx-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 160px; }
-.kx-logo { width: 72px; height: 54px; image-rendering: pixelated; }
+.kx-logo { width: 60px; height: 60px; }
 .kx-hero h1 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -.01em; color: var(--kx-text); text-align: center; }
 .kx-bottom { width: 100%; max-width: 700px; display: flex; flex-direction: column; position: relative; }
 .kx-sugs { display: flex; flex-direction: column; gap: 2px; padding-bottom: 14px; }

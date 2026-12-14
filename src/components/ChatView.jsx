@@ -551,7 +551,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     return (
       <div className="home-center kx-home">
         <div className="kx-hero">
-          <img className="kx-logo" src="./kestrel.svg" alt="" />
+          <img className="kx-logo" src="./kestrel-cog.svg" alt="" />
           <h1>What should we build?</h1>
         </div>
         <div className="kx-bottom">
