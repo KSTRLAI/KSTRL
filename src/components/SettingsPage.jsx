@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
-  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2 } from 'lucide-react';
+  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2, Copy } from 'lucide-react';
 
 const api = window.kstrl;
 const SITE = 'https://kstrlsi.base44.app/';
@@ -50,17 +50,23 @@ function ApiSettings({ settings, onLogin }) {
   const [fresh, setFresh] = useState(null); // a key just made: shown once
   const [busy, setBusy] = useState('');
   const [packs, setPacks] = useState(1);
+  const [copied, setCopied] = useState(false);
+  const paidFrom = React.useRef(0); // the balance when a checkout started, to notice the payment landing
   const clean = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  const load = async () => { try { setD(await api.kapi.get()); setErr(''); } catch (e) { setErr(clean(e)); } };
+  const load = async () => { try { const r = await api.kapi.get(); setD(r); setErr(''); return r; } catch (e) { setErr(clean(e)); return null; } };
   const signedIn = settings.loggedIn;
   useEffect(() => { if (signedIn) load(); }, [signedIn]); // eslint-disable-line
   useEffect(() => { // after a checkout, watch for the payment for a couple of minutes
     if (busy !== 'paying') return;
     let n = 0;
-    const t = setInterval(async () => { n++; await load(); if (n > 24) { clearInterval(t); setBusy(''); } }, 5000);
+    const t = setInterval(async () => { n++; const r = await load(); if (n > 24 || (r && r.credits > paidFrom.current)) { clearInterval(t); setBusy(''); } }, 5000);
     return () => clearInterval(t);
   }, [busy]); // eslint-disable-line
-  const run = async (what, fn) => { setBusy(what); setErr(''); try { await fn(); } catch (e) { setErr(clean(e)); } if (what !== 'paying') setBusy(''); };
+  // A failed checkout must not leave the page "waiting for your payment".
+  const run = async (what, fn) => { setBusy(what); setErr(''); try { await fn(); if (what !== 'paying') setBusy(''); } catch (e) { setErr(clean(e)); setBusy(''); } };
+  const copy = (text) => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const base = d?.public || d?.base;
+  const apiModels = (d?.models || ['colossus-2.1', 'colossus-2.2', 'colossus-3', 'colossus-4']).filter((m) => !m.endsWith('-uc'));
   const k = (n) => Math.round(n).toLocaleString();
   const money = (c) => (c / 100).toLocaleString(undefined, { style: 'currency', currency: (d?.pack?.currency || 'usd').toUpperCase() });
 
@@ -76,13 +82,13 @@ function ApiSettings({ settings, onLogin }) {
       {err && <div className="set-card"><div className="set-row"><span className="set-error">{err}</span></div></div>}
       <div className="set-card">
         <div className="set-row">
-          <div className="set-txt stack"><div className="t">Balance</div><div className="d">{d ? <><b style={{ color: '#ececec', fontSize: 15 }}>{k(d.credits)}</b> credits{busy === 'paying' ? ' · waiting for your payment…' : ''}</> : 'Loading…'}</div></div>
+          <div className="set-txt stack"><div className="t">Balance</div><div className="d">{d ? <><b style={{ color: '#ececec', fontSize: 15 }}>{k(d.credits)}</b> credits{busy === 'paying' ? ' · waiting for your payment…' : ''}</> : err ? <button className="link" onClick={load}>Try again</button> : 'Loading…'}</div></div>
           {d?.canBuy ? (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <select className="input" style={{ width: 'auto' }} value={packs} onChange={(e) => setPacks(+e.target.value)}>
                 {[1, 2, 5, 10, 25].map((n) => <option key={n} value={n}>{k(d.pack.credits * n)} credits · {money(d.pack.cents * n)}</option>)}
               </select>
-              <button className="btn grad" disabled={!!busy} onClick={() => run('paying', () => api.kapi.checkout(packs))}>{busy === 'paying' ? <Loader2 size={13} className="spin" /> : <CreditCard size={13} />} Buy usage</button>
+              <button className="btn grad" disabled={!!busy} onClick={() => { paidFrom.current = d.credits; run('paying', () => api.kapi.checkout(packs)); }}>{busy === 'paying' ? <Loader2 size={13} className="spin" /> : <CreditCard size={13} />} Buy usage</button>
             </div>
           ) : d && <span className="set-note">Buying usage isn’t set up on this server yet.</span>}
         </div>
@@ -92,7 +98,7 @@ function ApiSettings({ settings, onLogin }) {
         {fresh && (
           <div className="set-row col">
             <div className="set-txt stack"><div className="t">Your new key</div><div className="d">Copy it now — it won’t be shown again.</div></div>
-            <div style={{ display: 'flex', gap: 8 }}><input className="input mono" readOnly value={fresh} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => navigator.clipboard.writeText(fresh)}>Copy</button><button className="btn ghost" onClick={() => setFresh(null)}>Done</button></div>
+            <div style={{ display: 'flex', gap: 8 }}><input className="input mono" readOnly value={fresh} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => copy(fresh)}>{copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}</button><button className="btn ghost" onClick={() => setFresh(null)}>Done</button></div>
           </div>
         )}
         <div className="set-row">
@@ -108,12 +114,13 @@ function ApiSettings({ settings, onLogin }) {
         ))}
         {d && !d.keys.length && d.credits > 0 && !fresh && <div className="set-row"><div className="set-txt"><div className="d">No keys yet.</div></div></div>}
       </div>
-      {d?.base && (
+      {base && (
         <>
           <h3 className="set-sub">Use it</h3>
           <div className="set-card"><div className="set-row col">
-            <div className="set-txt stack"><div className="d">OpenAI-compatible. Base URL <span className="mono">{d.base}</span> · models <span className="mono">colossus-2.1</span>, <span className="mono">colossus-2.2</span>, <span className="mono">colossus-3</span></div></div>
-            <pre className="api-snippet">{`curl ${d.base}/chat/completions \\
+            <div className="set-txt stack"><div className="d">OpenAI-compatible. Base URL <span className="mono">{base}</span> · models {apiModels.map((m, i) => <React.Fragment key={m}>{i ? ', ' : ''}<span className="mono">{m}</span></React.Fragment>)}</div>
+              {!d.public && <div className="d" style={{ color: 'var(--warn)' }}>This address only works on this network. Turn on Connect from anywhere in Launch to use your keys from other places.</div>}</div>
+            <pre className="api-snippet">{`curl ${base}/chat/completions \\
   -H "Authorization: Bearer YOUR_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"model": "colossus-2.2", "messages": [{"role": "user", "content": "Hello"}]}'`}</pre>

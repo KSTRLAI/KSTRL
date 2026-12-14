@@ -8,6 +8,7 @@ const MODELS = [
     description: 'Balanced speed and quality for everyday coding.',
     backend: 'claude-sonnet-5-5',
     fallback: true,
+    more: true, // under "More models" in the picker, not the main list
     weight: 1,
   },
   {
@@ -32,11 +33,20 @@ const MODELS = [
   {
     id: 'colossus-3',
     name: 'Colossus 3',
+    tag: 'Reasoning',
+    description: 'Deep reasoning for hard, long tasks.',
+    backend: 'claude-fable-5-2',
+    fallback: true,
+    weight: 4,
+  },
+  {
+    id: 'colossus-4',
+    name: 'Colossus 4',
     tag: 'Flagship',
     description: 'The flagship. Maximum capability for the hardest work.',
     backend: 'claude-fable-5-2',
     fallback: true,
-    weight: 4,
+    weight: 6,
   },
 ];
 

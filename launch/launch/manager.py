@@ -14,7 +14,7 @@ import time
 from .store import HOME
 
 MAP_FILE = HOME / "map.json"
-COLOSSUS = ["colossus-2.1", "colossus-2.2", "colossus-2.2-uc", "colossus-3"]
+COLOSSUS = ["colossus-2.1", "colossus-2.2", "colossus-2.2-uc", "colossus-3", "colossus-4"]
 
 
 def read_map() -> dict:

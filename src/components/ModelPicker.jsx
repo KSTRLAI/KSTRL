@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Check, ChevronRight, ChevronLeft, Info, SlidersHorizontal } from 'lucide-react';
 
 // Flagship first, like the reference dropdown.
-const ORDER = ['colossus-3', 'colossus-2.2', 'colossus-2.1'];
-const NOTE = { 'colossus-3': 'Uses 4× usage' };
+const ORDER = ['colossus-4', 'colossus-3', 'colossus-2.2', 'colossus-2.1'];
+const NOTE = { 'colossus-4': 'Uses 6× usage', 'colossus-3': 'Uses 4× usage' };
 
 export const enabledModels = (info, settings) => {
   const all = (info?.models || []).filter((m) => !m.hidden).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
@@ -29,8 +29,8 @@ export function resolveModel(info, settings, { text = '', contextCount = 0, mode
   const pick = (...ids) => ids.map((id) => list.find((m) => m.id === id)).find(Boolean) || list[0];
   const effort = settings.effort;
   let m;
-  if (effort === 'max' || contextCount > 2 || text.length >= 1200) m = pick('colossus-3', 'colossus-2.2', 'colossus-2.1');
-  else if (effort === 'high' || contextCount > 1 || text.length >= 600) m = pick('colossus-2.2', 'colossus-3', 'colossus-2.1');
+  if (effort === 'max' || contextCount > 2 || text.length >= 1200) m = pick('colossus-4', 'colossus-3', 'colossus-2.2', 'colossus-2.1');
+  else if (effort === 'high' || contextCount > 1 || text.length >= 600) m = pick('colossus-2.2', 'colossus-3', 'colossus-4', 'colossus-2.1');
   else if (mode === 'build' || contextCount > 0 || text.length >= 220) m = pick('colossus-2.1', 'colossus-2.2', 'colossus-3');
   else m = pick('colossus-2.1', 'colossus-2.2', 'colossus-3');
   return { model: m, auto: true };
@@ -61,7 +61,10 @@ export function modelLabel(info, settings) {
 
 export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
   const [view, setView] = useState('models'); // models | effort | more
-  const list = enabledModels(info, settings);
+  const enabled = enabledModels(info, settings);
+  const list = enabled.filter((m) => !m.more); // the main list; the rest (Colossus 2.1) live under More models
+  const moreList = enabled.filter((m) => m.more);
+  const onMore = moreList.some((m) => m.id === settings.model);
   const efforts = info?.efforts || [];
   const effort = efforts.find((e) => e.id === settings.effort) || efforts.find((e) => e.id === 'normal') || efforts[0];
   const plan = settings.mode === 'plan';
@@ -98,6 +101,12 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
     <div className="mmenu">
       <button className="mm-back" onClick={() => setView('models')}><ChevronLeft size={16} /> More models</button>
       <div className="mm-sep" />
+      {moreList.map((m) => (
+        <button key={m.id} className="mm-item two" onClick={() => choose(m)}>
+          <span className="txt"><span className="nm">{m.name}</span><span className="desc">{m.description}</span></span>
+          {settings.model === m.id && <Check size={18} className="ck" />}
+        </button>
+      ))}
       <button className="mm-item two" onClick={() => { onSettings({ model: 'auto' }); onClose(); }}>
         <span className="txt"><span className="nm">Auto</span><span className="desc">Picks a Colossus model for each request</span></span>
         {settings.model === 'auto' && <Check size={18} className="ck" />}
@@ -135,7 +144,7 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
       <button className="mm-item" onClick={() => setView('more')}>
         <span className="nm">More models</span>
         <span className="sp" />
-        {settings.model === 'auto' && <span className="val">Auto</span>}
+        {(settings.model === 'auto' || onMore) && <span className="val">{settings.model === 'auto' ? 'Auto' : moreList.find((m) => m.id === settings.model)?.name}</span>}
         <ChevronRight size={17} className="chev" />
       </button>
       <div className="mm-sep" />

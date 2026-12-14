@@ -36,7 +36,7 @@ Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery
 | **Launch** | The data center: a Windows program that runs the Colossus models on a PC with a GPU. Every Kestrel Code and Kestrel CLI connects to it, on the same PC, the same network, or anywhere over the internet. | 0.9.10 |
 | **Website** | The Base44 site where people read about Kestrel and download it. It doesn't connect to Launch. | — |
 
-**Models:** Colossus 2.1 (fast), Colossus 2.2 (stronger), Colossus 2.2 UC (heavy multi-file work, used by UltraCode effort), Colossus 3 (flagship, uses 4× usage).
+**Models:** Colossus 4 (flagship, uses 6× usage), Colossus 3 (deep reasoning, 4×), Colossus 2.2 (stronger coding, 1.6×), Colossus 2.1 (fast, 1×, under **More models** in the picker), and Colossus 2.2 UC (heavy multi-file work, 2.5×, used by UltraCode effort).
 
 **Effort:** Normal, High, Max, UltraCode, plus a separate **Fast mode** switch. "Flash" no longer exists.
 
@@ -227,6 +227,8 @@ Usage resets daily. Credits per request = (input tokens + 3 × output tokens) ÷
 ## 7. Paid API usage (Stripe)
 
 Developers can buy prepaid usage and create API keys under **Settings → API** in Kestrel Code. Their keys work with any OpenAI-compatible client at `https://<your-launch>/v1`.
+
+The API tab shows the Launch's internet address when **Connect from anywhere** is on; otherwise it warns that the address only works on the local network. API keys are billed by the Colossus model named in the request (`colossus-2.1`, `colossus-2.2`, `colossus-3` or `colossus-4`) at the full Build rate.
 
 ### Set it up on the Launch PC
 

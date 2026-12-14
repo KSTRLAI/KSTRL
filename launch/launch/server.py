@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from .chat import ChatFormat, ToolStream
 from .engine import SampleParams
 from .manager import COLOSSUS, Manager, read_map
-from .store import HOME, Store, credits, next_reset_ms
+from .store import HOME, MODEL_WEIGHT, Store, credits, next_reset_ms
 
 def public_address() -> dict:
     """This Launch's internet address (its Cloudflare tunnel), from the server.json the Launch app keeps.
@@ -58,6 +58,18 @@ def stripe(method: str, path: str, secret: str, form: dict | None = None) -> dic
         except Exception:  # noqa: BLE001
             msg = None
         raise RuntimeError(msg or f"Stripe error {e.code}") from None
+
+
+def request_route(api_key: bool, headers, body: dict) -> dict:
+    """Which model a chat request asks for and how it's billed.
+
+    Kestrel Code names the Colossus model and the mode in X-KSTRL-Model / X-KSTRL-Mode. API keys are for other apps:
+    they're billed by the Colossus model named in the body at the full rate, and those headers are ignored, so a
+    client can't name a cheaper model or mode in a header than the one it runs."""
+    asked = body.get("model") if isinstance(body.get("model"), str) else None
+    hdr_model = None if api_key else headers.get("x-kstrl-model")
+    colossus = hdr_model if hdr_model in MODEL_WEIGHT else asked if asked in MODEL_WEIGHT else None
+    return {"asked": asked, "hdr_model": hdr_model, "colossus": colossus, "mode": None if api_key else headers.get("x-kstrl-mode")}
 
 
 def err(status: int, code: str, message: str) -> JSONResponse:
@@ -272,8 +284,10 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         b = billing()
         credit_paid(row["user_id"])
         keys = [{"prefix": k["prefix"], "name": k["name"], "created": int(k["created_at"] * 1000), "used": round(k["used"], 1)} for k in store.api_keys(row["user_id"])]
+        pub = public_address().get("public")
         return {"credits": round(store.api_credits(row["user_id"]), 1), "keys": keys,
-                "pack": {"credits": b["pack_credits"], "cents": b["pack_cents"], "currency": b["currency"]}, "canBuy": bool(b["stripe_secret"])}
+                "pack": {"credits": b["pack_credits"], "cents": b["pack_cents"], "currency": b["currency"]}, "canBuy": bool(b["stripe_secret"]),
+                "public": (pub.rstrip("/") + ("" if pub.rstrip("/").endswith("/v1") else "/v1")) if pub else None, "models": list(MODEL_WEIGHT)}
 
     @app.get("/v1/kstrl/api")
     def api_get(req: Request):
@@ -387,14 +401,17 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             body = await req.json()
         except Exception:
             return err(400, "bad_request", "Send JSON")
-        mid = manager.resolve(body.get("model"), req.headers.get("x-kstrl-model"))
+        route = request_route(row is not None and row.get("kind") == "api", req.headers, body)
+        mid = manager.resolve(route["asked"], route["hdr_model"])
         if not mid:
             return err(503, "no_model", "No model is downloaded on this Launch server yet. Open Launch and download one.")
         try:
             engine = await asyncio.to_thread(manager.get, mid)
         except Exception as ex:  # noqa: BLE001
             return err(500, "load_failed", f"Couldn't load {mid}: {ex}")
-        fmt, model_name = manager.fmt, mid
+        fmt = manager.fmt
+        # Replies name the Colossus model that was asked for, not the local model behind it.
+        model_name = route["colossus"] or mid
         messages = body.get("messages") or []
         tools = body.get("tools") or None
         if tools and body.get("tool_choice") == "none":
@@ -414,7 +431,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             top_k=int(body.get("top_k", 50)),
             stop=[stop] if isinstance(stop, str) else list(stop),
         )
-        mode, kmodel = req.headers.get("x-kstrl-mode"), req.headers.get("x-kstrl-model")
+        mode, kmodel = route["mode"], route["colossus"]
         stream = bool(body.get("stream"))
         include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
         cid = "chatcmpl-" + uuid.uuid4().hex[:24]

@@ -87,6 +87,8 @@ function load() {
   if (cache.lastManualModel && !PICKABLE.includes(cache.lastManualModel)) cache.lastManualModel = 'colossus-3';
   if (Array.isArray(cache.enabledModels)) cache.enabledModels = cache.enabledModels.filter((id) => PICKABLE.includes(id));
   // Colossus 2.2 arrived in 1.4.0: show it to people who customised their picker before then.
+  // Colossus 4 arrived after 2.10.1: show it to people who customised their picker before then.
+  if (!cache.has4) { if (Array.isArray(cache.enabledModels) && !cache.enabledModels.includes('colossus-4')) cache.enabledModels.push('colossus-4'); cache.has4 = true; }
   if (!cache.has22) { if (Array.isArray(cache.enabledModels) && !cache.enabledModels.includes('colossus-2.2')) cache.enabledModels.push('colossus-2.2'); cache.has22 = true; }
   // Agent mode became Build (and Plan) in 1.4.0.
   if (!MODES.some((m) => m.id === cache.mode)) cache.mode = 'build';

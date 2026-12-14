@@ -18,7 +18,7 @@ const VERSION = process.env.KESTREL_VERSION || (() => { try { return require('..
 const CFG_DIR = path.join(os.homedir(), '.kestrel');
 const CFG_FILE = path.join(CFG_DIR, 'config.json');
 const POINTER = 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json';
-const MODELS = [['colossus-2.1', 'Colossus 2.1', 'Fast, everyday coding'], ['colossus-2.2', 'Colossus 2.2', 'Stronger coding and reasoning'], ['colossus-3', 'Colossus 3', 'The flagship · uses 4× usage']];
+const MODELS = [['colossus-2.1', 'Colossus 2.1', 'Fast, everyday coding'], ['colossus-2.2', 'Colossus 2.2', 'Stronger coding and reasoning'], ['colossus-3', 'Colossus 3', 'Deep reasoning · uses 4× usage'], ['colossus-4', 'Colossus 4', 'The flagship · uses 6× usage']];
 
 // ---------- colours ----------
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
