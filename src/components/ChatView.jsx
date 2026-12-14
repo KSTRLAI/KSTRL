@@ -143,7 +143,7 @@ function ChangesCard({ item, onOpenDiff, onRevert }) {
     <div className="changes glass-soft">
       <div className="changes-head">
         <span className="label">{files.length} file{files.length > 1 ? 's' : ''} changed</span>
-        {item.reverted ? <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>Reverted</span> : <button className="btn ghost" style={{ height: 24 }} onClick={onRevert}><RotateCcw size={12} /> Revert all</button>}
+        {item.reverted ? <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>Reverted</span> : <button className="icon-btn" title="Revert all changes" onClick={onRevert}><RotateCcw size={13} /></button>}
       </div>
       {files.map((f) => {
         const s = lineDiffStat(f.before, f.after);
@@ -571,18 +571,18 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           {limitBanner}
           <div className="kx-composer">
             <div className="kx-bar">
-              <button className="kx-pick" title={srv.status === 'connected' ? 'Model server' : 'Kestrel is looking for a Launch server'} onClick={() => props.onOpenSettings?.()}>
-                {srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? <Server size={13} /> : <Loader2 size={13} className="spin" />} {srvLabel} <ChevronDown size={12} />
+              <button className={'kx-pick icon' + (srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? ' live' : '')} title={srvLabel} onClick={() => props.onOpenSettings?.()}>
+                {srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? <Server size={14} /> : <Loader2 size={14} className="spin" />}
               </button>
-              <button className="kx-pick" onClick={openAt('project')}><Folder size={13} /> {workspace ? workspace.name : 'No project'} <ChevronDown size={12} /></button>
+              <button className={'kx-pick' + (workspace ? '' : ' icon')} title={workspace ? workspace.root : 'Choose a project'} onClick={openAt('project')}>{workspace ? <><Folder size={13} /> {workspace.name}</> : <FolderPlus size={14} />}</button>
               {mode === 'plan' && <button className="kx-pick on" title="Plan mode (Shift+Tab)" onClick={() => onSettings({ mode: 'build' })}>Planning <X size={11} /></button>}
             </div>
             {composer}
           </div>
           <div className="kx-foot">{settings.configured ? null
             : settings.provider === 'unsloth' || !settings.provider
-              ? <span className="locating"><Loader2 size={12} className="spin" /> Couldn’t locate server. Still looking — open Launch on this PC or your network, or connect to one anywhere in Settings → Models.</span>
-              : <button className="link" onClick={() => props.onOpenSettings?.()}>Add your API key in Settings →</button>}</div>
+              ? <span className="locating" title="Open Launch on this PC or your network, or connect to one anywhere in Settings → Models."><Loader2 size={12} className="spin" /> Looking for Launch…</span>
+              : <button className="link" onClick={() => props.onOpenSettings?.()}>Add an API key →</button>}</div>
         </div>
         {popovers}
       </div>
@@ -690,7 +690,6 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         {slashList}
         {limitBanner}
         {composer}
-        <div className="composer-foot">Kestrel can make mistakes. Review changes before shipping.</div>
       </div>
       {popovers}
     </div>

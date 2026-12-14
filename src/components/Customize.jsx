@@ -41,7 +41,7 @@ function ServerRow({ s, cat, onToast }) {
         <div className="cz-acts">
           {s.status === 'needs_auth' && s.auth !== 'token' && <button className="btn grad sm" onClick={() => run(() => api.mcp.signIn(s.id))}><LogIn size={13} /> Sign in</button>}
           {s.status === 'error' && s.noNode && <button className="btn grad sm" onClick={() => api.shell.openExternal('https://nodejs.org/en/download')}>Get Node.js <ExternalLink size={12} /></button>}
-          {s.status === 'error' && <button className="btn sm" onClick={() => run(() => api.mcp.connect(s.id))}><RotateCw size={13} /> Retry</button>}
+          {s.status === 'error' && <button className="icon-btn" title="Retry" onClick={() => run(() => api.mcp.connect(s.id))}><RotateCw size={14} /></button>}
           <button className="icon-btn" title={open ? 'Hide details' : 'Details and tools'} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
           <Switch on={s.enabled} title={s.enabled ? 'Turn off' : 'Turn on'} onChange={(v) => run(() => api.mcp.update(s.id, { enabled: v }))} />
         </div>
@@ -76,7 +76,7 @@ function ServerRow({ s, cat, onToast }) {
             </div>
           )}
           <div className="cz-dacts">
-            <button className="btn sm" onClick={() => run(() => api.mcp.connect(s.id))}><RotateCw size={13} /> Reconnect</button>
+            <button className="icon-btn" title="Reconnect" onClick={() => run(() => api.mcp.connect(s.id))}><RotateCw size={14} /></button>
             {s.signedIn && <button className="btn sm" onClick={() => run(() => api.mcp.signOut(s.id))}>Sign out</button>}
             {s.auth === 'token' && s.hasToken && <button className="btn sm" onClick={() => run(() => api.mcp.update(s.id, { token: '' }))}><KeyRound size={13} /> Replace token</button>}
             {cat?.docs && <button className="btn ghost sm" onClick={() => api.shell.openExternal(cat.docs)}>Docs <ExternalLink size={12} /></button>}
@@ -159,7 +159,7 @@ function Rules({ settings, onChange, workspace, onProjectRules }) {
       </div>
       <div className="cz-card row">
         <div><div className="t">Project rules</div><div className="d">{workspace ? <>Saved in <span className="mono">.kstrl/rules.md</span> in {workspace.name}. Commit it to share with your team.</> : 'Open a project to give it its own rules.'}</div></div>
-        <button className="btn sm" disabled={!workspace} onClick={onProjectRules}><Pencil size={13} /> Edit</button>
+        <button className="icon-btn" title="Edit project rules" disabled={!workspace} onClick={onProjectRules}><Pencil size={14} /></button>
       </div>
     </div>
   );
@@ -284,7 +284,7 @@ export default function Customize({ settings, onChange, workspace, onProjectRule
                 <div className="row"><button className="btn light sm" onClick={() => setAdding(true)}><Plus size={13} /> Add server</button><button className="btn sm" onClick={() => api.shell.openExternal(MCP_DOCS)}>Documentation</button></div>
               </div>
             )}
-            {servers.length > 0 && !adding && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}><Plus size={13} /> Add server</button>}
+            {servers.length > 0 && !adding && <button className="icon-btn" title="Add server" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}><Plus size={16} /></button>}
             {adding && <AddServer onCancel={() => setAdding(false)} onAdd={async (o) => { try { await api.mcp.add(o); setAdding(false); onToast(`${o.name} added`); } catch (e) { onToast(cleanErr(e)); } }} />}
           </div>
         )}

@@ -85,13 +85,11 @@ export default function HomeSidebar(props) {
       <div className="kx-head">
         <span className="kx-title">Kestrel Code</span>
         <span className="kx-tools">
+          <button className="icon-btn" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /></button>
           <button className="icon-btn" title={`Search (${fmtKbd('Ctrl+P')})`} onClick={() => (filter === null ? setFilter('') : setFilter(null))}><Search size={15} /></button>
           {props.onCollapse && <button className="icon-btn" title={`Hide sidebar (${fmtKbd('Ctrl+B')})`} onClick={props.onCollapse}><PanelLeft size={15} /></button>}
         </span>
       </div>
-      <nav className="kx-nav">
-        <button className={'kx-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New chat</button>
-      </nav>
       {filter !== null && <div style={{ padding: '2px 10px 6px' }}><input className="input" autoFocus placeholder="Search chats and projects" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12.5 }} /></div>}
 
       <div className="hs-list kx-list">
@@ -162,7 +160,7 @@ export default function HomeSidebar(props) {
 }
 
 // The thin icon rail on the far left of the home view.
-export function Rail({ homePage, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide }) {
+export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide }) {
   return (
     <nav className="kx-rail">
       <button className="kx-rail-btn logo" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><img src="./kestrel-cog.svg" alt="Kestrel" /></button>
@@ -171,7 +169,7 @@ export function Rail({ homePage, onNewChat, onChats, onSearch, onCustomize, onSe
       <button className={'kx-rail-btn' + (homePage === 'customize' ? ' on' : '')} title="Plugins, skills and rules" onClick={onCustomize}><Puzzle size={18} /></button>
       <span className="kx-rail-sep" />
       <span style={{ flex: 1 }} />
-      <button className="kx-rail-btn" title={`Settings (${fmtKbd('Ctrl+,')})`} onClick={onSettings}><Settings2 size={18} /></button>
+      <button className={'kx-rail-btn' + (settingsOpen ? ' on' : '')} title={`Settings (${fmtKbd('Ctrl+,')})`} onClick={onSettings}><Settings2 size={18} /></button>
     </nav>
   );
 }
@@ -204,8 +202,7 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
           <Avatar size={26} name={who} />
           <span className="name">{settings.loggedIn ? who : 'Log in'}</span>
         </button>
-        {(update?.status === 'ready' || update?.status === 'available') && <button className="btn grad update-btn" title={`Kestrel Code ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={13} /> Update</button>}
-        <button className="icon-btn" title={`Settings (${fmtKbd('Ctrl+,')})`} onClick={onSettings}><SettingsIcon size={16} /></button>
+        {(update?.status === 'ready' || update?.status === 'available') && <button className="icon-btn update-dot" title={`Update to Kestrel Code ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={17} /></button>}
       </div>
       {acct && (
         <Popover anchor={acct} onClose={() => setAcct(null)} width={250}>
@@ -219,7 +216,7 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
             )}
             {settings.loggedIn && <div className="acct-sep" />}
             {[
-              [SettingsIcon, 'Settings', 'Ctrl+,', onSettings],
+              [Settings2, 'Settings', 'Ctrl+,', onSettings],
               [RefreshCw, 'Check for Updates', '', () => onCheckUpdate?.()],
               [Keyboard, 'Shortcuts', '', onShortcuts],
               [BookOpen, 'Docs', '', () => window.kstrl.shell.openExternal(SITE)],

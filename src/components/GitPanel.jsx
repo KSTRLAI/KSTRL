@@ -85,7 +85,7 @@ export default function GitPanel({ workspace, onOpenDiff, onToast }) {
         <button className="btn light git-commit" disabled={!!busy || !total || !msg.trim()} onClick={commit}>
           {busy === 'commit' ? <Loader2 size={13} className="spin" /> : <Check size={13} />} Commit{staged.length ? '' : ' All'} to {st.branch || 'main'}
         </button>
-        {st.ahead > 0 && !busy && <button className="btn git-sync" onClick={() => run('push', api.git.push, 'Pushed')}><ArrowUpFromLine size={13} /> Push {st.ahead} commit{st.ahead > 1 ? 's' : ''}</button>}
+        {st.ahead > 0 && !busy && <button className="btn git-sync" title={`Push ${st.ahead} commit${st.ahead > 1 ? 's' : ''}`} onClick={() => run('push', api.git.push, 'Pushed')}><ArrowUpFromLine size={13} /> {st.ahead}</button>}
 
         {staged.length > 0 && (
           <div className="git-sec">

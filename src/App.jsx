@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, ArrowUpRight, Ellipsis, PanelRight, Plus, PanelBottom, MessageSquare } from 'lucide-react';
+import { Code2, Settings2, Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, ArrowUpRight, Ellipsis, PanelRight, Plus, PanelBottom, MessageSquare } from 'lucide-react';
 import TitleBar from './components/TitleBar.jsx';
 import Explorer from './components/Explorer.jsx';
 import SearchPanel from './components/SearchPanel.jsx';
@@ -504,6 +504,13 @@ export default function App() {
     onNewProject: newProject, onOpenFolder: () => pickFolder(), onOpenRecent: openRecent, onUsage: () => setSettingsOpen('plan'), onConnect: () => connectApi(),
   };
   const upgradeVisible = settings.usageToday?.plan !== 'max';
+  // The icon rail stays on screen in the home window, Settings included. Its sliders button is the one way into Settings.
+  const leaveSettings = (fn) => (...a) => { setSettingsOpen(null); fn?.(...a); };
+  const rail = (
+    <Rail homePage={settingsOpen ? null : homePage} settingsOpen={!!settingsOpen} sideOpen={homeSide} onToggleSide={() => setHomeSide(true)}
+      onNewChat={leaveSettings(newChat)} onChats={leaveSettings(() => setHomePage('chat'))} onSearch={() => setPalette('files')} onCustomize={leaveSettings(openCustomize)}
+      onSettings={() => setSettingsOpen((v) => (v ? null : 'general'))} />
+  );
 
   return (
     <div className={'app' + (IDE ? ' ide-window' : '') + (settings.reduceTransparency ? ' reduce-transparency' : '')}>
@@ -523,7 +530,7 @@ export default function App() {
             <button className="icon-btn" title="New Chat (Ctrl+N)" onClick={newChat}><Plus size={17} /></button>
             <button className="icon-btn" title="Toggle Terminal (Ctrl+`)" style={panelOpen ? { color: '#fff' } : null} onClick={() => setPanelOpen((o) => !o)}><PanelBottom size={16} /></button>
             <button className="icon-btn" title="Toggle Kestrel Panel (Ctrl+Alt+B)" style={agentOpen && workspace ? { color: '#fff' } : null} onClick={() => { setAgentOpen((o) => !o); }}><MessageSquare size={15} /></button>
-            <button className="icon-btn" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen((v) => (v ? null : 'general'))}><SettingsIcon size={16} /></button>
+            <button className="icon-btn" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen((v) => (v ? null : 'general'))}><Settings2 size={16} /></button>
           </>}
         />
       ) : (
@@ -531,14 +538,11 @@ export default function App() {
           <TitleBar menus={menus} brand={false} />
           {!settingsOpen && <div className="toolbar">
             <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
-            <button className="icon-btn" title="Search (Ctrl+P)" onClick={() => setPalette('files')}><Search size={15} /></button>
             <span style={{ flex: `0 0 ${Math.max(0, (homeSide ? homeW : 0) + 56 - 132)}px` }} />
             <button className="icon-btn" title="Back" disabled={!store.canBack(chatState)} onClick={() => store.back()}><ArrowLeft size={15} /></button>
             <button className="icon-btn" title="Forward" disabled={!store.canForward(chatState)} onClick={() => store.forward()}><ArrowRight size={15} /></button>
             <span className="toolbar-title">{activeChat(chatState).items.length ? activeChat(chatState).title : ''}</span>
-            <button className="view-toggle" title="Open the IDE in a new window (Ctrl+E)" onClick={() => goIde()}>
-              IDE <ArrowUpRight size={13} />
-            </button>
+            <button className="icon-btn" title="Open the IDE in a new window (Ctrl+E)" onClick={() => goIde()}><Code2 size={16} /></button>
             <button className="icon-btn" title="More" onClick={(e) => setMoreMenu(e.currentTarget)}><Ellipsis size={16} /></button>
           </div>}
         </>
@@ -546,12 +550,13 @@ export default function App() {
 
       {settingsOpen ? (
         <div className="body">
+          {!IDE && rail}
           <SettingsPage info={info} settings={settings} onChange={updateSettings} onBack={() => setSettingsOpen(null)} initialTab={settingsOpen} commands={commands} onLogin={connectApi} onProjectRules={editProjectRules} onCustomize={openCustomize}
             footer={<SideFooter settings={settings} workspace={workspace} onServer={connectApi} onOpenFolder={() => pickFolder()} onNewChat={newChat} update={update} onUpdate={() => { setUpdateDismissed(null); setUpdateTried(true); api.update.download(); }} onSettings={() => setSettingsOpen('general')} onLogin={connectApi} onToast={toast} onShortcuts={() => setSettingsOpen('keys')} onCheckUpdate={checkUpdate} />} />
         </div>
       ) : isHome ? (
         <div className="body">
-          <Rail homePage={homePage} sideOpen={homeSide} onToggleSide={() => setHomeSide(true)} onNewChat={newChat} onChats={() => setHomePage('chat')} onSearch={() => setPalette('files')} onCustomize={openCustomize} onSettings={() => setSettingsOpen('general')} />
+          {rail}
           {homeSide && (
             <>
               <HomeSidebar
@@ -599,7 +604,7 @@ export default function App() {
             <button className={'act' + (agentOpen ? ' active' : '')} title="Kestrel Agent (Ctrl+I)" onClick={() => setAgentOpen((o) => !o)}><Bot size={20} /></button>
             <button className={'act' + (panelOpen ? ' active' : '')} title="Terminal (Ctrl+`)" onClick={() => setPanelOpen((o) => !o)}><TerminalSquare size={20} /></button>
             <div className="spacer" />
-            <button className="act" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen('general')}><SettingsIcon size={20} /></button>
+            <button className="act" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen('general')}><Settings2 size={20} /></button>
           </div>}
 
           {view && workspace && (
@@ -674,7 +679,6 @@ export default function App() {
             ['Command Palette', () => setPalette('commands')],
             ['Customize', openCustomize],
             ['Model Server', () => setSettingsOpen('server')],
-            ['Settings', () => setSettingsOpen('general')],
             ['Open IDE Window', () => goIde()],
             ['Open Terminal', () => goIde({ action: 'terminal' })],
             ['About Kestrel Code', () => setSettingsOpen('about')],

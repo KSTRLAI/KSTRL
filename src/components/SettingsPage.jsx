@@ -134,7 +134,7 @@ function CliControl() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       {busy && step ? <span className="set-note">{step}</span> : st?.error ? <span className="set-error" style={{ fontSize: 12.5 }}>{st.error}</span> : st?.done ? <span className="set-note">{st.note}</span> : st?.installed ? <span className="status-ok"><CircleCheck size={13} /> Installed</span> : null}
-      <button className={'btn' + (st?.installed ? '' : ' grad')} disabled={busy} onClick={go}>{busy ? <Loader2 size={13} className="spin" /> : <Terminal size={13} />} {st?.installed ? 'Reinstall' : st?.stale ? 'Repair kestrel command' : 'Install kestrel command'}</button>
+      <button className={'btn' + (st?.installed ? '' : ' grad')} disabled={busy} onClick={go}>{busy ? <Loader2 size={13} className="spin" /> : <Terminal size={13} />} {st?.installed ? 'Reinstall' : st?.stale ? 'Repair' : 'Install'}</button>
     </div>
   );
 }
@@ -441,7 +441,6 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   return (
     <div className="settings-page">
       <aside className="set-nav">
-        <button className="set-back" onClick={onBack}><ArrowLeft size={15} /> Back</button>
         <div className="set-search">
           <Search size={14} />
           <input placeholder="Search Settings" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -457,13 +456,6 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       </aside>
       <main className="set-main">
         <div className="set-inner">
-          {!query && tab === 'general' && !settings.movedBannerDismissed && (
-            <div className="set-banner">
-              <div style={{ flex: 1 }}><div className="t">Plugins, MCPs, Skills and Rules have moved to Customize</div><div className="d">One place for everything that shapes how Kestrel works — including new plugins like Canva, GitHub and Notion.</div></div>
-              <button className="btn sm" onClick={() => onCustomize?.()}>Open Customize</button>
-              <button className="icon-btn" title="Dismiss" onClick={() => onChange({ movedBannerDismissed: true })}><X size={15} /></button>
-            </div>
-          )}
           {!query && tab === 'general' && !settings.configured && (
             <div className="set-banner">
               <div><div className="t">Connect your model server</div><div className="d">Log in, or connect an OpenAI-compatible server or Grok, to run the Colossus models.</div></div>

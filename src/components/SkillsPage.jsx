@@ -40,7 +40,7 @@ export default function SkillsPage({ settings, onChange, onUse, embedded, query 
             </div>
             <div className="sk-desc">{s.description || 'No description'}</div>
             <div className="sk-acts">
-              <button className="btn ghost" disabled={!s.enabled} onClick={() => onUse(s)}><MessageSquarePlus size={13} /> Use in chat</button>
+              <button className="icon-btn" title="Use in chat" disabled={!s.enabled} onClick={() => onUse(s)}><MessageSquarePlus size={14} /></button>
               {s.custom
                 ? <><button className="icon-btn" title="Edit" onClick={() => setEdit({ ...s })}><Pencil size={13} /></button><button className="icon-btn" title="Delete" onClick={() => remove(s)}><Trash2 size={13} /></button></>
                 : <button className="icon-btn" title="Make an editable copy" onClick={() => setEdit({ name: s.name + ' (copy)', description: s.description, instructions: s.instructions })}><Pencil size={13} /></button>}

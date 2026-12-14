@@ -179,7 +179,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
           {list.length === 0 && (
             <div className="bl-empty">
               <div>No agents yet.</div>
-              <button className="btn grad" onClick={() => setCreating(true)}><Plus size={14} /> Create an agent</button>
+              <button className="btn grad" onClick={() => setCreating(true)}><Plus size={14} /> New agent</button>
             </div>
           )}
         </div>
@@ -196,7 +196,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
             <div className="bc-avs">{['heart', 'sparkle', 'round', 'flower'].map((k, i) => <AgentAvatar key={k} shape={k} color={AGENT_COLORS[[9, 6, 7, 4][i]]} size={46} />)}</div>
             <h2>Make your own agents</h2>
             <p>Give each one a job — in your projects, or on your computer when you allow it. Chat with them, or let them run on a schedule.</p>
-            <button className="btn grad" onClick={() => setCreating(true)}><Plus size={14} /> Create new Agent</button>
+            <button className="btn grad" onClick={() => setCreating(true)}><Plus size={14} /> New agent</button>
           </div>
         )}
       </section>
@@ -248,8 +248,8 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
                 {sel.ran && sel.lastRun ? <div className="pf-line"><span>Last run</span><span className="v">{new Date(sel.lastRun).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div> : null}
               </div>
               <div className="pf-actions">
-                <button className="btn grad" disabled={!sel.prompt || chatOf(sel)?.running} title={sel.prompt ? 'Do its task now' : 'Give it instructions first'} onClick={() => onRun(sel, 'manual')}><Play size={13} fill="currentColor" /> Run now</button>
-                <button className="btn" disabled={!chatOf(sel)?.items.length || chatOf(sel)?.running} onClick={() => store.clearAgentChat(sel.id)}><RotateCcw size={13} /> Clear chat</button>
+                <button className="btn grad" disabled={!sel.prompt || chatOf(sel)?.running} title={sel.prompt ? 'Do its task now' : 'Give it instructions first'} onClick={() => onRun(sel, 'manual')}><Play size={13} fill="currentColor" /> Run</button>
+                <button className="icon-btn" title="Clear chat" disabled={!chatOf(sel)?.items.length || chatOf(sel)?.running} onClick={() => store.clearAgentChat(sel.id)}><RotateCcw size={15} /></button>
               </div>
             </div>
           ) : (
@@ -265,7 +265,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
                 </div>
                 <div className="pf-line"><span>Name and look</span><button className="link" onClick={() => setEditingLook(true)}>Edit</button></div>
               </div>
-              <div className="pf-actions"><button className="btn ghost danger" onClick={remove}><Trash2 size={13} /> Delete agent</button></div>
+              <div className="pf-actions"><button className="icon-btn danger" title="Delete agent" onClick={remove}><Trash2 size={15} /></button></div>
             </div>
           )}
         </aside>

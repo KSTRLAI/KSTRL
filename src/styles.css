@@ -1460,3 +1460,14 @@ body { background: var(--bg); }
 .kx-side .hs-user .name { font-size: 13px; color: var(--kx-text-2); }
 .kx-side .hs-user .icon-btn { color: var(--kx-text-3); }
 .kx-side .hs-user .icon-btn:hover { color: var(--kx-text); }
+
+/* Icon-first chrome */
+.kx-pick.icon { width: 30px; padding: 0; justify-content: center; }
+.kx-pick.icon.live { position: relative; }
+.kx-pick.icon.live::after { content: ''; position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: #34c46c; box-shadow: 0 0 0 2px var(--kx-bar, #141414); }
+.icon-btn.danger { color: #e5534b; }
+.icon-btn.danger:hover { background: rgba(229,83,75,.12); }
+.update-dot { color: #6ee7a0 !important; }
+.kx-head .kx-tools { display: inline-flex; gap: 2px; }
+.kx-head + .hs-list .kx-label:first-child, .kx-head ~ .kx-list > .kx-label:first-child { padding-top: 8px; }
+.set-nav .set-search { margin-top: 14px; }
