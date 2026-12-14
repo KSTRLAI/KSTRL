@@ -12,10 +12,12 @@ const auth = require('./auth.cjs');
 const gitOps = require('./git.cjs');
 const crash = require('./crash.cjs');
 const mcp = require('./mcp.cjs');
+const flavor = require('./flavor.cjs');
+const BOT = flavor.BOT;
 
-// The app is called Kestrel Code; its data (settings, chats, logins) stays in the KSTRL folder it has always used.
-app.setName('Kestrel Code');
-app.setPath('userData', path.join(app.getPath('appData'), 'KSTRL'));
+// Kestrel Code keeps its data (settings, chats, logins) in the KSTRL folder it has always used; Kestrel Bot has its own.
+app.setName(flavor.NAME);
+app.setPath('userData', path.join(app.getPath('appData'), flavor.DATA_DIR));
 
 const isDev = !!process.env.KSTRL_DEV;
 let win = null; // Agents home window
@@ -29,24 +31,24 @@ function applyTray() {
   if (want && !tray) {
     const img = nativeImage.createFromPath(path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(img);
-    tray.setToolTip('Kestrel Code');
+    tray.setToolTip(flavor.NAME);
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Show Kestrel Code', click: () => focusHome() },
+      { label: `Show ${flavor.NAME}`, click: () => focusHome() },
       { label: 'New Chat', click: () => focusHome('newchat') },
       { type: 'separator' },
-      { label: 'Quit Kestrel Code', click: () => app.quit() },
+      { label: `Quit ${flavor.NAME}`, click: () => app.quit() },
     ]));
     tray.on('click', () => focusHome());
   } else if (!want && tray) { tray.destroy(); tray = null; }
 }
 
-app.setAppUserModelId('ai.kstrl.app');
+app.setAppUserModelId(flavor.APP_ID);
 nativeTheme.themeSource = 'dark';
 
 // Every window gets every event; each renderer only acts on its own chats and terminals.
 const send = (channel, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload); };
 const focused = () => BrowserWindow.getFocusedWindow() || win || ideWin;
-const wsTitle = () => (ws.getRoot() ? `${path.basename(ws.getRoot())} — Kestrel Code` : 'Kestrel Code');
+const wsTitle = () => (BOT ? flavor.NAME : ws.getRoot() ? `${path.basename(ws.getRoot())} — Kestrel Code` : 'Kestrel Code');
 const agent = new AgentManager(send);
 const terms = new TerminalManager(send);
 
@@ -75,8 +77,10 @@ function createWindow(kind = 'home') {
   // Windows: menus live in the window. macOS needs an app menu for Cmd+C/V/Q and window handling.
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   w.once('ready-to-show', () => { if (kind === 'home') w.maximize(); w.show(); });
-  if (isDev) w.loadURL('http://localhost:5173' + (kind === 'ide' ? '/#ide' : ''));
-  else w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), kind === 'ide' ? { hash: 'ide' } : undefined);
+  // Kestrel Bot is the same interface in its own mode (#bot).
+  const hash = kind === 'ide' ? 'ide' : BOT ? 'bot' : '';
+  if (isDev) w.loadURL('http://localhost:5173' + (hash ? '/#' + hash : ''));
+  else w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), hash ? { hash } : undefined);
 
   // Open external links in the system browser, never inside Kestrel Code.
   w.webContents.setWindowOpenHandler(({ url }) => {
@@ -96,6 +100,7 @@ function createWindow(kind = 'home') {
 }
 
 function openIde(payload) {
+  if (BOT) return false; // Kestrel Bot has no editor window
   if (ideWin && !ideWin.isDestroyed()) {
     if (ideWin.isMinimized()) ideWin.restore();
     ideWin.show(); ideWin.focus();
@@ -223,7 +228,7 @@ handle('window:idePending', () => { const p = idePending; idePending = null; ret
 handle('window:focusHome', (payload) => focusHome(payload));
 handle('git:clone', (url) => cloneRepo(url));
 
-handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, models: MODELS.map(({ fallback, ...m }) => m), efforts: EFFORTS, modes: MODES, plans: PLANS }));
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, flavor: BOT ? 'bot' : 'code', appName: flavor.NAME, models: MODELS.map(({ fallback, ...m }) => m), efforts: EFFORTS, modes: MODES, plans: PLANS }));
 handle('settings:get', () => settings.publicView());
 handle('settings:update', (patch) => {
   const { plan, daily, usageToday, account, loggedIn, ...safe } = patch || {}; // plan, usage and account are not the renderer's to change
@@ -245,7 +250,7 @@ handle('workspace:pick', async (opts) => {
 });
 handle('workspace:open', (dir) => openWorkspace(dir));
 handle('workspace:current', () => (ws.getRoot() ? { root: ws.getRoot(), name: path.basename(ws.getRoot()) } : null));
-handle('workspace:close', () => { ws.setRoot(null); watch(null); settings.update({ lastFolder: null }); for (const w of BrowserWindow.getAllWindows()) w.setTitle('Kestrel Code'); send('workspace:changed', null); return true; });
+handle('workspace:close', () => { ws.setRoot(null); watch(null); settings.update({ lastFolder: null }); for (const w of BrowserWindow.getAllWindows()) w.setTitle(wsTitle()); send('workspace:changed', null); return true; });
 
 handle('fs:readDir', (p) => ws.readDir(p));
 handle('fs:readFile', (p) => ws.readFile(p));
@@ -321,7 +326,7 @@ if (!gotLock) app.quit();
 else {
   app.on('second-instance', (_e, argv) => { const link = linkFrom(argv); if (link) handleDeepLink(link); else focusHome(); });
   app.on('open-url', (e, url) => { e.preventDefault(); app.whenReady().then(() => handleDeepLink(url)); });
-  if (app.isPackaged) app.setAsDefaultProtocolClient('kstrl'); // the installer registers it too
+  if (app.isPackaged && !BOT) app.setAsDefaultProtocolClient('kstrl'); // the installer registers it too; kstrl:// links belong to Kestrel Code
   app.whenReady().then(() => {
     const s = settings.load();
     const appPath = path.resolve(app.getAppPath());
@@ -337,7 +342,7 @@ else {
     require('./locator.cjs').init(() => { send('settings:changed', settings.publicView()); if (require('./locator.cjs').get().status === 'connected') auth.refresh().catch(() => {}); });
     setInterval(() => auth.refresh(), 10 * 60 * 1000);
     setInterval(() => auth.hosted().catch(() => {}), 30 * 60 * 1000);
-    setTimeout(() => require('./cli-install.cjs').refresh(), 15000); // keep an installed kestrel command pointing at this version
+    if (!BOT) setTimeout(() => require('./cli-install.cjs').refresh(), 15000); // keep an installed kestrel command pointing at this version
     updater.init(send);
     applyTray();
   });

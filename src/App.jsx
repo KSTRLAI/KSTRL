@@ -20,6 +20,7 @@ import { languageFor } from './lib/lang.js';
 import { mod } from './lib/keys.js';
 import { setAutocomplete } from './lib/autocomplete.js';
 import { useChats, chats as store, activeChat, getState as getChatState } from './lib/chatStore.js';
+import { BOT, APP_NAME, accessOf } from './lib/flavor.js';
 const useChatsSnapshot = getChatState;
 const NO_AUTOMATIONS = { automations: [] };
 
@@ -298,11 +299,11 @@ export default function App() {
     const eff = { ...s, model: a.model && a.model !== 'auto' ? a.model : s.model, mode: 'build' };
     const { model, auto } = resolveModel(info, eff, { text: a.prompt, mode: 'build' });
     const effort = (info?.efforts || []).find((e) => e.id === s.effort);
-    store.send({ text: why === 'schedule' ? 'Scheduled run: do your task now.' : 'Do your task now.', title: a.name, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', project: a.project || workspace?.root || null, agent: { name: a.name, computer: a.computer || 'off', instructions: a.prompt } });
+    store.send({ text: why === 'schedule' ? 'Scheduled run: do your task now.' : 'Do your task now.', title: a.name, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', project: a.project || workspace?.root || null, agent: { name: a.name, computer: a.computer || 'off', instructions: a.prompt, ...(BOT ? { access: accessOf(a) } : {}) } });
     if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('automations'); }
     else toast(`${a.name} started its scheduled run`);
   }, [workspace, info, toast, updateSettings, ensureAgentProject]);
-  useAutomationScheduler(NO_AUTOMATIONS, runAutomation); // Agents are switched off for now (settings.automations is kept)
+  useAutomationScheduler(BOT ? settings : NO_AUTOMATIONS, runAutomation); // Agents live in Kestrel Bot; in Kestrel Code they're switched off (settings.automations is kept)
   // Leaving the Agents page: the home chat shouldn't keep showing an agent's conversation.
   useEffect(() => { if (homePage !== 'automations' && activeChat(getChatState())?.agentId) store.newChat(workspace?.root ?? null); }, [homePage]); // eslint-disable-line // only the home window runs automations
 
@@ -464,7 +465,7 @@ export default function App() {
       { label: 'Edit Selection with Kestrel', kbd: 'Ctrl+K', run: () => cmd('inline'), disabled: !active || mainView !== 'ide' },
     ] },
     { label: 'View', items: [
-      ...(IDE ? [{ label: 'Agents Home', kbd: 'Ctrl+Shift+H', run: goHome }] : [{ label: 'Open IDE Window', kbd: 'Ctrl+E', run: () => goIde() }]),
+      ...(IDE ? [{ label: 'Agents Home', kbd: 'Ctrl+Shift+H', run: goHome }] : BOT ? [] : [{ label: 'Open IDE Window', kbd: 'Ctrl+E', run: () => goIde() }]),
       '-',
       { label: 'Command Palette…', kbd: 'Ctrl+Shift+P', run: () => setPalette('commands') },
       { label: 'Go to File…', kbd: 'Ctrl+P', run: () => setPalette('files') },
@@ -509,7 +510,7 @@ export default function App() {
   const rail = (
     <Rail homePage={settingsOpen ? null : homePage} settingsOpen={!!settingsOpen} sideOpen={homeSide} onToggleSide={() => setHomeSide(true)}
       onNewChat={leaveSettings(newChat)} onChats={leaveSettings(() => setHomePage('chat'))} onSearch={() => setPalette('files')} onCustomize={leaveSettings(openCustomize)}
-      onSettings={() => setSettingsOpen((v) => (v ? null : 'general'))} />
+      onSettings={() => setSettingsOpen((v) => (v ? null : 'general'))} onAgents={leaveSettings(() => setHomePage('automations'))} />
   );
 
   return (
@@ -542,7 +543,7 @@ export default function App() {
             <button className="icon-btn" title="Back" disabled={!store.canBack(chatState)} onClick={() => store.back()}><ArrowLeft size={15} /></button>
             <button className="icon-btn" title="Forward" disabled={!store.canForward(chatState)} onClick={() => store.forward()}><ArrowRight size={15} /></button>
             <span className="toolbar-title">{activeChat(chatState).items.length ? activeChat(chatState).title : ''}</span>
-            <button className="icon-btn" title="Open the IDE in a new window (Ctrl+E)" onClick={() => goIde()}><Code2 size={16} /></button>
+            {!BOT && <button className="icon-btn" title="Open the IDE in a new window (Ctrl+E)" onClick={() => goIde()}><Code2 size={16} /></button>}
             <button className="icon-btn" title="More" onClick={(e) => setMoreMenu(e.currentTarget)}><Ellipsis size={16} /></button>
           </div>}
         </>
@@ -552,12 +553,12 @@ export default function App() {
         <div className="body">
           {!IDE && rail}
           <SettingsPage info={info} settings={settings} onChange={updateSettings} onBack={() => setSettingsOpen(null)} initialTab={settingsOpen} commands={commands} onLogin={connectApi} onProjectRules={editProjectRules} onCustomize={openCustomize}
-            footer={<SideFooter settings={settings} workspace={workspace} onServer={connectApi} onOpenFolder={() => pickFolder()} onNewChat={newChat} update={update} onUpdate={() => { setUpdateDismissed(null); setUpdateTried(true); api.update.download(); }} onSettings={() => setSettingsOpen('general')} onLogin={connectApi} onToast={toast} onShortcuts={() => setSettingsOpen('keys')} onCheckUpdate={checkUpdate} />} />
+            footer={<SideFooter settings={settings} workspace={workspace} onServer={connectApi} onOpenFolder={() => pickFolder()} onNewChat={newChat} update={update} onUpdate={() => { setUpdateDismissed(null); setUpdateTried(true); api.update.download(); }} onSettings={() => setSettingsOpen('general')} onLogin={connectApi} onToast={toast} onShortcuts={() => setSettingsOpen('keys')} onCheckUpdate={checkUpdate} onAgents={() => { setSettingsOpen(null); setHomePage('automations'); }} />} />
         </div>
       ) : isHome ? (
         <div className="body">
           {rail}
-          {homeSide && (
+          {homeSide && !(BOT && homePage === 'automations') && ( /* Kestrel Bot's Agents page has its own list */
             <>
               <HomeSidebar
                 settings={settings}
@@ -583,16 +584,17 @@ export default function App() {
                 onSettingsChange={updateSettings}
                 onCloseProject={closeFolder}
                 onCollapse={() => setHomeSide(false)}
+                onAgents={() => setHomePage('automations')}
               />
               <div className={'resizer' + (dragHome ? ' dragging' : '')} onMouseDown={startHome} />
             </>
           )}
           <main className="home-main">
             {homePage === 'automations'
-              ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} chatProps={chatProps} beforeSend={ensureAgentProject} onToast={toast} />
+              ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} chatProps={chatProps} beforeSend={ensureAgentProject} onToast={toast} onPickFolder={() => pickFolder({ title: 'Choose a folder this agent can use', button: 'Use This Folder' })} />
               : homePage === 'customize'
               ? <Customize settings={settings} onChange={updateSettings} workspace={workspace} onProjectRules={editProjectRules} onToast={toast} onUseSkill={(sk) => { setHomePage('chat'); store.newChat(workspace?.root ?? null); setTimeout(() => homeChatRef.current?.setInput(`Use the ${sk.name} skill to `), 60); }} />
-              : <ChatView ref={homeChatRef} variant="home" {...chatProps} />}
+              : <ChatView ref={homeChatRef} variant="home" {...chatProps} onAgents={BOT ? () => setHomePage('automations') : undefined} />}
           </main>
         </div>
       ) : (
@@ -679,9 +681,8 @@ export default function App() {
             ['Command Palette', () => setPalette('commands')],
             ['Customize', openCustomize],
             ['Model Server', () => setSettingsOpen('server')],
-            ['Open IDE Window', () => goIde()],
-            ['Open Terminal', () => goIde({ action: 'terminal' })],
-            ['About Kestrel Code', () => setSettingsOpen('about')],
+            ...(BOT ? [] : [['Open IDE Window', () => goIde()], ['Open Terminal', () => goIde({ action: 'terminal' })]]),
+            [`About ${APP_NAME}`, () => setSettingsOpen('about')],
           ].map(([label, run]) => (
             <button key={label} className="opt" onClick={() => { setMoreMenu(null); run(); }}><div className="n" style={{ fontFamily: 'var(--sans)', fontWeight: 500 }}>{label}</div></button>
           ))}

@@ -8,8 +8,10 @@
 // Works for the installed (NSIS) build; the portable .exe can't replace itself.
 const { app, shell } = require('electron');
 
-const FEED = 'https://github.com/KSTRLAI/KSTRL/releases/latest/download';
-const PAGE = 'https://github.com/KSTRLAI/KSTRL/releases/latest';
+// Kestrel Bot has its own release, kestrel-bot: a pre-release (so it's never "latest") whose files are replaced by every build.
+const { BOT } = require('./flavor.cjs');
+const FEED = BOT ? 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-bot' : 'https://github.com/KSTRLAI/KSTRL/releases/latest/download';
+const PAGE = BOT ? 'https://github.com/KSTRLAI/KSTRL/releases/tag/kestrel-bot' : 'https://github.com/KSTRLAI/KSTRL/releases/latest';
 
 let autoUpdater = null;
 let state = { status: 'idle' };
@@ -35,11 +37,25 @@ function newer(a, b) {
 
 // Builds that can't self-update (Mac, portable, dev) still get the prompt: it opens the download page.
 async function checkByPage() {
+  if (BOT) return checkByFeed();
   try {
     const res = await fetch(PAGE, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
     const loc = res.headers.get('location') || '';
     const m = loc.match(/\/tag\/v?([\d.]+)$/);
     if (!m) throw new Error('no release found');
+    if (newer(m[1], app.getVersion())) set({ status: 'available', version: m[1], manual: true, checkedAt: Date.now() });
+    else set({ status: 'current', checkedAt: Date.now() });
+  } catch (e) { set({ status: 'error', error: `Couldn't check for updates (${e.message})` }); }
+  return getState();
+}
+
+// Kestrel Bot's release keeps one tag, so read the version from its update file instead of the tag.
+async function checkByFeed() {
+  try {
+    const res = await fetch(`${FEED}/${process.platform === 'darwin' ? 'latest-mac.yml' : 'latest.yml'}`, { signal: AbortSignal.timeout(15000) });
+    if (res.status === 404) { set({ status: 'current', checkedAt: Date.now() }); return getState(); }
+    const m = (await res.text()).match(/^version:\s*['"]?([\d.]+)/m);
+    if (!m) throw new Error('no version in the update file');
     if (newer(m[1], app.getVersion())) set({ status: 'available', version: m[1], manual: true, checkedAt: Date.now() });
     else set({ status: 'current', checkedAt: Date.now() });
   } catch (e) { set({ status: 'error', error: `Couldn't check for updates (${e.message})` }); }

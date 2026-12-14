@@ -1,10 +1,11 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BOT, CHAT_ACCESS, accessOf } from '../lib/flavor.js';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server } from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
@@ -214,6 +215,13 @@ const SUGGESTIONS = [
   { I: Compass, t: 'Explain this codebase', d: 'Get a tour of how the project fits together', prompt: 'Give me a tour of this codebase: the structure, the main modules and how they fit together.', mode: 'ask', send: true },
 ];
 
+// Kestrel Bot's starters: everyday help, not code.
+const BOT_SUGGESTIONS = [
+  { I: Compass, t: 'Research something', prompt: 'Research this and give me a short summary with sources: ' },
+  { I: ListChecks, t: 'Plan my week', prompt: 'Help me plan my week. Here’s what I need to get done: ' },
+  { I: Hammer, t: 'Draft a message', prompt: 'Help me write a message to ' },
+];
+
 const ChatView = forwardRef(function ChatView(props, ref) {
   const { variant = 'panel', info, settings, onSettings, workspace, activePath, files, onOpenFile, onOpenDiff, onClosePanel, onOpenSettings, onToast, project, agent } = props;
   const s = useChats();
@@ -271,7 +279,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const send = async (override, modeOverride) => {
     const text = (override ?? input).trim();
     if (!text || chat.running || outOfUsage) return;
-    const mode = modeOverride || modeDef.id;
+    const mode = BOT ? 'ask' : modeOverride || modeDef.id; // Kestrel Bot chats have no modes
     const ctx = context;
     setInput('');
     setContext([]);
@@ -282,7 +290,12 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       if (props.beforeSend && !(await props.beforeSend())) { setInput(text); setContext(ctx); return; }
       const eff = { ...settings, model: agent.model && agent.model !== 'auto' ? agent.model : settings.model, mode: 'build' };
       const { model, auto } = resolveModel(info, eff, { text, contextCount: ctx.length, mode: 'build' });
-      store.send({ text, title: agent.name, context: ctx, model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', activePath, project: agent.project || workspace?.root || null, agent: { name: agent.name, computer: agent.computer || 'off', instructions: agent.prompt || '' } });
+      store.send({ text, title: agent.name, context: ctx, model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', activePath, project: agent.project || workspace?.root || null, agent: { name: agent.name, computer: agent.computer || 'off', instructions: agent.prompt || '', ...(BOT ? { access: accessOf(agent) } : {}) } });
+      return;
+    }
+    if (BOT) { // a plain Kestrel Bot chat: the web, nothing on this computer
+      const { model, auto } = resolveModel(info, settings, { text, contextCount: ctx.length, mode });
+      store.send({ text, context: ctx, model: model && { id: model.id, name: runLabel(info, settings, model, auto) }, effort, mode, project: null, access: CHAT_ACCESS });
       return;
     }
     const { model, auto } = resolveModel(info, settings, { text, contextCount: ctx.length, mode });
@@ -346,7 +359,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickSlash(slashItems[Math.min(slash.sel, slashItems.length - 1)]); return; }
       if (e.key === 'Escape') { setSlash(null); return; }
     }
-    if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); onSettings({ mode: mode === 'plan' ? 'build' : 'plan' }); return; }
+    if (e.key === 'Tab' && e.shiftKey && !BOT) { e.preventDefault(); onSettings({ mode: mode === 'plan' ? 'build' : 'plan' }); return; }
     if (mention && mentionResults.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setMention((m) => ({ ...m, sel: Math.min(mentionResults.length - 1, m.sel + 1) })); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setMention((m) => ({ ...m, sel: Math.max(0, m.sel - 1) })); return; }
@@ -418,14 +431,14 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Ask Kestrel to build, fix or explain…' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? (BOT ? 'Ask Kestrel Bot anything…' : 'Ask Kestrel to build, fix or explain…') : BOT ? 'Message Kestrel Bot…' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
       <div className="row">
         <button className="plus-btn" title="Add files or images" onClick={openAt('add')}><Plus size={17} /></button>
-        {!agent && (!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
+        {!agent && !BOT && (!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
           <modeDef.I size={13} />
           {modeDef.name} <ChevronDown size={11} />
         </button>}
@@ -544,7 +557,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   if (hero) {
     const pluginSugs = plugs.filter((p) => p.status === 'connected' && p.plugin).map((p) => catalog.find((c) => c.id === p.plugin)).filter((c) => c?.suggestion)
       .map((c) => ({ icon: c.icon, t: c.suggestion.t, d: c.suggestion.d, prompt: c.suggestion.prompt, mode: 'build' }));
-    const sugs = [...pluginSugs, ...SUGGESTIONS].slice(0, 4);
+    const sugs = BOT ? BOT_SUGGESTIONS : [...pluginSugs, ...SUGGESTIONS].slice(0, 4);
     const srv = settings.server || {};
     const srvLabel = settings.provider && settings.provider !== 'unsloth' ? ({ anthropic: 'Anthropic API', openai: 'OpenAI API', grok: 'xAI API' }[settings.provider] || 'API')
       : srv.status === 'connected' ? `Launch${srv.name ? ' · ' + srv.name : srv.via === 'shared' ? ' · Kestrel server' : ''}` : 'Looking for Launch…';
@@ -552,7 +565,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       <div className="home-center kx-home">
         <div className="kx-hero">
           <img className="kx-logo" src="./kestrel-cog.svg" alt="" />
-          <h1>What should we build?</h1>
+          <h1>{BOT ? 'What can I help with?' : 'What should we build?'}</h1>
         </div>
         <div className="kx-bottom">
           <div className="kx-sugs">
@@ -574,8 +587,9 @@ const ChatView = forwardRef(function ChatView(props, ref) {
               <button className={'kx-pick icon' + (srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? ' live' : '')} title={srvLabel} onClick={() => props.onOpenSettings?.()}>
                 {srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? <Server size={14} /> : <Loader2 size={14} className="spin" />}
               </button>
-              <button className={'kx-pick' + (workspace ? '' : ' icon')} title={workspace ? workspace.root : 'Choose a project'} onClick={openAt('project')}>{workspace ? <><Folder size={13} /> {workspace.name}</> : <FolderPlus size={14} />}</button>
-              {mode === 'plan' && <button className="kx-pick on" title="Plan mode (Shift+Tab)" onClick={() => onSettings({ mode: 'build' })}>Planning <X size={11} /></button>}
+              {!BOT && <button className={'kx-pick' + (workspace ? '' : ' icon')} title={workspace ? workspace.root : 'Choose a project'} onClick={openAt('project')}>{workspace ? <><Folder size={13} /> {workspace.name}</> : <FolderPlus size={14} />}</button>}
+              {BOT && props.onAgents && <button className="kx-pick" title="Agents that can use your computer" onClick={props.onAgents}><Bot size={13} /> Agents</button>}
+              {!BOT && mode === 'plan' && <button className="kx-pick on" title="Plan mode (Shift+Tab)" onClick={() => onSettings({ mode: 'build' })}>Planning <X size={11} /></button>}
             </div>
             {composer}
           </div>

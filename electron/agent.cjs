@@ -15,6 +15,7 @@ const compactor = require('./compactor.cjs');
 const mcp = require('./mcp.cjs');
 const computer = require('./computer.cjs');
 const fs = require('node:fs');
+const { BOT, NAME: APP_NAME } = require('./flavor.cjs');
 
 // Anthropic backends that accept the server-side refusal fallback parameter.
 const FALLBACK_OK = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
@@ -106,6 +107,30 @@ const WRITE_TOOLS = [
   },
 ];
 
+// What a chat may reach. Kestrel Code: everything its mode allows. Kestrel Bot: what the user switched on —
+// for an agent, its own switches; for a plain chat, just the web.
+//   access = { files: 'off' | 'read' | 'edit', terminal: 'off' | 'ask' | 'auto', web: 'off' | 'on' }
+const FILE_READ = new Set(['list_files', 'read_file', 'search', 'codebase_search']);
+function normalizeAccess(a) {
+  if (!a || typeof a !== 'object') return null;
+  return {
+    files: ['read', 'edit'].includes(a.files) ? a.files : 'off',
+    terminal: ['ask', 'auto'].includes(a.terminal) ? a.terminal : 'off',
+    web: a.web === 'off' ? 'off' : 'on',
+  };
+}
+function toolsFor({ mode, webSetting, access, plugTools = [], computerUse = null }) {
+  const plug = plugTools.map(({ mcp: _m, ...t }) => t);
+  const comp = computerUse ? computer.TOOLS : [];
+  if (!access) return [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(webSetting === 'off' ? [] : WEB_TOOLS), ...plug, ...comp];
+  return [
+    ...READ_TOOLS.filter((t) => !FILE_READ.has(t.name) || access.files !== 'off'),
+    ...WRITE_TOOLS.filter((t) => (t.name === 'run_command' ? access.terminal !== 'off' : access.files === 'edit')),
+    ...(access.web === 'on' && webSetting !== 'off' ? WEB_TOOLS : []),
+    ...plug, ...comp,
+  ];
+}
+
 const toOpenAITools = (tools) => tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
 
 function validate(tool, input) {
@@ -128,10 +153,35 @@ const EFFORT_HINT = {
   max: 'Effort: Max. Be exhaustive: investigate deeply, consider edge cases and verify thoroughly.',
 };
 
-function systemPrompt(model, mode, effort, provider, plugins = [], computerUse = null, persona = null) {
+// Kestrel Bot: a general assistant. It says what it can reach so it doesn't promise what it can't do.
+function botIntro(model, access, root, shell, persona) {
+  const can = [];
+  if (access?.files === 'edit') can.push(`read, create and edit files in the folder ${root || '(none chosen yet — ask the user to pick one in the agent\'s settings)'}`);
+  else if (access?.files === 'read') can.push(`read and search files in the folder ${root || '(none chosen yet — ask the user to pick one in the agent\'s settings)'}`);
+  if (access?.terminal && access.terminal !== 'off') can.push(`run commands in ${shell}${root ? ` in ${root}` : ''}${access.terminal === 'ask' ? ' (the user approves each one)' : ''}`);
+  if (access?.web === 'on') can.push('search the web and read web pages');
+  return [
+    `You are ${persona ? `"${persona.name}", an agent the user made in Kestrel Bot` : 'Kestrel Bot, a helpful, friendly AI assistant made by Kestrel'}. You are running the ${model.name} model; if asked which model you are, say ${model.name} by Kestrel.`,
+    `Help with anything: questions, writing, research, planning, everyday tasks and code. Be direct and warm, and keep answers as short as the question allows. The OS is ${os.type()} ${os.release()}.`,
+    can.length ? `With your tools you can: ${can.join('; ')}. Use them when they help, and say what you did.` : 'You have no access to the user\'s computer in this chat. If a task needs it, say so: the user can create an agent in Kestrel Bot and switch on files, terminal, web or screen access for it.',
+    'Never enter passwords, payment details or other secrets, and don\'t buy, send, post or delete anything unless the user clearly asked for it.',
+  ].join('\n\n');
+}
+
+function systemPrompt(model, mode, effort, provider, plugins = [], computerUse = null, persona = null, access = null) {
   const s = settings.load();
   const root = ws.getRoot();
   const shell = process.platform === 'win32' ? 'PowerShell' : require('node:path').basename(process.env.SHELL || 'bash');
+  if (BOT) return [
+    botIntro(model, access, root, shell, persona),
+    'Format replies in Markdown. Use fenced code blocks with a language tag for code.',
+    provider === 'unsloth' ? EFFORT_HINT[effort] : '',
+    s.customInstructions ? `User's custom instructions:\n${s.customInstructions}` : '',
+    skillList(s),
+    persona?.instructions ? `Your standing instructions from the user (follow them in every reply; a message saying "run" or "go" means do this task now):\n${persona.instructions}` : '',
+    computerUse ? `You can use the user's computer with their permission: computer_screenshot shows the main screen and the other computer_ tools click, type, press keys, scroll and open apps, files and links. Work step by step: take a screenshot, act on what you see, and check the result in the screenshot that comes back after each action. Coordinates are pixels in the latest screenshot. Prefer keyboard shortcuts when they are reliable. Stop and say what you need instead of guessing. When you finish, summarize what you did.${computerUse.computer === 'ask' ? ' The user approves each action, so a declined action means: do something else or stop and ask.' : ''}` : '',
+    plugins.length ? `Plugins connected (their tools start with mcp__<plugin>__): ${plugins.join(', ')}. Use them when the user asks for something in those apps. Actions that change data ask the user first.` : '',
+  ].filter(Boolean).join('\n\n');
   return [
     `You are Kestrel, the AI coding agent built into Kestrel Code, an AI-native code editor. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Kestrel Code.`,
     root
@@ -296,7 +346,7 @@ class AgentManager {
     return { text: r.text, summary: r.text.split('\n')[0].slice(0, 80) };
   }
 
-  async execTool(chatId, runId, name, input, toolId, signal) {
+  async execTool(chatId, runId, name, input, toolId, signal, access = null) {
     switch (name) {
       case 'list_files': {
         const files = await ws.walk(input.path || '.', 1500);
@@ -359,8 +409,8 @@ class AgentManager {
         return { text: `Edited ${input.path}.`, summary: 'edited', diff: { path: input.path, before, after } };
       }
       case 'run_command': {
-        if (!ws.getRoot()) throw new Error('No folder is open. Ask the user to open or create a project first.');
-        if (!settings.load().autoRunCommands) {
+        if (!ws.getRoot()) throw new Error(BOT ? 'No folder is chosen for this agent. Ask the user to pick one in its settings.' : 'No folder is open. Ask the user to open or create a project first.');
+        if (access ? access.terminal !== 'auto' : !settings.load().autoRunCommands) {
           const ok = await this.askApproval(chatId, toolId, input.command);
           if (!ok) return { text: 'The user declined to run this command.', summary: 'declined', declined: true };
         }
@@ -579,7 +629,7 @@ class AgentManager {
     return { text: r.text, image: r.image, summary: computer.describe(name, input) };
   }
 
-  async run({ chatId, runId, text, model: modelId, effort: effortId, mode: modeId, history = [], images = [], agent: agentOpts = null }) {
+  async run({ chatId, runId, text, model: modelId, effort: effortId, mode: modeId, history = [], images = [], agent: agentOpts = null, access: chatAccess = null }) {
     const s = settings.load();
     const provider = s.provider === 'anthropic' ? 'anthropic' : 'unsloth';
     const mode = (MODES.find((m) => m.id === modeId) || MODES[0]).id; // older builds sent 'agent' → Build
@@ -601,7 +651,7 @@ class AgentManager {
       unsloth = settings.getOpenAI();
       if (!settings.isConfigured() && !unsloth.openai && !unsloth.grok) await require('./locator.cjs').locate().catch(() => null); // one more look
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : 'Couldn\'t locate a Kestrel server. Kestrel Code keeps looking — make sure Launch is running on this PC or your network, then send your message again.' }); return done(); }
+      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : `Couldn't locate a Kestrel server. ${APP_NAME} keeps looking — make sure Launch is running on this PC or your network, then send your message again.` }); return done(); }
     }
 
     let chat = this.chats.get(chatId);
@@ -621,11 +671,13 @@ class AgentManager {
     try { plugTools = await mcp.toolsForAgent(mode); } catch {}
     // Agents with computer access get the computer_ tools.
     const computerUse = agentOpts && ['ask', 'session'].includes(agentOpts.computer) ? { name: String(agentOpts.name || 'Agent').slice(0, 60), computer: agentOpts.computer } : null;
-    const tools = [...READ_TOOLS, ...(mode === 'build' ? WRITE_TOOLS : []), ...(s.webAccess === 'off' ? [] : WEB_TOOLS), ...plugTools.map(({ mcp: _m, ...t }) => t), ...(computerUse ? computer.TOOLS : [])];
+    // Kestrel Bot always decides by access switches: an agent's own, a plain chat's (web only by default).
+    const access = normalizeAccess(agentOpts?.access || chatAccess) || (BOT ? normalizeAccess({ web: 'on' }) : null);
+    const tools = toolsFor({ mode, webSetting: s.webAccess, access, plugTools, computerUse });
     const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
     const persona = agentOpts ? { name: String(agentOpts.name || 'Agent').slice(0, 60), instructions: String(agentOpts.instructions || '').slice(0, 8000) } : null;
-    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))], computerUse, persona);
+    const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))], computerUse, persona, access);
     let retries = 0;
     let turns = 0;
 
@@ -681,7 +733,7 @@ class AgentManager {
           if (gone && await require('./locator.cjs').lost().catch(() => null)) {
             ctx.rehosted = true;
             ctx.unsloth = unsloth = settings.getOpenAI();
-            this.emit(chatId, { type: 'notice', runId, message: 'The Kestrel Code server moved — reconnecting…' });
+            this.emit(chatId, { type: 'notice', runId, message: 'The Kestrel server moved — reconnecting…' });
             continue;
           }
           if (apiErr || retries++ >= 2) throw err;
@@ -718,7 +770,7 @@ class AgentManager {
               ? await this.execPlugin(chatId, call.id, plugByName[call.name], call.input)
               : call.name.startsWith('computer_') && computerUse
                 ? await this.execComputer(chatId, call.id, call.name, call.input || {}, ctx)
-                : await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal);
+                : await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal, access);
             results.push({ id: call.id, content: r.text, ...(r.image ? { image: r.image } : {}) });
             this.emit(chatId, { type: 'tool_end', runId, toolId: call.id, ok: !r.declined, summary: r.summary, diff: r.diff, output: call.name === 'run_command' ? r.text : undefined });
           } catch (e) {
@@ -860,4 +912,4 @@ class AgentManager {
   }
 }
 
-module.exports = { AgentManager };
+module.exports = { toolsFor, normalizeAccess, systemPrompt, AgentManager };

@@ -1471,3 +1471,8 @@ body { background: var(--bg); }
 .kx-head .kx-tools { display: inline-flex; gap: 2px; }
 .kx-head + .hs-list .kx-label:first-child, .kx-head ~ .kx-list > .kx-label:first-child { padding-top: 8px; }
 .set-nav .set-search { margin-top: 14px; }
+
+/* Kestrel Bot: an agent's access switches */
+.ac-line .ac-k { display: inline-flex; align-items: center; gap: 7px; }
+.ac-line .ac-k svg { color: var(--kx-text-3, #6e6e6e); }
+.ac-warn { font-size: 12px; color: var(--warn, #e0a33a); padding: 6px 12px 10px; }

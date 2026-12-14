@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css';
 import './styles.css';
 import './lib/monaco.js';
 import './lib/autocomplete.js';
+import './lib/flavor.js';
 import App from './App.jsx';
 
 // Renderer errors go to the crash log (and, if the user opted in, to Kestrel Code).

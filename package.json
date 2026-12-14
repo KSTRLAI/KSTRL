@@ -2,6 +2,7 @@
   "name": "kstrl",
   "productName": "Kestrel Code",
   "version": "2.10.1",
+  "botVersion": "1.0.0",
   "description": "Kestrel Code — the AI coding environment powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
@@ -14,7 +15,9 @@
     "icons": "node scripts/make-icons.mjs",
     "dist:win": "npm run build && electron-builder --win --x64",
     "dist:win:portable": "npm run build && electron-builder --win portable --x64",
-    "release:win": "npm run build && electron-builder --win --x64 --publish always"
+    "release:win": "npm run build && electron-builder --win --x64 --publish always",
+    "dev:bot": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env KSTRL_DEV=1 KSTRL_FLAVOR=bot electron .\"",
+    "dist:bot:win": "npm run build && electron-builder -c electron-builder.bot.cjs --win --x64"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -3,6 +3,7 @@ import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
   Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2, Copy } from 'lucide-react';
+import { BOT, APP_NAME } from '../lib/flavor.js';
 
 const api = window.kstrl;
 const SITE = 'https://kstrlsi.base44.app/';
@@ -304,7 +305,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   }, [onBack]);
 
   // Data-driven sections so search can find any row.
-  const sections = [
+  const allSections = [
     { tab: 'general', title: null, rows: [
       { t: 'Account', d: settings.loggedIn ? [settings.account?.email, settings.account?.name].filter(Boolean).join(' · ') || 'Connected with your API key' : settings.account?.expired ? 'Your login expired' : 'Not logged in', c: settings.loggedIn
         ? <button className="btn" onClick={() => api.auth.logout()}>Log Out</button>
@@ -374,6 +375,11 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
   ];
+  // Kestrel Bot has no code tools: no code intelligence, command line, projects or coding modes.
+  const BOT_HIDE = new Set(['Command line', 'Code Intelligence']);
+  const sections = BOT
+    ? allSections.filter((x) => x.tab !== 'intel' && !BOT_HIDE.has(x.title)).map((x) => ({ ...x, rows: (x.rows || []).filter((r) => !/^(Reopen last project|Default Mode)$/.test(r.t)).map((r) => ({ ...r, d: typeof r.d === 'string' ? r.d.replaceAll('Kestrel Code', APP_NAME) : r.d })) }))
+    : allSections;
 
   const query = q.trim().toLowerCase();
   const visible = query
@@ -453,7 +459,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
           <input placeholder="Search Settings" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <nav>
-          {NAV.map((n) => (
+          {NAV.filter((n) => !BOT || n.id !== 'intel').map((n) => (
             <button key={n.id} className={'set-nav-item' + (!query && tab === n.id ? ' active' : '')} onClick={() => (n.external ? api.shell.openExternal(n.external) : (setTab(n.id), setQ('')))}>
               <n.I size={16} /> {n.label} {n.external && <ArrowUpRight size={13} className="ext" />}
             </button>

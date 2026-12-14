@@ -1,0 +1,126 @@
+name: Build Bot
+
+# Builds Kestrel Bot (the general assistant with agents) from the same code as Kestrel Code, and publishes it to
+# the release "kestrel-bot": a pre-release, so it never becomes the "latest" release that Kestrel Code and the CLI
+# installers use. Each build replaces that release's files; installed copies of Kestrel Bot update from its latest.yml.
+#
+# Version: "botVersion" in package.json. Actions → Build Bot → Run workflow.
+# Download: https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-bot/Kestrel-Bot-Setup.exe
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to the kestrel-bot release (installed copies update to it)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure the kestrel-bot release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').botVersion")
+          notes="Kestrel Bot $v — an AI assistant whose agents can use your files, terminal, the web and your screen. Windows: Kestrel-Bot-Setup.exe (installed copies update automatically). Mac: Kestrel-Bot-mac-arm64.dmg (Apple Silicon) or Kestrel-Bot-mac-x64.dmg (Intel)."
+          if gh release view kestrel-bot >/dev/null 2>&1; then
+            gh release edit kestrel-bot --prerelease --title "Kestrel Bot $v" --notes "$notes"
+          else
+            gh release create kestrel-bot --prerelease --target "$GITHUB_SHA" --title "Kestrel Bot $v" --notes "$notes"
+          fi
+
+  windows:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result != 'failure' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Built-in API URL
+        if: vars.KSTRL_API_URL != ''
+        shell: bash
+        env:
+          API_URL: ${{ vars.KSTRL_API_URL }}
+        run: |
+          node -e "require('fs').writeFileSync('electron/build-config.json', JSON.stringify({ unslothURL: process.env.API_URL }))"
+      - run: npm run build
+      - name: Build (and publish)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGN_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          SIGN_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+          RELEASE: ${{ needs.release.result == 'success' && '1' || '' }}
+        run: |
+          args=(-c electron-builder.bot.cjs --win --x64 --publish never)
+          if [ -n "$SIGN_ENDPOINT" ] && [ -n "$AZURE_CLIENT_SECRET" ]; then
+            echo "Signing with Azure Trusted Signing"
+            args+=(-c.win.azureSignOptions.endpoint="$SIGN_ENDPOINT" -c.win.azureSignOptions.codeSigningAccountName="$SIGN_ACCOUNT" -c.win.azureSignOptions.certificateProfileName="$SIGN_PROFILE" -c.win.azureSignOptions.publisherName="$SIGN_PUBLISHER")
+          else
+            echo "No signing settings — building unsigned"
+          fi
+          npx electron-builder "${args[@]}"
+          if [ -n "$RELEASE" ]; then
+            # The installers first, latest.yml last: installed copies only see the update once its files are there.
+            gh release upload kestrel-bot release-bot/Kestrel-Bot-Setup.exe release-bot/Kestrel-Bot-Setup.exe.blockmap release-bot/Kestrel-Bot-Portable.exe --clobber
+            gh release upload kestrel-bot release-bot/latest.yml --clobber
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kestrel-Bot-windows
+          path: |
+            release-bot/*.exe
+            release-bot/latest.yml
+          if-no-files-found: error
+
+  mac:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result != 'failure' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Built-in API URL
+        if: vars.KSTRL_API_URL != ''
+        env:
+          API_URL: ${{ vars.KSTRL_API_URL }}
+        run: |
+          node -e "require('fs').writeFileSync('electron/build-config.json', JSON.stringify({ unslothURL: process.env.API_URL }))"
+      - run: npm run build
+      - name: Build (and publish)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          RELEASE: ${{ needs.release.result == 'success' && '1' || '' }}
+        run: |
+          npx electron-builder -c electron-builder.bot.cjs --mac --publish never
+          if [ -n "$RELEASE" ]; then
+            ls release-bot/*.dmg release-bot/*.dmg.blockmap 2>/dev/null | xargs gh release upload kestrel-bot --clobber
+            [ -f release-bot/latest-mac.yml ] && gh release upload kestrel-bot release-bot/latest-mac.yml --clobber || true
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kestrel-Bot-mac
+          path: |
+            release-bot/*.dmg
+            release-bot/latest-mac.yml
+          if-no-files-found: warn

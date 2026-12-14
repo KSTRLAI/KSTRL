@@ -6,6 +6,7 @@ import { PanelLeft, MessagesSquare, Puzzle, Settings2 } from 'lucide-react';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
 import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
+import { BOT, APP_NAME } from '../lib/flavor.js';
 
 const SITE = 'https://kstrlsi.base44.app/';
 const ISSUES = 'https://github.com/KSTRLAI/KSTRL/issues/new';
@@ -83,7 +84,7 @@ export default function HomeSidebar(props) {
   return (
     <aside className="home-side kx-side" style={{ width }}>
       <div className="kx-head">
-        <span className="kx-title">Kestrel Code</span>
+        <span className="kx-title">{APP_NAME}</span>
         <span className="kx-tools">
           <button className="icon-btn" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /></button>
           <button className="icon-btn" title={`Search (${fmtKbd('Ctrl+P')})`} onClick={() => (filter === null ? setFilter('') : setFilter(null))}><Search size={15} /></button>
@@ -104,6 +105,7 @@ export default function HomeSidebar(props) {
         ))}
         {recents.length > 8 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : 'Show more'}</button>}
 
+        {!BOT && <>
         <div className="kx-label row">
           <span>Projects</span>
           <button className="icon-btn" title="Add project" onClick={(e) => setAddMenu(addMenu ? null : e.currentTarget)}><Plus size={14} /></button>
@@ -125,6 +127,8 @@ export default function HomeSidebar(props) {
             </div>
           );
         })}
+        </>}
+        {BOT && recents.length === 0 && <div className="hs-empty">Your chats show up here.</div>}
       </div>
 
       {menu && (
@@ -160,12 +164,14 @@ export default function HomeSidebar(props) {
 }
 
 // The thin icon rail on the far left of the home view.
-export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide }) {
+export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide, onAgents }) {
   return (
     <nav className="kx-rail">
       <button className="kx-rail-btn logo" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><img src="./kestrel-cog.svg" alt="Kestrel" /></button>
       <button className={'kx-rail-btn' + (homePage === 'chat' ? ' on' : '')} title={sideOpen ? 'Chats' : 'Show chats'} onClick={() => { if (!sideOpen) onToggleSide?.(); onChats(); }}><MessagesSquare size={18} /></button>
-      <button className="kx-rail-btn" title={`Search files (${fmtKbd('Ctrl+P')})`} onClick={onSearch}><Search size={18} /></button>
+      {BOT
+        ? <button className={'kx-rail-btn' + (homePage === 'automations' ? ' on' : '')} title="Agents" onClick={onAgents}><Bot size={18} /></button>
+        : <button className="kx-rail-btn" title={`Search files (${fmtKbd('Ctrl+P')})`} onClick={onSearch}><Search size={18} /></button>}
       <button className={'kx-rail-btn' + (homePage === 'customize' ? ' on' : '')} title="Plugins, skills and rules" onClick={onCustomize}><Puzzle size={18} /></button>
       <span className="kx-rail-sep" />
       <span style={{ flex: 1 }} />
@@ -175,11 +181,12 @@ export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onC
 }
 
 // Bottom of the sidebar (home and settings): Getting Started while it's unfinished, then the account row.
-export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewChat, update, onUpdate, onSettings, onLogin, onToast, onShortcuts, onCheckUpdate }) {
+export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewChat, update, onUpdate, onSettings, onLogin, onToast, onShortcuts, onCheckUpdate, onAgents }) {
   const [acct, setAcct] = useState(null);
   const steps = [
     { done: !!settings.configured, action: 'Log In', run: onServer, Icon: LogIn },
-    { done: !!workspace || (settings.recentFolders || []).length > 0, action: 'Open a Project', run: onOpenFolder, Icon: FolderOpen },
+    BOT ? { done: (settings.automations || []).length > 0, action: 'Make an Agent', run: onAgents || onNewChat, Icon: Bot }
+      : { done: !!workspace || (settings.recentFolders || []).length > 0, action: 'Open a Project', run: onOpenFolder, Icon: FolderOpen },
     { done: !!settings.onboarded, action: 'Send Your First Message', run: onNewChat, Icon: SquarePen },
   ];
   const doneCount = steps.filter((x) => x.done).length;

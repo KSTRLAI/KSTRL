@@ -18,6 +18,7 @@ Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery
 7. [Paid API usage (Stripe)](#7-paid-api-usage-stripe)
 8. [Kestrel Code (the desktop app)](#8-kestrel-code-the-desktop-app)
 9. [Kestrel CLI](#9-kestrel-cli)
+   - [Kestrel Bot](#kestrel-bot)
 10. [The website (Base44)](#10-the-website-base44)
 11. [The design (Figma)](#11-the-design-figma)
 12. [Optional: code signing](#12-optional-code-signing)
@@ -33,6 +34,7 @@ Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery
 |---|---|---|
 | **Kestrel Code** | The desktop AI coding app for Windows and Mac. It runs no models itself. It connects to a Launch. | 2.10.0 |
 | **Kestrel CLI** | Kestrel in the terminal (`kestrel`). Same models, same Launch. | ships with Kestrel Code |
+| **Kestrel Bot** | A general AI assistant for Windows and Mac. Its agents can use your files, terminal, the web and your screen, with your permission. Same models, same Launch, its own app. | 1.0.0 |
 | **Launch** | The data center: a Windows program that runs the Colossus models on a PC with a GPU. Every Kestrel Code and Kestrel CLI connects to it, on the same PC, the same network, or anywhere over the internet. | 0.9.10 |
 | **Website** | The Base44 site where people read about Kestrel and download it. It doesn't connect to Launch. | — |
 
@@ -317,6 +319,44 @@ The installer uses your Node.js (18 or newer) if you have it. Otherwise it downl
 | `!command` | run a shell command yourself |
 
 Settings are stored in `~/.kestrel/config.json`. To point the CLI at a specific Launch, set `KESTREL_URL` before running it.
+
+---
+
+## Kestrel Bot
+
+Kestrel Bot is a second app built from the same code as Kestrel Code. It's a general assistant: chat about anything, and make **agents** that do jobs on your computer.
+
+### Release it
+
+1. Raise `"botVersion"` in `package.json` (Kestrel Bot has its own version, separate from Kestrel Code's `"version"`).
+2. Go to **Actions → Build Bot → Run workflow**, pick the branch, keep **Publish** ticked.
+3. It publishes to the pre-release **`kestrel-bot`** and replaces its files each time. Being a pre-release, it never becomes the "latest" release that Kestrel Code and the CLI installers use.
+
+Downloads:
+- Windows: `https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-bot/Kestrel-Bot-Setup.exe`
+- Mac: `Kestrel-Bot-mac-arm64.dmg` or `Kestrel-Bot-mac-x64.dmg` on the same release.
+
+Installed copies check that release's `latest.yml` when they start and every 4 hours.
+
+### Using it
+
+- **Chat** (the speech-bubble icon): ask anything. Plain chats can search the web, but can't touch your computer.
+- **Agents** (the robot icon): click **+** to make one, give it a name and look, then **Instructions** to say what it's for. Under **Access**, switch on what it may reach:
+
+| Switch | Options | What it allows |
+|---|---|---|
+| Folder | a folder you choose | where its files and commands work |
+| Files | Off · Read · Read and edit | read, search, create and change files in that folder |
+| Terminal | Off · Asks each time · Runs without asking | run commands in that folder |
+| Web | On · Off | search the web and read pages |
+| Screen | Off · Asks each time · Allowed per run | see the screen and use the mouse and keyboard |
+
+- **Runs:** an agent can run when you click **Run**, when Kestrel Bot starts, every hour, every day, or on weekdays at a set time. Kestrel Bot has to be open for scheduled runs.
+- Screen control can always be stopped with **Ctrl+Alt+Esc** (Mac: **⌘⌥Esc**).
+
+Kestrel Bot keeps its own settings, chats and login (Windows `%APPDATA%\Kestrel Bot`, Mac `~/Library/Application Support/Kestrel Bot`). It finds a Launch the same way Kestrel Code does.
+
+For development, `npm run dev:bot` runs it from source.
 
 ---
 

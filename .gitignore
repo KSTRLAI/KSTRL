@@ -6,3 +6,4 @@ release/
 electron/build-config.json
 __pycache__/
 *.egg-info/
+release-bot/

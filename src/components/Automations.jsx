@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import AgentAvatar, { AGENT_SHAPES, AGENT_COLORS, defaultLook } from './AgentAvatar.jsx';
 import ChatView from './ChatView.jsx';
 import { useChats, chats as store } from '../lib/chatStore.js';
-import { Plus, Play, Trash2, X, Search, Loader2, Sparkles, ChevronRight, RotateCcw } from 'lucide-react';
+import { Plus, Play, Trash2, X, Search, Loader2, Sparkles, ChevronRight, RotateCcw, Folder, FileText, SquareTerminal, Globe, Monitor } from 'lucide-react';
+import { BOT, APP_NAME, DEFAULT_ACCESS, accessOf } from '../lib/flavor.js';
 
 const SCHEDULES = [
   ['manual', 'When I click Run'],
-  ['startup', 'When Kestrel Code starts'],
+  ['startup', `When ${APP_NAME} starts`],
   ['hourly', 'Every hour'],
   ['daily', 'Every day at…'],
   ['weekdays', 'Weekdays at…'],
@@ -57,6 +58,41 @@ const ACCESS = [
   ['ask', 'Asks each time', 'Sees your screen; asks before each action'],
   ['session', 'Allowed per run', 'You approve once when a run starts'],
 ];
+
+// Kestrel Bot: what an agent may reach on this computer, one switch per kind.
+const FILES = [['off', 'Off'], ['read', 'Read'], ['edit', 'Read and edit']];
+const TERMINAL = [['off', 'Off'], ['ask', 'Asks each time'], ['auto', 'Runs without asking']];
+const WEB = [['on', 'On'], ['off', 'Off']];
+const SCREEN = [['off', 'Off'], ['ask', 'Asks each time'], ['session', 'Allowed per run']];
+
+function AccessCard({ agent, names, folders, onPatch, onPickFolder }) {
+  const acc = accessOf(agent);
+  const set = (k) => (e) => onPatch({ access: { ...acc, [k]: e.target.value } });
+  const needsFolder = acc.files !== 'off' || acc.terminal !== 'off';
+  const row = (Icon, label, value, onChange, opts, hint) => (
+    <div className="pf-line ac-line" title={hint}>
+      <span className="ac-k"><Icon size={14} /> {label}</span>
+      <select className="pf-select" value={value} onChange={onChange}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+    </div>
+  );
+  return (
+    <div className="pf-card">
+      <div className="pf-line ac-line">
+        <span className="ac-k"><Folder size={14} /> Folder</span>
+        <select className="pf-select" value={agent.project || ''} onChange={(e) => (e.target.value === '__pick' ? onPickFolder() : onPatch({ project: e.target.value || null }))}>
+          <option value="">{needsFolder ? 'Choose…' : 'None'}</option>
+          {folders.map((p) => <option key={p} value={p}>{names[p] || base(p)}</option>)}
+          <option value="__pick">Choose a folder…</option>
+        </select>
+      </div>
+      {row(FileText, 'Files', acc.files, set('files'), FILES, 'Read, search and change files in its folder')}
+      {row(SquareTerminal, 'Terminal', acc.terminal, set('terminal'), TERMINAL, 'Run commands in its folder')}
+      {row(Globe, 'Web', acc.web, set('web'), WEB, 'Search the web and read pages')}
+      {row(Monitor, 'Screen', agent.computer || 'off', (e) => onPatch({ computer: e.target.value }), SCREEN, 'See your screen and use the mouse and keyboard')}
+      {needsFolder && !agent.project && <div className="ac-warn">Choose a folder for its files and commands.</div>}
+    </div>
+  );
+}
 
 // ---------- Create / edit an agent: name, shape and colour ----------
 export function AgentDialog({ initial, onSave, onCancel }) {
@@ -113,7 +149,7 @@ const lastLine = (chat) => {
   return '';
 };
 
-export default function AutomationsPage({ info, settings, workspace, onChange, onRun, chatProps, beforeSend, onToast }) {
+export default function AutomationsPage({ info, settings, workspace, onChange, onRun, chatProps, beforeSend, onToast, onPickFolder }) {
   const list = (settings.automations || []).map((a) => (a.shape ? a : { ...a, ...defaultLook(a.id + a.name) }));
   const cs = useChats();
   const [creating, setCreating] = useState(false);
@@ -133,7 +169,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
   const patch = (p) => sel && save({ ...sel, ...p });
   const select = (a) => { onChange({ lastAgentId: a.id }); store.agentChat(a); setTab('activity'); };
   const create = ({ name, shape, color }) => {
-    const a = { id: 'agent-' + Date.now().toString(36), name, shape, color, prompt: '', project: workspace?.root || null, schedule: { type: 'manual' }, mode: 'build', model: 'auto', computer: 'ask', enabled: true, lastRun: Date.now() };
+    const a = { id: 'agent-' + Date.now().toString(36), name, shape, color, prompt: '', project: BOT ? null : workspace?.root || null, schedule: { type: 'manual' }, mode: 'build', model: 'auto', computer: BOT ? 'off' : 'ask', ...(BOT ? { access: { ...DEFAULT_ACCESS } } : {}), enabled: true, lastRun: Date.now() };
     onChange({ automations: [...list, a], lastAgentId: a.id });
     store.agentChat(a);
     setCreating(false);
@@ -146,12 +182,18 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
     const rest = list.filter((x) => x.id !== sel.id);
     onChange({ automations: rest, lastAgentId: rest[0]?.id || null });
   };
+  // Choose a folder for the selected agent (and optionally switch on access at the same time).
+  const pickFolder = async (extra = {}) => {
+    const r = await onPickFolder?.();
+    if (r?.root) patch({ project: r.root, ...(Object.keys(extra).length ? { access: { ...accessOf(sel), ...extra } } : {}) });
+  };
   const shown = list.filter((a) => !q || a.name.toLowerCase().includes(q.toLowerCase()));
   const chatOf = (a) => cs.chats.find((c) => c.agentId === a.id);
   const suggestions = sel && !(sel.hideSuggestions) ? [
     ...(!sel.prompt ? [['Give it standing instructions', () => setTab('instructions')]] : []),
     ...((sel.schedule?.type || 'manual') === 'manual' && sel.prompt ? [['Run it on a schedule', () => document.getElementById('pf-sched')?.focus()]] : []),
-    ...((sel.computer || 'off') === 'off' ? [['Let it use your computer', () => patch({ computer: 'ask' })]] : []),
+    ...(BOT && accessOf(sel).files === 'off' ? [['Let it use your files', () => (sel.project ? patch({ access: { ...accessOf(sel), files: 'read' } }) : pickFolder({ files: 'read' }))]] : []),
+    ...((sel.computer || 'off') === 'off' ? [[BOT ? 'Let it see and use your screen' : 'Let it use your computer', () => patch({ computer: 'ask' })]] : []),
   ] : [];
 
   return (
@@ -218,7 +260,9 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
                   <div className="pf-card">{suggestions.map(([t, fn]) => <button key={t} className="pf-sug" onClick={fn}><Sparkles size={15} /><span>{t}</span><ChevronRight size={15} /></button>)}</div>
                 </>
               )}
-              <div className="pf-h"><span>Computer</span></div>
+              {BOT && <><div className="pf-h"><span>Access</span></div>
+              <AccessCard agent={sel} names={names} folders={projects} onPatch={patch} onPickFolder={() => pickFolder()} /></>}
+              {!BOT && <><div className="pf-h"><span>Computer</span></div>
               <div className="pf-card pf-pc-card">
                 <div className="pf-pc-txt">
                   <div className="t">Your computer</div>
@@ -228,7 +272,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
                   <div className="d">{ACCESS.find(([v]) => v === (sel.computer || 'off'))[2]}</div>
                 </div>
                 <ComputerTile on={(sel.computer || 'off') !== 'off'} />
-              </div>
+              </div></>}
               <div className="pf-h"><span>Runs</span></div>
               <div className="pf-card">
                 <div className="pf-line"><span>When</span>
@@ -239,12 +283,12 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
                 {(sel.schedule?.type === 'daily' || sel.schedule?.type === 'weekdays') && (
                   <div className="pf-line"><span>Time</span><input className="pf-select" type="time" value={sel.schedule.time || '09:00'} onChange={(e) => patch({ schedule: { ...sel.schedule, time: e.target.value }, lastRun: Date.now() })} /></div>
                 )}
-                <div className="pf-line"><span>Project</span>
+                {!BOT && <div className="pf-line"><span>Project</span>
                   <select className="pf-select" value={sel.project || ''} onChange={(e) => patch({ project: e.target.value || null })}>
                     <option value="">None</option>
                     {projects.map((p) => <option key={p} value={p}>{names[p] || base(p)}</option>)}
                   </select>
-                </div>
+                </div>}
                 {sel.ran && sel.lastRun ? <div className="pf-line"><span>Last run</span><span className="v">{new Date(sel.lastRun).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div> : null}
               </div>
               <div className="pf-actions">
