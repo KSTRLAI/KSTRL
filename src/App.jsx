@@ -6,7 +6,7 @@ import SearchPanel from './components/SearchPanel.jsx';
 import EditorArea, { ensureDoc, disposeDoc, docs, isDirty } from './components/EditorArea.jsx';
 import TerminalPanel from './components/TerminalPanel.jsx';
 import ChatView, { Popover, MODES, nextMode } from './components/ChatView.jsx';
-import HomeSidebar, { SideFooter } from './components/HomeSidebar.jsx';
+import HomeSidebar, { SideFooter, Rail } from './components/HomeSidebar.jsx';
 import Palette from './components/Palette.jsx';
 import { DiffModal, InputDialog, AuthScreen } from './components/Modals.jsx';
 import IdeWelcome from './components/IdeWelcome.jsx';
@@ -532,7 +532,7 @@ export default function App() {
           {!settingsOpen && <div className="toolbar">
             <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
             <button className="icon-btn" title="Search (Ctrl+P)" onClick={() => setPalette('files')}><Search size={15} /></button>
-            <span style={{ flex: `0 0 ${Math.max(0, (homeSide ? homeW : 0) - 132)}px` }} />
+            <span style={{ flex: `0 0 ${Math.max(0, (homeSide ? homeW : 0) + 56 - 132)}px` }} />
             <button className="icon-btn" title="Back" disabled={!store.canBack(chatState)} onClick={() => store.back()}><ArrowLeft size={15} /></button>
             <button className="icon-btn" title="Forward" disabled={!store.canForward(chatState)} onClick={() => store.forward()}><ArrowRight size={15} /></button>
             <span className="toolbar-title">{activeChat(chatState).items.length ? activeChat(chatState).title : ''}</span>
@@ -551,6 +551,7 @@ export default function App() {
         </div>
       ) : isHome ? (
         <div className="body">
+          <Rail homePage={homePage} sideOpen={homeSide} onToggleSide={() => setHomeSide(true)} onNewChat={newChat} onChats={() => setHomePage('chat')} onSearch={() => setPalette('files')} onCustomize={openCustomize} onSettings={() => setSettingsOpen('general')} />
           {homeSide && (
             <>
               <HomeSidebar
@@ -576,6 +577,7 @@ export default function App() {
                 onToast={toast}
                 onSettingsChange={updateSettings}
                 onCloseProject={closeFolder}
+                onCollapse={() => setHomeSide(false)}
               />
               <div className={'resizer' + (dragHome ? ' dragging' : '')} onMouseDown={startHome} />
             </>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 import { SquarePen, Search, Blocks, Bot, ArrowUpCircle, Folder, FolderOpen, FolderPlus, ListFilter, MessageSquare, Loader2, X, Settings as SettingsIcon, Server, Check, ChevronRight, ChevronDown, Square, Sparkles } from 'lucide-react';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
+import { PanelLeft, MessagesSquare, Puzzle, Settings2 } from 'lucide-react';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
 import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
@@ -71,51 +72,45 @@ export default function HomeSidebar(props) {
   };
   const { onToast } = props;
 
-  const loose = s.chats.filter((c) => !c.agentId && !c.project && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())));
 
-  const chatRow = (c, indent) => (
-    <div key={c.id} className={'hs-chat' + (c.id === current.id ? ' active' : '')} style={{ paddingLeft: indent }} onClick={() => { store.setActive(c.id); onChats(); }} title={c.title}>
-      {c.running ? <Loader2 size={12} className="spin" color="var(--accent)" /> : <MessageSquare size={12} />}
-      <span className="name">{c.title}</span>
-      <button className="x" onClick={(e) => { e.stopPropagation(); store.close(c.id); }}><X size={11} /></button>
-    </div>
-  );
+  // Recents: every chat with something in it, newest first, labelled with its project.
+  const [showAll, setShowAll] = useState(false);
+  const recents = s.chats
+    .filter((c) => !c.agentId && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())))
+    .sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0) || (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const shown = showAll ? recents : recents.slice(0, 8);
 
   return (
-    <aside className="home-side" style={{ width }}>
-      <nav className="hs-nav">
-        <button className={'hs-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New Chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New Chat</button>
-        {/* Agents are switched off for now */}
-        <button className={'hs-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Blocks size={16} /> Customize</button>
-      </nav>
-
-      {s.chats.some((c) => c.running && !c.agentId) && (
-        <>
-          <div className="hs-section"><span>Running agents</span><span className="hs-count">{s.chats.filter((c) => c.running && !c.agentId).length}</span></div>
-          <div className="hs-running">
-            {s.chats.filter((c) => c.running && !c.agentId).map((c) => (
-              <div key={c.id} className={'hs-chat' + (c.id === current.id ? ' active' : '')} style={{ paddingLeft: 14 }} onClick={() => { store.setActive(c.id); onChats(); }} title={c.title}>
-                <Loader2 size={12} className="spin" />
-                <span className="name">{c.title}</span>
-                <span className="proj">{base(c.project)}</span>
-                <button className="x stop" title="Stop" onClick={(e) => { e.stopPropagation(); store.stop(c.id); }}><Square size={9} fill="currentColor" /></button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      <div className="hs-section">
-        <span>Projects</span>
-        <div className="actions">
-          <button className="icon-btn" title="Filter" style={filter !== null ? { color: 'var(--accent)' } : null} onClick={() => setFilter((f) => (f === null ? '' : null))}><ListFilter size={14} /></button>
-          <button className="icon-btn" title="Add project" onClick={(e) => setAddMenu(addMenu ? null : e.currentTarget)}><Plus size={15} /></button>
-        </div>
+    <aside className="home-side kx-side" style={{ width }}>
+      <div className="kx-head">
+        <span className="kx-title">Kestrel Code</span>
+        <span className="kx-tools">
+          <button className="icon-btn" title={`Search (${fmtKbd('Ctrl+P')})`} onClick={() => (filter === null ? setFilter('') : setFilter(null))}><Search size={15} /></button>
+          {props.onCollapse && <button className="icon-btn" title={`Hide sidebar (${fmtKbd('Ctrl+B')})`} onClick={props.onCollapse}><PanelLeft size={15} /></button>}
+        </span>
       </div>
-      {filter !== null && <div style={{ padding: '0 10px 6px' }}><input className="input" autoFocus placeholder="Filter projects and chats" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12 }} /></div>}
+      <nav className="kx-nav">
+        <button className={'kx-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={16} /> New chat</button>
+      </nav>
+      {filter !== null && <div style={{ padding: '2px 10px 6px' }}><input className="input" autoFocus placeholder="Search chats and projects" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12.5 }} /></div>}
 
-      <div className="hs-list">
-        {projects.length === 0 && loose.length === 0 && (
+      <div className="hs-list kx-list">
+        {recents.length > 0 && <div className="kx-label">Recents</div>}
+        {shown.map((c) => (
+          <div key={c.id} className={'kx-recent' + (c.id === current.id && homePage === 'chat' ? ' active' : '')} onClick={() => { store.setActive(c.id); onChats(); }} title={c.project ? `${c.title} · ${c.project}` : c.title}>
+            <span className="t">{c.title}</span>
+            {c.project && <span className="p">{label(c.project)}</span>}
+            {c.running ? <Loader2 size={12} className="spin kx-run" /> : null}
+            <button className="x" title="Close" onClick={(e) => { e.stopPropagation(); c.running ? store.stop(c.id) : store.close(c.id); }}>{c.running ? <Square size={9} fill="currentColor" /> : <X size={12} />}</button>
+          </div>
+        ))}
+        {recents.length > 8 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : 'Show more'}</button>}
+
+        <div className="kx-label row">
+          <span>Projects</span>
+          <button className="icon-btn" title="Add project" onClick={(e) => setAddMenu(addMenu ? null : e.currentTarget)}><Plus size={14} /></button>
+        </div>
+        {projects.length === 0 && (
           <div className="hs-empty">
             No projects yet.
             <button className="btn" style={{ marginTop: 10, width: '100%' }} onClick={onOpenFolder}><FolderOpen size={13} /> Open Folder</button>
@@ -123,24 +118,16 @@ export default function HomeSidebar(props) {
         )}
         {projects.map((p) => {
           const isOpen = workspace?.root === p.root;
-          const coll = collapsed[p.root] ?? !isOpen;
           return (
-            <div key={p.root}>
-              <div className={'hs-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={p.root} onClick={() => (renaming === p.root ? null : isOpen ? setCollapsed((c) => ({ ...c, [p.root]: !coll })) : onOpenRecent(p.root))}>
-                <span className="chev" onClick={(e) => { e.stopPropagation(); setCollapsed((c) => ({ ...c, [p.root]: !coll })); }}>{p.chats.length ? (coll ? <ChevronRight size={12} /> : <ChevronDown size={12} />) : null}</span>
-                {isOpen ? <FolderOpen size={14} /> : <Folder size={14} />}
-                {renaming === p.root
-                  ? <input className="hs-rename" autoFocus defaultValue={label(p.root)} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.root, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }} />
-                  : <span className="name">{label(p.root)}</span>}
-                {isOpen && renaming !== p.root && <Check size={12} className="hs-check" color="var(--accent)" />}
-                {renaming !== p.root && <button className="hs-more" title="More" onClick={(e) => { e.stopPropagation(); setMenu(menu?.root === p.root ? null : { root: p.root, anchor: e.currentTarget }); }}><MoreHorizontal size={15} /></button>}
-              </div>
-              {!coll && p.chats.map((c) => chatRow(c, 34))}
+            <div key={p.root} className={'kx-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={p.root} onClick={() => (renaming === p.root ? null : onOpenRecent(p.root))}>
+              {isOpen ? <FolderOpen size={16} /> : <Folder size={16} />}
+              {renaming === p.root
+                ? <input className="hs-rename" autoFocus defaultValue={label(p.root)} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.root, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }} />
+                : <span className="name">{label(p.root)}</span>}
+              {renaming !== p.root && <button className="hs-more" title="More" onClick={(e) => { e.stopPropagation(); setMenu(menu?.root === p.root ? null : { root: p.root, anchor: e.currentTarget }); }}><MoreHorizontal size={15} /></button>}
             </div>
           );
         })}
-        {loose.length > 0 && <div className="hs-sub">Chats</div>}
-        {loose.map((c) => chatRow(c, 14))}
       </div>
 
       {menu && (
@@ -172,6 +159,21 @@ export default function HomeSidebar(props) {
 
       <SideFooter {...props} />
     </aside>
+  );
+}
+
+// The thin icon rail on the far left of the home view.
+export function Rail({ homePage, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide }) {
+  return (
+    <nav className="kx-rail">
+      <button className="kx-rail-btn logo" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><img src="./kestrel.svg" alt="Kestrel" /></button>
+      <button className={'kx-rail-btn' + (homePage === 'chat' ? ' on' : '')} title={sideOpen ? 'Chats' : 'Show chats'} onClick={() => { if (!sideOpen) onToggleSide?.(); onChats(); }}><MessagesSquare size={18} /></button>
+      <button className="kx-rail-btn" title={`Search files (${fmtKbd('Ctrl+P')})`} onClick={onSearch}><Search size={18} /></button>
+      <button className={'kx-rail-btn' + (homePage === 'customize' ? ' on' : '')} title="Plugins, skills and rules" onClick={onCustomize}><Puzzle size={18} /></button>
+      <span className="kx-rail-sep" />
+      <span style={{ flex: 1 }} />
+      <button className="kx-rail-btn" title={`Settings (${fmtKbd('Ctrl+,')})`} onClick={onSettings}><Settings2 size={18} /></button>
+    </nav>
   );
 }
 

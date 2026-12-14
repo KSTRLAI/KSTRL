@@ -4,7 +4,7 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play } from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
@@ -418,7 +418,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Plan, Build, / for skills, @ for context' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Ask Kestrel to build, fix or explain…' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
@@ -545,41 +545,45 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     const pluginSugs = plugs.filter((p) => p.status === 'connected' && p.plugin).map((p) => catalog.find((c) => c.id === p.plugin)).filter((c) => c?.suggestion)
       .map((c) => ({ icon: c.icon, t: c.suggestion.t, d: c.suggestion.d, prompt: c.suggestion.prompt, mode: 'build' }));
     const sugs = [...pluginSugs, ...SUGGESTIONS].slice(0, 4);
+    const srv = settings.server || {};
+    const srvLabel = settings.provider && settings.provider !== 'unsloth' ? ({ anthropic: 'Anthropic API', openai: 'OpenAI API', grok: 'xAI API' }[settings.provider] || 'API')
+      : srv.status === 'connected' ? `Launch${srv.name ? ' · ' + srv.name : srv.via === 'shared' ? ' · Kestrel server' : ''}` : 'Looking for Launch…';
     return (
-      <div className="home-center">
-        <div className="hero-wrap">
-          <div className="hero-chips">
-            <button className="chip-btn" onClick={openAt('project')}>
-              {workspace ? workspace.name : 'Start from scratch'} <ChevronDown size={12} />
-            </button>
-            <button className="chip-btn" onClick={openAt('env')}><Monitor size={13} /> This PC <ChevronDown size={12} /></button>
+      <div className="home-center kx-home">
+        <div className="kx-hero">
+          <img className="kx-logo" src="./kestrel.svg" alt="" />
+          <h1>What should we build?</h1>
+        </div>
+        <div className="kx-bottom">
+          <div className="kx-sugs">
+            {sugs.slice(0, 3).map((x) => (
+              <button key={x.t} className="kx-sug" onClick={() => {
+                if (x.mode !== mode) onSettings({ mode: x.mode });
+                if (x.send) send(x.prompt, x.mode); else { setInput(x.prompt); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(x.prompt.length, x.prompt.length); }, 0); }
+              }}>
+                {x.icon ? <PluginIcon icon={x.icon} size={20} /> : <span className="kx-sug-ic"><x.I size={13} /></span>}
+                <span>{x.t}</span>
+              </button>
+            ))}
           </div>
           {mentionList}
           {slashList}
           {limitBanner}
-          {composer}
-          <div className="hero-under">
-            <button className={'plan-chip' + (mode === 'plan' ? ' on' : '')} title="Plan before building (Shift+Tab)" onClick={() => { onSettings({ mode: mode === 'plan' ? 'build' : 'plan' }); focus(); }}>
-              {mode === 'plan' ? 'Planning' : 'Plan New Idea'} <span className="k">⇧Tab</span>
-            </button>
-          </div>
-          <div className="suggest-list">
-            {sugs.map((x) => (
-              <button key={x.t} className="suggest-row" onClick={() => {
-                if (x.mode !== mode) onSettings({ mode: x.mode });
-                if (x.send) send(x.prompt, x.mode); else { setInput(x.prompt); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(x.prompt.length, x.prompt.length); }, 0); }
-              }}>
-                {x.icon ? <PluginIcon icon={x.icon} size={22} /> : <span className="suggest-ic"><x.I size={16} /></span>}
-                <span className="t">{x.t}</span>
-                <span className="d">{x.d}</span>
+          <div className="kx-composer">
+            <div className="kx-bar">
+              <button className="kx-pick" title={srv.status === 'connected' ? 'Model server' : 'Kestrel is looking for a Launch server'} onClick={() => props.onOpenSettings?.()}>
+                {srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? <Server size={13} /> : <Loader2 size={13} className="spin" />} {srvLabel} <ChevronDown size={12} />
               </button>
-            ))}
+              <button className="kx-pick" onClick={openAt('project')}><Folder size={13} /> {workspace ? workspace.name : 'No project'} <ChevronDown size={12} /></button>
+              {mode === 'plan' && <button className="kx-pick on" title="Plan mode (Shift+Tab)" onClick={() => onSettings({ mode: 'build' })}>Planning <X size={11} /></button>}
+            </div>
+            {composer}
           </div>
+          <div className="kx-foot">{settings.configured ? null
+            : settings.provider === 'unsloth' || !settings.provider
+              ? <span className="locating"><Loader2 size={12} className="spin" /> Couldn’t locate server. Still looking — open Launch on this PC or your network, or connect to one anywhere in Settings → Models.</span>
+              : <button className="link" onClick={() => props.onOpenSettings?.()}>Add your API key in Settings →</button>}</div>
         </div>
-        <div className="home-foot">{settings.configured ? (settings.showTips !== false ? <Tip /> : null)
-          : settings.provider === 'unsloth' || !settings.provider
-            ? <span className="locating"><Loader2 size={13} className="spin" /> Couldn’t locate server. Still looking — open Launch on this PC or your network, or connect to one anywhere in Settings → Models.</span>
-            : <button className="link" onClick={() => props.onOpenSettings?.()}>Add your API key in Settings →</button>}</div>
         {popovers}
       </div>
     );

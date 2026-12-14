@@ -172,6 +172,7 @@ export const chats = {
       ...(c.items.length === 0 && !title ? { autoTitle: true } : {}),
       running: true,
       runId,
+      updatedAt: Date.now(),
       items: [...c.items, { type: 'user', text, context: context.map(({ data, ...rest }) => rest) }, { type: 'assistant', runId, blocks: [], running: true, model: model?.name, mode }],
     }));
     // Smart name: ask for a short title from the first message; keep it unless the chat was renamed meanwhile.
