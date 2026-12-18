@@ -439,58 +439,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
-  const menus = [
-    { label: 'File', items: [
-      { label: 'New Chat', kbd: 'Ctrl+N', run: newChat },
-      { label: 'New Project from Scratch…', run: newProject },
-      { label: 'Open Folder…', kbd: 'Ctrl+O', run: () => pickFolder() },
-      { label: 'Clone Repository…', run: () => cmd('clone') },
-      { label: 'Connect via SSH…', run: () => cmd('ssh') },
-      { label: 'New File…', kbd: 'Ctrl+Alt+N', run: newUntitled },
-      '-',
-      { label: 'Save', kbd: 'Ctrl+S', run: () => cmd('save'), disabled: !active },
-      { label: 'Save All', kbd: 'Ctrl+Shift+S', run: () => cmd('saveall') },
-      '-',
-      { label: 'Close Editor', kbd: 'Ctrl+W', run: () => cmd('closetab'), disabled: !active },
-      { label: 'Close Folder', run: closeFolder, disabled: !workspace },
-      '-',
-      { label: 'Settings', kbd: 'Ctrl+,', run: () => setSettingsOpen('general') },
-      { label: 'Exit', run: () => window.close() },
-    ] },
-    { label: 'Edit', items: [
-      { label: 'Undo', kbd: 'Ctrl+Z', run: () => document.execCommand('undo') },
-      { label: 'Redo', kbd: 'Ctrl+Y', run: () => document.execCommand('redo') },
-      '-',
-      { label: 'Find in Files', kbd: 'Ctrl+Shift+F', run: () => cmd('search') },
-      { label: 'Edit Selection with Kestrel', kbd: 'Ctrl+K', run: () => cmd('inline'), disabled: !active || mainView !== 'ide' },
-    ] },
-    { label: 'View', items: [
-      ...(IDE ? [{ label: 'Agents Home', kbd: 'Ctrl+Shift+H', run: goHome }] : BOT ? [] : [{ label: 'Open IDE Window', kbd: 'Ctrl+E', run: () => goIde() }]),
-      '-',
-      { label: 'Command Palette…', kbd: 'Ctrl+Shift+P', run: () => setPalette('commands') },
-      { label: 'Go to File…', kbd: 'Ctrl+P', run: () => setPalette('files') },
-      '-',
-      { label: 'Toggle Sidebar', kbd: 'Ctrl+B', run: () => cmd('sidebar') },
-      { label: 'Toggle Terminal', kbd: 'Ctrl+`', run: () => cmd('terminal') },
-      { label: 'Toggle Kestrel Panel', kbd: 'Ctrl+Alt+B', run: () => cmd('agentToggle') },
-    ] },
-    ...(IDE ? [
-      { label: 'Go', items: [
-        { label: 'Go to File…', kbd: 'Ctrl+P', run: () => setPalette('files') },
-        { label: 'Find in Files', kbd: 'Ctrl+Shift+F', run: () => cmd('search') },
-      ] },
-      { label: 'Terminal', items: [
-        { label: 'New Terminal', kbd: 'Ctrl+`', run: () => setPanelOpen(true) },
-        { label: 'Connect via SSH…', run: connectSsh },
-      ] },
-    ] : []),
-    { label: 'Help', items: [
-      { label: 'Visit kstrlsi', run: () => cmd('site') },
-      { label: 'All Commands & Shortcuts', run: () => setPalette('commands') },
-      '-',
-      { label: 'About Kestrel Code', run: () => setSettingsOpen('about') },
-    ] },
-  ];
 
   const [dragSide, startSide] = useDrag((e) => setSideW(Math.min(560, Math.max(170, e.clientX - 48))));
   const [dragHome, startHome] = useDrag((e) => setHomeW(Math.min(480, Math.max(220, e.clientX))));
@@ -518,8 +466,6 @@ export default function App() {
       <div className="bg-orbs" aria-hidden="true"><span className="o1" /><span className="o2" /><span className="o3" /></div>
       {IDE ? (
         <TitleBar
-          menus={menus}
-          brand={false}
           title={workspace ? `${workspace.name} — Kestrel Code` : 'Kestrel Code'}
           left={<>
             <span className="tb-sep" />
@@ -535,9 +481,7 @@ export default function App() {
           </>}
         />
       ) : (
-        <>
-          <TitleBar menus={menus} brand={false} />
-        </>
+        <TitleBar title={!settingsOpen && homePage === 'chat' && activeChat(chatState).items.length > 0 ? activeChat(chatState).title : null} />
       )}
 
       {settingsOpen ? (
@@ -585,10 +529,7 @@ export default function App() {
               ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} chatProps={chatProps} beforeSend={ensureAgentProject} onToast={toast} onPickFolder={() => pickFolder({ title: 'Choose a folder this agent can use', button: 'Use This Folder' })} />
               : homePage === 'customize'
               ? <Customize settings={settings} onChange={updateSettings} workspace={workspace} onProjectRules={editProjectRules} onToast={toast} onUseSkill={(sk) => { setHomePage('chat'); store.newChat(workspace?.root ?? null); setTimeout(() => homeChatRef.current?.setInput(`Use the ${sk.name} skill to `), 60); }} />
-              : <>
-                {activeChat(chatState).items.length > 0 && <div className="kx-chat-title">{activeChat(chatState).title}</div>}
-                <ChatView ref={homeChatRef} variant="home" {...chatProps} />
-              </>}
+              : <ChatView ref={homeChatRef} variant="home" {...chatProps} />}
           </main>
         </div>
       ) : (
@@ -666,7 +607,7 @@ export default function App() {
       </div>}
 
       {/* Signing in is required: nothing else can be used until there's an account with a username. */}
-      {!IDE && !settings.loggedIn && <AuthScreen required settings={settings} onDone={(a, how) => toast(how === 'signup' ? `Welcome to ${APP_NAME}, ${a?.name || ''}` : `Welcome back${a?.name ? `, ${a.name}` : ''}`)} />}
+      {!IDE && !settings.loggedIn && <AuthScreen required settings={settings} onDone={(a, how) => toast(how === 'test' ? 'Signed in with the test account' : how === 'signup' ? `Welcome to ${APP_NAME}, ${a?.name || ''}` : `Welcome back${a?.name ? `, ${a.name}` : ''}`)} />}
       {!IDE && settings.loggedIn && !settings.username && <UsernameScreen settings={settings} />}
 
       {!IDE && update && update.version && (['available', 'downloading', 'ready'].includes(update.status) || (update.status === 'error' && updateTried)) && updateDismissed !== update.version && (

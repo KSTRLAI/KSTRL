@@ -62,10 +62,10 @@ function createWindow(kind = 'home') {
     backgroundColor: kind === 'ide' ? '#1b1b1b' : '#0e0e0e',
     icon: path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png'),
     show: false,
+    // macOS keeps its own traffic lights. Windows and Linux get Kestrel's own rounded window buttons (TitleBar.jsx).
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
-    ...(process.platform === 'darwin'
-      ? { trafficLightPosition: { x: 14, y: 12 } }
-      : { titleBarOverlay: { color: kind === 'ide' ? '#161616' : '#0b0b0b', symbolColor: '#e5e5e5', height: 38 } }),
+    // ('hidden' without titleBarOverlay: no system buttons, but Windows keeps its resize edges and snapping.)
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 12 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -94,6 +94,8 @@ function createWindow(kind = 'home') {
     if (input.type === 'keyDown' && input.key === 'F12' && isDev) w.webContents.toggleDevTools();
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') w.webContents.toggleDevTools();
   });
+  const sendMax = () => { if (!w.isDestroyed()) w.webContents.send('win:maximized', w.isMaximized()); };
+  w.on('maximize', sendMax); w.on('unmaximize', sendMax); w.on('enter-full-screen', sendMax); w.on('leave-full-screen', sendMax);
   if (kind === 'ide') { ideWin = w; w.on('closed', () => { ideWin = null; }); }
   else { win = w; w.on('closed', () => { win = null; }); }
   return w;
@@ -168,6 +170,13 @@ async function cloneRepo(url) {
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args));
 
+// The window buttons (minimize, maximize, close) drawn by the app on Windows and Linux.
+const senderWin = (e) => BrowserWindow.fromWebContents(e.sender);
+ipcMain.handle('win:minimize', (e) => { senderWin(e)?.minimize(); });
+ipcMain.handle('win:toggleMax', (e) => { const w = senderWin(e); if (!w) return false; if (w.isMaximized()) w.unmaximize(); else w.maximize(); return w.isMaximized(); });
+ipcMain.handle('win:close', (e) => { senderWin(e)?.close(); });
+ipcMain.handle('win:isMax', (e) => !!senderWin(e)?.isMaximized());
+
 // Chat history, one file per window kind.
 const chatsFile = (kind) => path.join(app.getPath('userData'), `chats-${kind === 'ide' ? 'ide' : 'home'}.json`);
 // A damaged or missing file falls back to its backup (.bak, the copy from before this run's first save).
@@ -219,6 +228,7 @@ handle('kapi:checkout', async (packs) => { const r = await auth.api('POST', '/ch
 handle('auth:signup', (a) => auth.signup(a || {}));
 handle('auth:signin', (a) => auth.signin(a || {}));
 handle('auth:setUsername', (u) => auth.setUsername(u));
+handle('auth:testAccount', () => auth.testAccount());
 handle('auth:findLaunch', async () => ({ url: await require('./locator.cjs').locate() }));
 
 // kstrl://auth?… links from the website (login). Windows passes them in argv; macOS uses open-url.

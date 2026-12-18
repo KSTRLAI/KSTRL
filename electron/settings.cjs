@@ -286,7 +286,7 @@ function publicView() {
   load();
   const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, mcpServers: _m, ...rest } = cache;
   const un = getUnsloth();
-  return { ...rest, server: { status: serverState.status, via: serverState.via || null, name: serverState.name || null }, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), username: cache.username || '', autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
+  return { ...rest, server: { status: serverState.status, via: serverState.via || null, name: serverState.name || null }, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!((unseal(cache.unslothKeyEnc) || (cache.account && cache.account.test)) && cache.account && !cache.account.expired && !cache.account.auto), testAccount: !!(cache.account && cache.account.test), username: cache.username || '', autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
 }
 
 function addRecent(folder) {

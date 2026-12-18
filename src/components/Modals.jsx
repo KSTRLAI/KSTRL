@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Loader2, ExternalLink, LogIn, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { X, Loader2, ExternalLink, LogIn, Eye, EyeOff, KeyRound, FlaskConical } from 'lucide-react';
 import { monaco } from '../lib/monaco.js';
 import { languageFor } from '../lib/lang.js';
 import { APP_NAME } from '../lib/flavor.js';
@@ -166,6 +166,16 @@ export function AuthScreen({ settings, initial = 'login', required = false, onCl
     onClose();
   };
   const switchTab = (t) => { setTab(t); setError(''); setPaste(false); };
+  // Testing: skip the form and sign in with the built-in test account.
+  const useTest = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    const r = await api.auth.testAccount();
+    setBusy(false);
+    if (!r?.ok) { setError(r?.error || 'Couldn’t start the test account'); return; }
+    onDone?.(r.account, 'test');
+    onClose();
+  };
   const urlField = needsUrl && <label className="af"><span>Server address <span className="opt-l">optional</span></span><input className="input mono" placeholder="Only for your own Launch server" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Leave empty to use the Kestrel Code server, or enter your own Launch's address.</small></label>;
 
   return (
@@ -203,6 +213,7 @@ export function AuthScreen({ settings, initial = 'login', required = false, onCl
         <button className="btn light auth-go" type="submit" disabled={busy || (paste ? !key.trim() : !email.trim() || !password)}>
           {busy ? <><Loader2 size={14} className="spin" /> {paste ? 'Connecting…' : tab === 'signup' ? 'Creating account…' : 'Logging in…'}</> : paste ? 'Connect' : tab === 'signup' ? 'Create account' : <><LogIn size={14} /> Log in</>}
         </button>
+        {!paste && <button type="button" className="btn auth-test" disabled={busy} onClick={useTest}><FlaskConical size={14} /> Use a test account</button>}
         <div className="auth-foot">
           {paste
             ? <button type="button" className="link" onClick={() => { setPaste(false); setError(''); }}>Back to log in</button>

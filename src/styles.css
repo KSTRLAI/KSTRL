@@ -1513,3 +1513,102 @@ body { background: var(--bg); }
 .pf-links .link:hover:not(:disabled) { color: var(--kx-text, #ececec); }
 .pf-links .link.danger:hover { color: #e5534b; }
 .pf-links .link:disabled { opacity: .4; }
+
+/* =====================================================================
+   Smooth pass (after Google Antigravity 2): the window is one quiet surface
+   (title bar, rail and sidebar share it) and the work sits in a single raised,
+   rounded panel. Soft motion everywhere, nothing that snaps.
+   ===================================================================== */
+:root {
+  --sf-base: #0e0e0f; --sf-panel: #171718; --sf-raise: #1f1f21; --sf-raise-2: #26262a;
+  --sf-line: rgba(255,255,255,.065); --sf-line-2: rgba(255,255,255,.11);
+  --sf-hover: rgba(255,255,255,.055); --sf-active: rgba(255,255,255,.085);
+  --sf-ease: cubic-bezier(.22,.8,.24,1); --sf-fast: .14s; --sf-med: .24s;
+}
+html, body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+/* Title bar: part of the surface, no menus, the window buttons on the right. */
+.titlebar { height: 40px !important; padding: 0 6px 0 12px !important; gap: 4px; background: var(--sf-base) !important; border-bottom: 0 !important; }
+html.mac .titlebar { padding-left: 84px !important; padding-right: 12px !important; }
+.titlebar .tb-title { position: absolute; left: 50%; transform: translateX(-50%); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--kx-text-3, #6e6e6e); pointer-events: none; animation: sfFade var(--sf-med) var(--sf-ease) both; }
+.titlebar .tb-tools { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+.wc { display: flex; align-items: center; gap: 2px; margin-left: 8px; -webkit-app-region: no-drag; }
+.wc-btn { width: 38px; height: 28px; border: 0; border-radius: 9px; display: grid; place-items: center; background: transparent; color: #9b9b9f; cursor: default;
+  transition: background-color var(--sf-fast) var(--sf-ease), color var(--sf-fast) var(--sf-ease), transform var(--sf-fast) var(--sf-ease); }
+.wc-btn:hover { background: rgba(255,255,255,.08); color: #f2f2f3; }
+.wc-btn:active { transform: scale(.94); background: rgba(255,255,255,.12); }
+.wc-btn.close:hover { background: #e5484d; color: #fff; }
+.wc-btn.close:active { background: #c93c40; }
+.ide-window .titlebar { background: #131314 !important; }
+
+/* One surface for the home window: the rail and sidebar sit on it, the panel floats above it. */
+.app:not(.ide-window) { background: var(--sf-base) !important; }
+.app:not(.ide-window) .bg-orbs { display: none; }
+.app:not(.ide-window) > .body { background: var(--sf-base); }
+.kx-rail { width: 52px !important; background: transparent !important; border-right: 0 !important; padding-top: 2px !important; }
+.kx-rail-btn { border-radius: 10px !important; color: #8b8b90 !important; transition: background-color var(--sf-fast) var(--sf-ease), color var(--sf-fast) var(--sf-ease), transform var(--sf-fast) var(--sf-ease); }
+.kx-rail-btn:hover { background: var(--sf-hover) !important; color: var(--kx-text) !important; }
+.kx-rail-btn.on { background: var(--sf-active) !important; color: var(--kx-text) !important; }
+.kx-rail-btn:active { transform: scale(.94); }
+.kx-side, .home-side { background: transparent !important; border-right: 0 !important; }
+.app:not(.ide-window) .resizer { background: transparent !important; }
+
+.home-main, .settings-page { margin: 0 8px 8px 0; border-radius: 16px; background: var(--sf-panel) !important; border: 1px solid var(--sf-line); overflow: hidden;
+  box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 12px 40px rgba(0,0,0,.28); }
+.settings-page .set-nav { border-right: 1px solid var(--sf-line) !important; background: transparent; }
+.set-nav-item { transition: background-color var(--sf-fast) var(--sf-ease), color var(--sf-fast) var(--sf-ease); }
+.set-card { background: var(--sf-raise) !important; border: 1px solid var(--sf-line) !important; border-radius: 14px !important; }
+
+/* Sidebar rows: quiet, rounded, the New chat row slightly raised. */
+.kx-item, .kx-recent, .kx-project { border-radius: 9px !important; transition: background-color var(--sf-fast) var(--sf-ease), color var(--sf-fast) var(--sf-ease); }
+.kx-item:hover, .kx-recent:hover, .kx-project:hover { background: var(--sf-hover) !important; }
+.kx-recent.active, .kx-project.active { background: var(--sf-active) !important; }
+.kx-nav .kx-item:first-child { background: var(--sf-raise) !important; box-shadow: 0 0 0 1px var(--sf-line) inset; }
+.kx-nav .kx-item:first-child:hover { background: var(--sf-raise-2) !important; }
+
+/* New chat: the mark, the greeting, the composer. */
+.kx-home .kx-logo { width: 58px !important; height: 58px !important; filter: drop-shadow(0 8px 24px rgba(80,120,255,.18)); animation: sfRise .5s var(--sf-ease) both; }
+.kx-home .kx-hero h1 { font-size: 27px !important; font-weight: 500 !important; letter-spacing: -.015em; animation: sfRise .5s .04s var(--sf-ease) both; }
+.kx-home .kx-bottom { animation: sfRise .5s .08s var(--sf-ease) both; }
+.kx-composer { border-radius: 22px !important; }
+.composer { border-radius: 20px !important; background: var(--sf-raise) !important; border: 1px solid var(--sf-line-2) !important; box-shadow: 0 8px 30px rgba(0,0,0,.22);
+  transition: border-color var(--sf-med) var(--sf-ease), box-shadow var(--sf-med) var(--sf-ease), background-color var(--sf-med) var(--sf-ease); }
+.composer:focus-within { border-color: rgba(255,255,255,.18) !important; box-shadow: 0 0 0 4px rgba(255,255,255,.035), 0 10px 34px rgba(0,0,0,.28); }
+.send-btn, .composer .send { transition: transform var(--sf-fast) var(--sf-ease), opacity var(--sf-fast) var(--sf-ease), background-color var(--sf-fast) var(--sf-ease); }
+.send-btn:active, .composer .send:active { transform: scale(.92); }
+
+/* Conversation: new messages ease in. */
+.msg { animation: sfUp var(--sf-med) var(--sf-ease) both; }
+.user-bubble { border-radius: 16px !important; background: var(--sf-raise-2) !important; border: 0 !important; }
+
+/* Menus, popovers, dialogs: scale in from where they open. */
+.popover, .dropdown, .palette, .acct-menu { animation: sfPop .16s var(--sf-ease) both; transform-origin: top center; border-radius: 14px !important; background: #1c1c1e !important; border: 1px solid var(--sf-line-2) !important; box-shadow: 0 18px 50px rgba(0,0,0,.45) !important; }
+.popover .opt, .dropdown .item { transition: background-color var(--sf-fast) var(--sf-ease); }
+.auth-card, .update-prompt, .input-dialog, .modal { animation: sfPop .22s var(--sf-ease) both; }
+.toast { animation: sfUp .22s var(--sf-ease) both; border-radius: 12px !important; }
+
+/* Page changes fade in rather than snap. */
+.home-main > *, .set-main > * { animation: sfFade var(--sf-med) var(--sf-ease) both; }
+
+/* Buttons and links: every state change is eased. */
+button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { transition: background-color var(--sf-fast) var(--sf-ease), color var(--sf-fast) var(--sf-ease), border-color var(--sf-fast) var(--sf-ease), opacity var(--sf-fast) var(--sf-ease), transform var(--sf-fast) var(--sf-ease); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled) { transform: scale(.97); }
+
+/* Thin scrollbars that stay out of the way until needed. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+*:hover::-webkit-scrollbar-thumb { background-color: rgba(255,255,255,.10); }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(255,255,255,.18) !important; }
+
+/* The test account button on the sign-in screen. */
+.auth-test { height: 36px; gap: 8px; font-size: 13px; background: transparent !important; border: 1px dashed var(--sf-line-2) !important; color: var(--kx-text-2, #9a9a9a) !important; }
+.auth-test:hover:not(:disabled) { color: var(--kx-text, #ececec) !important; border-color: rgba(255,255,255,.22) !important; }
+.auth-screen { background: radial-gradient(900px 500px at 50% -10%, rgba(255,255,255,.05), transparent 60%), var(--sf-base) !important; }
+.auth-card { background: var(--sf-panel) !important; border: 1px solid var(--sf-line-2) !important; }
+
+@keyframes sfFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sfUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes sfRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes sfPop { from { opacity: 0; transform: scale(.97) translateY(-2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -80,6 +80,8 @@ async function refresh() {
       : null;
     // A username the server knows fills in an empty one here (e.g. after signing in on another computer).
     if (!settings.load().username && validUsername(j.name)) settings.update({ username: String(j.name).trim() });
+    // The test account keeps itself: it has no key, so the server only knows this install.
+    if (prev.test) { settings.update({ account: { ...prev, plan: j.plan === 'max' ? 'max' : 'free', usage: j.usage && Number.isFinite(+j.usage.used) ? { used: +j.usage.used, limit: +j.usage.limit, resetsAt: +j.usage.resetsAt || null } : prev.usage, fetchedAt: Date.now() } }); notify(); return settings.load().account; }
     settings.update({ account: { name: String(j.name || prev.name || ''), email: String(j.email || prev.email || ''), plan: j.plan === 'max' ? 'max' : 'free', usage, source: 'server', auto: !key || !!prev.auto, fetchedAt: Date.now(), expired: false } });
     notify();
     return settings.load().account;
@@ -94,7 +96,7 @@ async function ensureKey() {
   registering = (async () => {
     const s = settings.load();
     const { url, key } = settings.getUnsloth();
-    if (!url || key || s.provider === 'anthropic' || s.autoKeyDisabled) return false;
+    if (!url || key || s.provider === 'anthropic' || s.autoKeyDisabled || (s.account && s.account.test)) return false;
     let installId = s.installId;
     if (!installId) { installId = crypto.randomUUID(); settings.update({ installId }); }
     let base;
@@ -274,6 +276,15 @@ function logout() {
   return true;
 }
 
+// Testing: a built-in test account, no details needed. It has no key: chats use this install's free access to the server.
+function testAccount() {
+  pending = null;
+  settings.update({ unslothKey: '', username: 'tester', account: { name: 'tester', email: 'test@kestrel.local', plan: 'free', usage: null, source: 'test', test: true, auto: false, fetchedAt: 0 } });
+  notify();
+  refresh().catch(() => {});
+  return { ok: true, account: settings.load().account };
+}
+
 // Sets the account's username here, and on the server when it supports that (Launch 0.9.12 and newer).
 async function setUsername(raw) {
   const u = String(raw || '').trim();
@@ -302,4 +313,4 @@ async function api(method, p, body) {
   return { ...j, base: oai.normalizeBase(url) };
 }
 
-module.exports = { api, setUsername, validUsername, init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };
+module.exports = { api, testAccount, setUsername, validUsername, init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };
