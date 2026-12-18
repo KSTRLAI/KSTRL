@@ -74,10 +74,17 @@ const DEFAULTS = {
 let cache = null;
 const PICKABLE = MODELS.filter((m) => !m.hidden).map((m) => m.id);
 
+// Reads the settings file, or its backup when the file is missing or damaged (e.g. cut off while an update closed the app).
+function readSaved() {
+  for (const f of [file(), file() + '.bak']) {
+    try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j && typeof j === 'object') return j; } catch {}
+  }
+  return {};
+}
+
 function load() {
   if (cache) return cache;
-  try { cache = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; }
-  catch { cache = { ...DEFAULTS }; }
+  cache = { ...DEFAULTS, ...readSaved() };
   // Colossus 2.3 was retired and 2.2 UC is now reached through the UltraCode effort.
   if (cache.model === 'colossus-2.3') cache.model = 'colossus-3';
   // Colossus 2 was retired in 1.8.0: its jobs (and autocomplete) moved to Colossus 2.1.
@@ -101,17 +108,54 @@ function load() {
   if (cache.effort === 'flash') { cache.effort = 'normal'; cache.fastMode = true; }
   // 2.4: the context window follows the model server's real limit unless the user picked a size themselves.
   if (!cache.ctxAuto) { if (cache.contextWindow === 12000) cache.contextWindow = -1; cache.ctxAuto = true; }
+  // macOS: keys sealed with the keychain move to this app's own key, so an update never locks them away (see seal).
+  if (LOCAL_SEAL) {
+    let moved = false;
+    for (const k of SEALED) if (typeof cache[k] === 'string' && cache[k].startsWith('enc:')) { const v = unseal(cache[k]); if (v) { cache[k] = seal(v); moved = true; } }
+    if (moved) { save(); try { fs.copyFileSync(file(), file() + '.bak'); } catch {} } // the backup must not hold keychain-only keys either
+  }
   return cache;
 }
 
+// Written to a temporary file and then renamed over the old one, so the file is never half written.
+// The previous good copy is kept as .bak.
+let backedUp = false;
 function save() {
-  fs.mkdirSync(path.dirname(file()), { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(cache, null, 2));
+  const f = file();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const data = JSON.stringify(cache, null, 2);
+  if (!backedUp) { try { JSON.parse(fs.readFileSync(f, 'utf8')); fs.copyFileSync(f, f + '.bak'); } catch {} backedUp = true; }
+  fs.writeFileSync(f + '.tmp', data);
+  fs.renameSync(f + '.tmp', f);
+}
+
+// Keys are sealed with the system's secret store (Windows DPAPI, Linux keyring).
+// macOS builds aren't signed with a developer certificate, so the keychain sees every update as a different app and
+// can refuse the old key, which signs people out. There keys are sealed with a random key kept in this app's own
+// data folder (readable by this user only) instead.
+const crypto = require('node:crypto');
+const LOCAL_SEAL = process.platform === 'darwin';
+const SEALED = ['apiKeyEnc', 'unslothKeyEnc', 'grokKeyEnc', 'openaiKeyEnc'];
+let localKeyCache = null;
+function localKey() {
+  if (localKeyCache) return localKeyCache;
+  const f = path.join(app.getPath('userData'), '.kstrl-key');
+  try { const k = Buffer.from(fs.readFileSync(f, 'utf8').trim(), 'base64'); if (k.length === 32) return (localKeyCache = k); } catch {}
+  const k = crypto.randomBytes(32);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, k.toString('base64'), { mode: 0o600 });
+  return (localKeyCache = k);
 }
 
 function seal(value) {
   const v = (value || '').trim();
   if (!v) return null;
+  if (LOCAL_SEAL) {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', localKey(), iv);
+    const ct = Buffer.concat([c.update(v, 'utf8'), c.final()]);
+    return 'loc:' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+  }
   if (safeStorage.isEncryptionAvailable()) return 'enc:' + safeStorage.encryptString(v).toString('base64');
   return 'raw:' + Buffer.from(v).toString('base64');
 }
@@ -119,6 +163,12 @@ function seal(value) {
 function unseal(v) {
   if (!v) return null;
   try {
+    if (v.startsWith('loc:')) {
+      const b = Buffer.from(v.slice(4), 'base64');
+      const d = crypto.createDecipheriv('aes-256-gcm', localKey(), b.subarray(0, 12));
+      d.setAuthTag(b.subarray(12, 28));
+      return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+    }
     if (v.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(v.slice(4), 'base64'));
     if (v.startsWith('raw:')) return Buffer.from(v.slice(4), 'base64').toString('utf8');
   } catch {}
@@ -236,7 +286,7 @@ function publicView() {
   load();
   const { apiKeyEnc, unslothKeyEnc, grokKeyEnc, openaiKeyEnc, daily: _d, mcpServers: _m, ...rest } = cache;
   const un = getUnsloth();
-  return { ...rest, server: { status: serverState.status, via: serverState.via || null, name: serverState.name || null }, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
+  return { ...rest, server: { status: serverState.status, via: serverState.via || null, name: serverState.name || null }, hasApiKey: !!getApiKey(), hasUnslothKey: !!unseal(cache.unslothKeyEnc), hasGrokKey: !!unseal(cache.grokKeyEnc), hasOpenaiKey: !!unseal(cache.openaiKeyEnc), grokDefault: GROK_DEFAULT, builtinServer: !!(BUILTIN.unslothURL || cache.hostedURL), usingBuiltinServer: un.builtin, usingHostedServer: un.hosted, configured: isConfigured(), usageToday: usageView(), loggedIn: !!(unseal(cache.unslothKeyEnc) && cache.account && !cache.account.expired && !cache.account.auto), username: cache.username || '', autoKey: !!(cache.account && cache.account.auto), userName: require('node:os').userInfo().username };
 }
 
 function addRecent(folder) {

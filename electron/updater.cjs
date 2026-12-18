@@ -6,7 +6,7 @@
 // The feed is the "latest" release's latest.yml, fetched through github.com/…/releases/latest/download/,
 // which always points at the newest Kestrel Code release (never a Launch pre-release) and needs no GitHub API.
 // Works for the installed (NSIS) build; the portable .exe can't replace itself.
-const { app, shell } = require('electron');
+const { app, shell, BrowserWindow } = require('electron');
 
 // Kestrel Bot has its own release, kestrel-bot: a pre-release (so it's never "latest") whose files are replaced by every build.
 const { BOT } = require('./flavor.cjs');
@@ -125,8 +125,12 @@ async function check() {
 }
 
 // Silent install (no setup wizard), then Kestrel Code reopens by itself — it feels like a restart.
+// Before closing, every window is asked to save its chats now (they're otherwise saved shortly after each change),
+// and the install waits a moment for those saves to land.
 function install() {
-  if (autoUpdater && state.status === 'ready') setImmediate(() => autoUpdater.quitAndInstall(true, true));
+  if (!autoUpdater || state.status !== 'ready') return;
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('app:command', { type: 'flush' });
+  setTimeout(() => autoUpdater.quitAndInstall(true, true), 1500);
 }
 
 function getState() { return { ...state, current: app.getVersion(), page: PAGE }; }

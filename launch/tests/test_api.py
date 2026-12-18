@@ -78,6 +78,16 @@ check('deleting an API key', r.status_code == 200 and r.json()['keys'] == [], r.
 r = c.get('/v1/models', headers={'Authorization': f'Bearer {apikey}'})
 check('a deleted key is refused', r.status_code == 401, r.text)
 
+# usernames
+r = c.post('/v1/kstrl/account', headers=H, json={'name': 'dev_kd'})
+check('setting a username', r.status_code == 200 and c.get('/v1/kstrl/account', headers=H).json()['name'] == 'dev_kd', r.text)
+r = c.post('/v1/kstrl/account', headers=H, json={'name': 'no spaces please'})
+check('a bad username is refused', r.status_code == 400, r.text)
+r = c.post('/v1/kstrl/account', headers={'X-Kestrel-Install': inst}, json={'name': 'someone'})
+check('a username needs an account', r.status_code in (401, 403), r.text)
+r = c.get('/v1/models', headers={'Authorization': 'Bearer sk-nope'})
+check('an unknown key says invalid_key (Kestrel Code only signs out on that)', r.status_code == 401 and r.json()['error']['code'] == 'invalid_key', r.text)
+
 # revoking deletes
 k = store.create(plan='free', name='temp')
 row = store.find(k)

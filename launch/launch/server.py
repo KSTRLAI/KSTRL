@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 import uuid
@@ -278,6 +279,26 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         if row.get("standby") or (row.get("user_id") and not row.get("slot")):  # plan changed (or an old key): hand Kestrel Code the right key
             out["key"] = store.user_keys(row["user_id"], client_ip(req))[row["plan"] if row["plan"] in ("free", "max") else "free"]
         return out
+
+    # Kestrel Code sets the account's username here.
+    @app.post("/v1/kstrl/account")
+    async def account_update(req: Request):
+        row, e = require_key(req)
+        if e:
+            return e
+        if row is None or not row.get("user_id") or row.get("kind") == "api":
+            return err(403, "no_account", "Log in to an account first")
+        try:
+            body = await req.json()
+        except Exception:
+            body = {}
+        name = str((body or {}).get("name", "")).strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,19}", name):
+            return err(400, "bad_username", "Use 3 to 20 letters, numbers, dots, dashes or underscores")
+        with store.lock:
+            store.db.execute("UPDATE users SET name=? WHERE id=?", (name, row["user_id"]))
+            store.db.commit()
+        return {"ok": True, "name": name}
 
     # ---- the API: an account's own keys, paid for in advance ----
     def api_view(row):

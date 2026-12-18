@@ -202,8 +202,10 @@ The token stays on the Launch PC. Never paste it in a chat.
 
 ## 6. Keys, accounts and plans
 
-- **No key needed.** Kestrel Code and the CLI identify themselves with an install ID. A Launch with keyless access on (the default) gives them the **Free** plan.
-- **Accounts:** people can sign up or log in inside Kestrel Code (or with `/login` in the CLI). The account lives on the Launch.
+- **Signing in is required** in Kestrel Code and Kestrel Bot (from 2.10.3). The app opens on a Log in / Sign up screen and can't be used until someone signs in. Sign-up asks for a **username** (3 to 20 letters, numbers, dots, dashes or underscores). People who signed up before usernames pick one once, right after signing in. The new-chat greeting uses it ("What should we build today, alex_k?") and changes with every new chat.
+- **The CLI needs no key.** It identifies itself with an install ID, and a Launch with keyless access on (the default) gives it the **Free** plan.
+- **Accounts:** people sign up or log in inside the app (or with `/login` in the CLI). The account lives on the Launch, and Launch 0.9.12 or newer also stores the username.
+- **Updates keep chats and sign-ins.** Settings and chats are written to a temporary file and then swapped in, with a backup kept. The app saves chats before an update restarts it. On Mac, sign-in keys no longer use the keychain, which refused them after each update because the Mac builds aren't signed. Only a key the server says is revoked signs someone out.
 - **Keys** start with **`sk-kestrel-`**. Older `sk-launch-` keys still work.
 - **Revoking a key deletes it.** The app then drops it and carries on without a key.
 

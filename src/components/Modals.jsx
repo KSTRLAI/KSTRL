@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Loader2, ExternalLink, LogIn, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { monaco } from '../lib/monaco.js';
 import { languageFor } from '../lib/lang.js';
+import { APP_NAME } from '../lib/flavor.js';
 
 const api = window.kstrl;
 const SITE = 'https://kstrlsi.base44.app/';
@@ -119,10 +120,13 @@ export function ConnectApiDialog({ settings, waiting: startWaiting, onClose, onC
 }
 
 // Kestrel Code's own Sign up / Log in screen (full window). Talks to the Kestrel API directly — no website needed.
-export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
-  const [tab, setTab] = useState(initial === 'signup' ? 'signup' : 'login');
+// required: the app can't be used until someone logs in, so there's no way to close it.
+const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,19}$/;
+const USERNAME_HINT = '3 to 20 letters, numbers, dots, dashes or underscores.';
+export function AuthScreen({ settings, initial = 'login', required = false, onClose = () => {}, onDone }) {
+  const [tab, setTab] = useState(initial === 'signup' ? 'signup' : settings?.lastEmail || !required ? 'login' : 'signup');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(settings?.lastEmail || '');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [url, setUrl] = useState('');
@@ -133,12 +137,13 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
   const [key, setKey] = useState('');
   const first = useRef(null);
   useEffect(() => { first.current?.focus(); }, [tab, paste]);
-  useEffect(() => { const k = (e) => { if (e.key === 'Escape' && !busy) onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [busy, onClose]);
+  useEffect(() => { if (required) return; const k = (e) => { if (e.key === 'Escape' && !busy) onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [busy, onClose, required]);
 
   const submit = async (e) => {
     e?.preventDefault();
     if (busy) return;
     setError('');
+    if (tab === 'signup' && !USERNAME_RE.test(name.trim())) { setError(`Pick a username: ${USERNAME_HINT}`); return; }
     if (tab === 'signup' && password.length < 8) { setError('Use a password with at least 8 characters.'); return; }
     setBusy(true);
     const r = await (tab === 'signup' ? api.auth.signup({ name, email, password, url }) : api.auth.signin({ email, password, url }));
@@ -165,11 +170,11 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
 
   return (
     <div className="auth-screen">
-      <button className="icon-btn auth-close" title="Not now (Esc)" onClick={onClose}><X size={16} /></button>
+      {!required && <button className="icon-btn auth-close" title="Not now (Esc)" onClick={onClose}><X size={16} /></button>}
       <form className="auth-card" onSubmit={paste ? connectKey : submit}>
         <img className="auth-logo" src="./icon.png" alt="" />
-        <h2>{paste ? 'Use an API key' : tab === 'signup' ? 'Create your Kestrel Code account' : 'Welcome back'}</h2>
-        <p className="auth-sub">{paste ? 'Paste your Kestrel Code API key.' : tab === 'signup' ? 'Free plan included. Upgrade to MAX any time for 20× more usage.' : 'Log in to sync your plan and usage.'}</p>
+        <h2>{paste ? 'Use an API key' : tab === 'signup' ? `Create your ${APP_NAME} account` : 'Welcome back'}</h2>
+        <p className="auth-sub">{paste ? `Paste your ${APP_NAME} API key.` : tab === 'signup' ? 'Free plan included.' : `Log in to use ${APP_NAME}.`}</p>
         {!paste && (
           <div className="auth-tabs">
             <button type="button" className={tab === 'login' ? 'on' : ''} onClick={() => switchTab('login')}>Log in</button>
@@ -183,7 +188,7 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
           </>
         ) : (
           <>
-            {tab === 'signup' && <label className="af"><span>Name</span><input ref={first} className="input" autoComplete="name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} /></label>}
+            {tab === 'signup' && <label className="af"><span>Username</span><input ref={first} className="input" autoComplete="username" spellCheck={false} maxLength={20} placeholder="e.g. alex_k" value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, ''))} /></label>}
             <label className="af"><span>Email</span><input ref={tab === 'login' ? first : null} className="input" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label className="af"><span>Password</span>
               <div className="pw">
@@ -202,8 +207,40 @@ export function AuthScreen({ settings, initial = 'login', onClose, onDone }) {
           {paste
             ? <button type="button" className="link" onClick={() => { setPaste(false); setError(''); }}>Back to log in</button>
             : <button type="button" className="link" onClick={() => { setPaste(true); setError(''); }}><KeyRound size={12} /> Use an API key instead</button>}
-          <button type="button" className="link" onClick={onClose}>Not now</button>
+          {!required && <button type="button" className="link" onClick={onClose}>Not now</button>}
         </div>
+      </form>
+    </div>
+  );
+}
+
+// Signed in but no username yet (an account from before usernames, or one signed in from another computer).
+export function UsernameScreen({ settings }) {
+  const suggest = String(settings?.account?.name || settings?.account?.email?.split('@')[0] || '').replace(/[^A-Za-z0-9._-]/g, '').replace(/^[._-]+/, '').slice(0, 20);
+  const [name, setName] = useState(suggest);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const first = useRef(null);
+  useEffect(() => { first.current?.focus(); first.current?.select(); }, []);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!USERNAME_RE.test(name.trim())) { setError(`Use ${USERNAME_HINT}`); return; }
+    setBusy(true); setError('');
+    const r = await api.auth.setUsername(name.trim());
+    setBusy(false);
+    if (!r?.ok) setError(r?.error || 'Something went wrong');
+  };
+  return (
+    <div className="auth-screen">
+      <form className="auth-card" onSubmit={submit}>
+        <img className="auth-logo" src="./icon.png" alt="" />
+        <h2>Pick a username</h2>
+        <p className="auth-sub">This is what {APP_NAME} calls you.</p>
+        <label className="af"><span>Username</span><input ref={first} className="input" autoComplete="username" spellCheck={false} maxLength={20} value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, ''))} /></label>
+        {error && <div className="auth-err">{error}</div>}
+        <button className="btn light auth-go" type="submit" disabled={busy || !name.trim()}>{busy ? <Loader2 size={14} className="spin" /> : 'Continue'}</button>
+        <div className="auth-foot"><span /><button type="button" className="link" onClick={() => api.auth.logout()}>Use another account</button></div>
       </form>
     </div>
   );

@@ -170,10 +170,16 @@ const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args)
 
 // Chat history, one file per window kind.
 const chatsFile = (kind) => path.join(app.getPath('userData'), `chats-${kind === 'ide' ? 'ide' : 'home'}.json`);
-handle('chats:load', (kind) => { try { return JSON.parse(fs.readFileSync(chatsFile(kind), 'utf8')); } catch { return null; } });
+// A damaged or missing file falls back to its backup (.bak, the copy from before this run's first save).
+handle('chats:load', (kind) => {
+  for (const f of [chatsFile(kind), chatsFile(kind) + '.bak']) { try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j && Array.isArray(j.chats)) return j; } catch {} }
+  return null;
+});
+const chatsBackedUp = new Set();
 handle('chats:save', (kind, data) => {
   const f = chatsFile(kind);
   fs.mkdirSync(path.dirname(f), { recursive: true });
+  if (!chatsBackedUp.has(f)) { try { JSON.parse(fs.readFileSync(f, 'utf8')); fs.copyFileSync(f, f + '.bak'); } catch {} chatsBackedUp.add(f); }
   fs.writeFileSync(f + '.tmp', JSON.stringify(data));
   fs.renameSync(f + '.tmp', f);
   return true;
@@ -212,6 +218,7 @@ handle('kapi:delete', (prefix) => auth.api('DELETE', `/keys/${encodeURIComponent
 handle('kapi:checkout', async (packs) => { const r = await auth.api('POST', '/checkout', { packs: Number(packs) || 1 }); if (/^https:\/\/checkout\.stripe\.com\//.test(r.url || '')) shell.openExternal(r.url); return r; });
 handle('auth:signup', (a) => auth.signup(a || {}));
 handle('auth:signin', (a) => auth.signin(a || {}));
+handle('auth:setUsername', (u) => auth.setUsername(u));
 handle('auth:findLaunch', async () => ({ url: await require('./locator.cjs').locate() }));
 
 // kstrl://auth?… links from the website (login). Windows passes them in argv; macOS uses open-url.
@@ -231,7 +238,7 @@ handle('git:clone', (url) => cloneRepo(url));
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, flavor: BOT ? 'bot' : 'code', appName: flavor.NAME, models: MODELS.map(({ fallback, ...m }) => m), efforts: EFFORTS, modes: MODES, plans: PLANS }));
 handle('settings:get', () => settings.publicView());
 handle('settings:update', (patch) => {
-  const { plan, daily, usageToday, account, loggedIn, ...safe } = patch || {}; // plan, usage and account are not the renderer's to change
+  const { plan, daily, usageToday, account, loggedIn, username, lastEmail, ...safe } = patch || {}; // plan, usage, username and account are not the renderer's to change
   // A key the user pasted replaces any automatic one completely: forget the old account so it's re-read for this key.
   if (typeof safe.unslothKey === 'string') safe.account = null;
   let r = settings.update(safe);

@@ -58,8 +58,14 @@ async function refresh() {
   try {
     const res = await fetch(`${base}/kstrl/account`, { headers: oai.headers(key), signal: AbortSignal.timeout(10000) });
     if (res.status === 401) {
+      // The shared server may have moved and something else now answers at the old address: look it up again first,
+      // so a moved server never signs anyone out.
+      if (key && !refresh.retried && await rehost()) { refresh.retried = true; try { return await refresh(); } finally { refresh.retried = false; } }
+      const why = await res.json().catch(() => null);
+      // Only a key the server says is revoked or unknown is forgotten; any other 401 keeps the sign-in.
+      if (key && !(why && why.error && why.error.code === 'invalid_key')) return null;
       // A revoked (deleted) key: delete it here too. Kestrel Code carries on without a key, as this install.
-      if (key) { settings.update({ unslothKey: '', account: null }); notify(); return refresh(); }
+      if (key) { settings.update({ unslothKey: '', account: null, username: '' }); notify(); return refresh(); }
       // An older Launch that still wants keys: get this install a Free key (at most every 10 minutes).
       if (Date.now() - lastReRegister > 600_000) { lastReRegister = Date.now(); return ensureKey(); }
       return null;
@@ -72,6 +78,8 @@ async function refresh() {
     const usage = j.usage && Number.isFinite(+j.usage.used) && Number.isFinite(+j.usage.limit)
       ? { used: +j.usage.used, limit: +j.usage.limit, resetsAt: Number.isFinite(+j.usage.resetsAt) ? +j.usage.resetsAt : null }
       : null;
+    // A username the server knows fills in an empty one here (e.g. after signing in on another computer).
+    if (!settings.load().username && validUsername(j.name)) settings.update({ username: String(j.name).trim() });
     settings.update({ account: { name: String(j.name || prev.name || ''), email: String(j.email || prev.email || ''), plan: j.plan === 'max' ? 'max' : 'free', usage, source: 'server', auto: !key || !!prev.auto, fetchedAt: Date.now(), expired: false } });
     notify();
     return settings.load().account;
@@ -192,9 +200,15 @@ async function autoConnect(force = false) {
 //   POST {api}/v1/kstrl/auth/signup  { name, email, password, install_id } → { key, name, email, plan }
 //   POST {api}/v1/kstrl/auth/login   { email, password, install_id }       → { key, name, email, plan }
 // The password goes straight to the API over the network and is never stored by Kestrel Code; only the returned key is (encrypted).
+// Usernames: 3 to 20 letters, digits, dots, dashes or underscores, starting with a letter or digit.
+const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,19}$/;
+const validUsername = (u) => typeof u === 'string' && USERNAME_RE.test(u.trim());
+
 async function account(kind, { name = '', email = '', password = '', url = '' } = {}) {
   const s = settings.load();
   email = String(email).trim();
+  name = String(name).trim();
+  if (kind === 'signup' && !validUsername(name)) return { ok: false, error: 'Pick a username: 3 to 20 letters, numbers, dots, dashes or underscores.' };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' };
   if (!password) return { ok: false, error: 'Enter your password.' };
   if (kind === 'signup' && String(password).length < 8) return { ok: false, error: 'Use a password with at least 8 characters.' };
@@ -230,7 +244,12 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
     return { ok: false, error: (j && j.error && (j.error.message || j.error)) || `Server error (${res.status})`, code: j && j.error && j.error.code };
   }
   if (!j || typeof j.key !== 'string' || !j.key.trim()) return { ok: false, error: 'The server didn\'t send a key.' };
+  const prevEmail = String(s.lastEmail || '').toLowerCase();
+  const sameUser = prevEmail && prevEmail === String(j.email || email).toLowerCase();
+  const username = kind === 'signup' ? name : validUsername(j.name) ? String(j.name).trim() : sameUser ? (s.username || '') : '';
   settings.update({
+    username,
+    lastEmail: String(j.email || email),
     provider: 'unsloth',
     unslothKey: j.key.trim(),
     // Remember an address the user typed or a Launch found on this PC; the shared server's address keeps following its published file.
@@ -249,10 +268,24 @@ function logout() {
   if (url && key && acct && !acct.auto) { // end the session on the server too (best effort)
     try { fetch(`${oai.normalizeBase(url)}/kstrl/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) }).catch(() => {}); } catch {}
   }
-  settings.update({ unslothKey: '', account: null });
+  settings.update({ unslothKey: '', account: null, username: '' });
   notify();
   setTimeout(() => refresh().catch(() => {}), 500); // carry on without a key, as this install
   return true;
+}
+
+// Sets the account's username here, and on the server when it supports that (Launch 0.9.12 and newer).
+async function setUsername(raw) {
+  const u = String(raw || '').trim();
+  if (!validUsername(u)) return { ok: false, error: 'Use 3 to 20 letters, numbers, dots, dashes or underscores.' };
+  const acct = settings.load().account;
+  settings.update({ username: u, ...(acct ? { account: { ...acct, name: u } } : {}) });
+  notify();
+  const { url, key } = settings.getUnsloth();
+  if (url && key) {
+    try { await fetch(`${oai.normalizeBase(url)}/kstrl/account`, { method: 'POST', headers: { ...oai.headers(key), 'content-type': 'application/json' }, body: JSON.stringify({ name: u }), signal: AbortSignal.timeout(10000) }); } catch {}
+  }
+  return { ok: true, username: u };
 }
 
 // The account's own API keys (Settings → API): asked of the Kestrel server with the account's key.
@@ -269,4 +302,4 @@ async function api(method, p, body) {
   return { ...j, base: oai.normalizeBase(url) };
 }
 
-module.exports = { api, init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };
+module.exports = { api, setUsername, validUsername, init, hosted, rehost, discover, autoConnect, login, handleUrl, refresh, logout, ensureKey, signup: (a) => account('signup', a), signin: (a) => account('login', a), SITE };

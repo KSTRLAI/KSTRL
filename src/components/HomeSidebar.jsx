@@ -182,7 +182,7 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
   ];
   const doneCount = steps.filter((x) => x.done).length;
   const next = steps.find((x) => !x.done);
-  const who = settings.loggedIn ? (settings.account?.email || settings.account?.name || 'API key') : '';
+  const who = settings.loggedIn ? (settings.username || settings.account?.email || settings.account?.name || 'API key') : '';
   return (
     <>
       <div className="hs-user">
@@ -198,7 +198,7 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
             {settings.loggedIn && (
               <div className="acct-head">
                 <Avatar size={30} name={who} />
-                <div style={{ minWidth: 0 }}><div className="nm">{who}</div>{settings.account?.name && settings.account?.email && <div className="em">{settings.account.name}</div>}</div>
+                <div style={{ minWidth: 0 }}><div className="nm">{who}</div>{settings.username && settings.account?.email && <div className="em">{settings.account.email}</div>}</div>
                 <span className={'pl' + (settings.usageToday?.plan === 'max' ? ' max' : '')}>{settings.usageToday?.plan === 'max' ? 'MAX' : 'Free'}</span>
               </div>
             )}

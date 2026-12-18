@@ -222,6 +222,40 @@ const BOT_SUGGESTIONS = [
   { I: Hammer, t: 'Draft a message', prompt: 'Help me write a message to ' },
 ];
 
+// The new-chat greeting: each new chat gets the next one in the list (kept across restarts), with the username.
+const GREETINGS = BOT ? [
+  'What can I help with, {u}?',
+  'What should your agents do today, {u}?',
+  '{time}, {u}.',
+  'What’s on your list today, {u}?',
+  'Hand it over, {u}. What needs doing?',
+  'Where should we start, {u}?',
+  'What can I take off your plate, {u}?',
+] : [
+  'What should we build today, {u}?',
+  'What are we shipping, {u}?',
+  '{time}, {u}.',
+  'What’s broken, {u}? Let’s fix it.',
+  'Ready when you are, {u}.',
+  'What are we making next, {u}?',
+  'Back at it, {u}?',
+  'What’s the plan, {u}?',
+];
+const greetByChat = new Map();
+function greeting(chatId, username) {
+  if (!greetByChat.has(chatId)) {
+    let n = 0;
+    try { n = (Number(localStorage.getItem('kx-greet')) || 0) + 1; localStorage.setItem('kx-greet', String(n)); } catch {}
+    greetByChat.set(chatId, n % GREETINGS.length);
+  }
+  const h = new Date().getHours();
+  const time = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const u = (username || '').trim();
+  const line = GREETINGS[greetByChat.get(chatId)].replace('{time}', time);
+  // No username yet: drop it cleanly ("What are we shipping?").
+  return u ? line.replace('{u}', u) : line.replace(/, \{u\}/, '').replace(/\{u\}, /, '').replace(/ \{u\}/, '');
+}
+
 const ChatView = forwardRef(function ChatView(props, ref) {
   const { variant = 'panel', info, settings, onSettings, workspace, activePath, files, onOpenFile, onOpenDiff, onClosePanel, onOpenSettings, onToast, project, agent } = props;
   const s = useChats();
@@ -565,7 +599,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       <div className="home-center kx-home">
         <div className="kx-hero">
           <img className="kx-logo" src="./kestrel-cog.svg" alt="" />
-          <h1>{BOT ? 'What can I help with?' : 'What should we build?'}</h1>
+          <h1>{greeting(chat.id, settings.username)}</h1>
         </div>
         <div className="kx-bottom">
           {mentionList}

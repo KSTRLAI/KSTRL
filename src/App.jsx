@@ -8,7 +8,7 @@ import TerminalPanel from './components/TerminalPanel.jsx';
 import ChatView, { Popover, MODES, nextMode } from './components/ChatView.jsx';
 import HomeSidebar, { SideFooter, Rail } from './components/HomeSidebar.jsx';
 import Palette from './components/Palette.jsx';
-import { DiffModal, InputDialog, AuthScreen } from './components/Modals.jsx';
+import { DiffModal, InputDialog, AuthScreen, UsernameScreen } from './components/Modals.jsx';
 import IdeWelcome from './components/IdeWelcome.jsx';
 import GitPanel from './components/GitPanel.jsx';
 import UpdateScreen from './components/UpdateScreen.jsx';
@@ -665,6 +665,10 @@ export default function App() {
         <span className="item">{(MODES.find((m) => m.id === settings.mode) || MODES[0]).name}</span>
       </div>}
 
+      {/* Signing in is required: nothing else can be used until there's an account with a username. */}
+      {!IDE && !settings.loggedIn && <AuthScreen required settings={settings} onDone={(a, how) => toast(how === 'signup' ? `Welcome to ${APP_NAME}, ${a?.name || ''}` : `Welcome back${a?.name ? `, ${a.name}` : ''}`)} />}
+      {!IDE && settings.loggedIn && !settings.username && <UsernameScreen settings={settings} />}
+
       {!IDE && update && update.version && (['available', 'downloading', 'ready'].includes(update.status) || (update.status === 'error' && updateTried)) && updateDismissed !== update.version && (
         <UpdateScreen update={update} onLater={() => { setUpdateDismissed(update.version); setUpdateTried(false); }} onTried={() => setUpdateTried(true)} />
       )}
@@ -683,7 +687,7 @@ export default function App() {
         </Popover>
       )}
       {palette && <Palette mode={palette} files={files} commands={commands} onClose={() => setPalette(null)} onOpenFile={openFile} />}
-      {connectOpen && <AuthScreen settings={settings} initial={connectOpen} onClose={() => setConnectOpen(false)} onDone={(a, how) => toast(how === 'key' ? 'Connected — you’re ready to chat' : how === 'signup' ? `Welcome to Kestrel Code, ${a?.name || a?.email}` : `Logged in as ${a?.email}`)} />}
+      {connectOpen && settings.loggedIn && <AuthScreen settings={settings} initial={connectOpen} onClose={() => setConnectOpen(false)} onDone={(a, how) => toast(how === 'key' ? 'Connected — you’re ready to chat' : how === 'signup' ? `Welcome to ${APP_NAME}, ${a?.name || a?.email}` : `Logged in as ${a?.email}`)} />}
       {dialog && <InputDialog {...dialog} onClose={() => setDialog(null)} onError={(e) => toast(cleanErr(e))} />}
       {diff && <DiffModal diff={diff} onClose={() => setDiff(null)} onOpenFile={openFile} />}
       <div className="toast-wrap">{toasts.map((t) => <div key={t.id} className="toast glass-strong">{t.text}</div>)}</div>

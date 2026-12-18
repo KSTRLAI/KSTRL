@@ -29,7 +29,7 @@ let loaded = false;
 let saveTimer = null;
 const clip = (t, n) => (typeof t === 'string' && t.length > n ? t.slice(0, n) + '\n…(truncated)' : t);
 function serialize(s) {
-  const chats = s.chats.filter((c) => c.items.length).slice(0, 60).map((c) => ({
+  const chats = s.chats.filter((c) => c.items.length).slice(0, 1000).map((c) => ({
     ...c,
     running: false,
     runId: null,
@@ -54,6 +54,8 @@ function scheduleSave() {
   saveTimer = setTimeout(() => api.chats.save(KIND, serialize(state)).catch(() => {}), 800);
 }
 window.addEventListener('beforeunload', () => { if (loaded) api.chats.save(KIND, serialize(state)); });
+// Before an update restarts the app: save right away instead of waiting for the timer.
+api.onCommand?.((c) => { if (c && c.type === 'flush' && loaded) { clearTimeout(saveTimer); api.chats.save(KIND, serialize(state)).catch(() => {}); } });
 api.chats.load(KIND).then((data) => {
   const saved = data && Array.isArray(data.chats) ? serialize({ chats: data.chats, activeId: data.activeId }).chats : [];
   if (saved.length) {
