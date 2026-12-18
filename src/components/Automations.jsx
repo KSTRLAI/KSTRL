@@ -201,9 +201,8 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
       <aside className="bots-list">
         <div className="bl-top">
           <span className="bl-title">Agents</span>
-          <button className="bl-btn" title="Search agents" onClick={() => setQ(q === null ? '' : null)}><Search size={17} /></button>
-          <button className="bl-btn" title="Create new Agent" onClick={() => setCreating(true)}><Plus size={18} /></button>
         </div>
+        <button className="kx-item bl-new" onClick={() => setCreating(true)}><Plus size={15} /> New agent</button>
         {q !== null && <input className="input bl-search" autoFocus placeholder="Search agents" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ(null)} />}
         <div className="bl-rows">
           {shown.map((a) => {
@@ -230,7 +229,6 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
       <section className="bots-chat">
         {sel ? (
           <>
-            <button className="bc-pill" onClick={() => setPanel(true)} title="Show profile"><AgentAvatar shape={sel.shape} color={sel.color} size={22} /> {sel.name}</button>
             <ChatView key={sel.id} variant="home" {...chatProps} agent={sel} beforeSend={() => beforeSend(sel)} />
           </>
         ) : (
@@ -245,7 +243,6 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
 
       {sel && panel && (
         <aside className="bots-profile">
-          <button className="pf-close" title="Hide" onClick={() => setPanel(false)}><X size={17} /></button>
           <button className="pf-av" title="Change look" onClick={() => setEditingLook(true)}><AgentAvatar shape={sel.shape} color={sel.color} size={84} /></button>
           <div className="pf-name">{sel.name}</div>
           <div className="pf-tabs">
@@ -293,7 +290,6 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
               </div>
               <div className="pf-actions">
                 <button className="btn grad" disabled={!sel.prompt || chatOf(sel)?.running} title={sel.prompt ? 'Do its task now' : 'Give it instructions first'} onClick={() => onRun(sel, 'manual')}><Play size={13} fill="currentColor" /> Run</button>
-                <button className="icon-btn" title="Clear chat" disabled={!chatOf(sel)?.items.length || chatOf(sel)?.running} onClick={() => store.clearAgentChat(sel.id)}><RotateCcw size={15} /></button>
               </div>
             </div>
           ) : (
@@ -309,7 +305,10 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
                 </div>
                 <div className="pf-line"><span>Name and look</span><button className="link" onClick={() => setEditingLook(true)}>Edit</button></div>
               </div>
-              <div className="pf-actions"><button className="icon-btn danger" title="Delete agent" onClick={remove}><Trash2 size={15} /></button></div>
+              <div className="pf-links">
+                <button className="link" disabled={!chatOf(sel)?.items.length || chatOf(sel)?.running} onClick={() => store.clearAgentChat(sel.id)}>Clear conversation</button>
+                <button className="link danger" onClick={remove}>Delete agent</button>
+              </div>
             </div>
           )}
         </aside>

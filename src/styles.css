@@ -1476,3 +1476,40 @@ body { background: var(--bg); }
 .ac-line .ac-k { display: inline-flex; align-items: center; gap: 7px; }
 .ac-line .ac-k svg { color: var(--kx-text-3, #6e6e6e); }
 .ac-warn { font-size: 12px; color: var(--warn, #e0a33a); padding: 6px 12px 10px; }
+
+/* ---- Minimal pass (Antigravity-style): one sidebar, one composer, nothing else competing ---- */
+.kx-rail-sep { display: none; }
+.kx-rail { border-right: 0 !important; }
+.kx-side { border-right: 0 !important; }
+.kx-head { padding: 16px 18px 8px !important; }
+.kx-title { font-size: 14px !important; font-weight: 600; letter-spacing: .01em; color: var(--kx-text-2) !important; }
+.kx-nav { padding: 4px 8px 2px !important; }
+.kx-item { font-weight: 400 !important; color: var(--kx-text) !important; }
+.kx-item svg { color: var(--kx-text-2); }
+.kx-label { padding: 20px 10px 6px !important; font-size: 12px !important; text-transform: none; color: var(--kx-text-3) !important; }
+.kx-recent .t { color: var(--kx-text-2); }
+.kx-recent.active .t, .kx-recent:hover .t { color: var(--kx-text); }
+.kx-project svg { color: var(--kx-text-3) !important; }
+.kx-side .hs-user { border-top: 0 !important; }
+.kx-chat-title { flex-shrink: 0; text-align: center; font-size: 13px; color: var(--kx-text-3); padding: 14px 24px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kx-composer { background: transparent !important; }
+.kx-composer .composer.hero { border-color: var(--kx-line) !important; }
+.reply-acts { display: flex; gap: 4px; margin-top: 6px; opacity: 0; transition: opacity .15s; }
+.reply-acts:focus-within, *:hover > .reply-acts { opacity: 1; }
+.bl-new { margin: 0 8px 6px; width: calc(100% - 16px) !important; }
+.bots-profile { border-left: 0 !important; }
+.bots-list { border-right: 0 !important; }
+/* A new chat is one centered block: the mark, the question, the composer. */
+.kx-home { justify-content: center !important; }
+.kx-home .kx-hero { flex: 0 0 auto !important; margin: 0 0 28px !important; }
+.kx-home .kx-bottom { flex: 0 0 auto !important; margin-bottom: 8vh; }
+.kx-home .kx-hero h1 { font-weight: 500; letter-spacing: -.01em; }
+/* Composer controls are plain text and glyphs, not boxes. */
+.composer .plus-btn, .composer .chip-btn, .composer .model-btn { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.composer .plus-btn:hover, .composer .chip-btn:hover, .composer .model-btn:hover { background: rgba(255,255,255,.06) !important; }
+.composer .chip-btn.on { color: var(--kx-text-2, #9a9a9a); }
+.pf-links { display: flex; gap: 18px; padding: 14px 4px 4px; }
+.pf-links .link { font-size: 12.5px; color: var(--kx-text-3, #6e6e6e); }
+.pf-links .link:hover:not(:disabled) { color: var(--kx-text, #ececec); }
+.pf-links .link.danger:hover { color: #e5534b; }
+.pf-links .link:disabled { opacity: .4; }

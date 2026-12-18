@@ -85,48 +85,39 @@ export default function HomeSidebar(props) {
     <aside className="home-side kx-side" style={{ width }}>
       <div className="kx-head">
         <span className="kx-title">{APP_NAME}</span>
-        <span className="kx-tools">
-          <button className="icon-btn" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /></button>
-          <button className="icon-btn" title={`Search (${fmtKbd('Ctrl+P')})`} onClick={() => (filter === null ? setFilter('') : setFilter(null))}><Search size={15} /></button>
-          {props.onCollapse && <button className="icon-btn" title={`Hide sidebar (${fmtKbd('Ctrl+B')})`} onClick={props.onCollapse}><PanelLeft size={15} /></button>}
-        </span>
       </div>
+      <nav className="kx-nav">
+        <button className={'kx-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /> New chat</button>
+      </nav>
       {filter !== null && <div style={{ padding: '2px 10px 6px' }}><input className="input" autoFocus placeholder="Search chats and projects" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12.5 }} /></div>}
 
       <div className="hs-list kx-list">
         {recents.length > 0 && <div className="kx-label">Recents</div>}
         {shown.map((c) => (
-          <div key={c.id} className={'kx-recent' + (c.id === current.id && homePage === 'chat' ? ' active' : '')} onClick={() => { store.setActive(c.id); onChats(); }} title={c.project ? `${c.title} · ${c.project}` : c.title}>
+          <div key={c.id} className={'kx-recent' + (c.id === current.id && homePage === 'chat' ? ' active' : '')} onClick={() => { store.setActive(c.id); onChats(); }} onContextMenu={(e) => { e.preventDefault(); if (c.running) store.stop(c.id); else if (confirm(`Delete the chat “${c.title}”?`)) store.close(c.id); }} title={`${c.project ? `${c.title} · ${c.project}` : c.title}\nRight-click to ${c.running ? 'stop' : 'delete'}`}>
             <span className="t">{c.title}</span>
             {c.project && <span className="p">{label(c.project)}</span>}
             {c.running ? <Loader2 size={12} className="spin kx-run" /> : null}
-            <button className="x" title="Close" onClick={(e) => { e.stopPropagation(); c.running ? store.stop(c.id) : store.close(c.id); }}>{c.running ? <Square size={9} fill="currentColor" /> : <X size={12} />}</button>
           </div>
         ))}
         {recents.length > 8 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : 'Show more'}</button>}
 
         {!BOT && <>
-        <div className="kx-label row">
-          <span>Projects</span>
-          <button className="icon-btn" title="Add project" onClick={(e) => setAddMenu(addMenu ? null : e.currentTarget)}><Plus size={14} /></button>
-        </div>
-        {projects.length === 0 && (
-          <button className="kx-project kx-ghost" onClick={onOpenFolder} title="Open a folder to start a project">
-            <FolderPlus size={16} /><span className="name">Open a folder</span>
-          </button>
-        )}
+        <div className="kx-label">Projects</div>
         {projects.map((p) => {
           const isOpen = workspace?.root === p.root;
           return (
-            <div key={p.root} className={'kx-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={p.root} onClick={() => (renaming === p.root ? null : onOpenRecent(p.root))}>
+            <div key={p.root} className={'kx-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={p.root} onClick={() => (renaming === p.root ? null : onOpenRecent(p.root))} onContextMenu={(e) => { e.preventDefault(); setMenu({ root: p.root, anchor: e.currentTarget }); }}>
               {isOpen ? <FolderOpen size={16} /> : <Folder size={16} />}
               {renaming === p.root
                 ? <input className="hs-rename" autoFocus defaultValue={label(p.root)} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.root, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }} />
                 : <span className="name">{label(p.root)}</span>}
-              {renaming !== p.root && <button className="hs-more" title="More" onClick={(e) => { e.stopPropagation(); setMenu(menu?.root === p.root ? null : { root: p.root, anchor: e.currentTarget }); }}><MoreHorizontal size={15} /></button>}
             </div>
           );
         })}
+        <button className="kx-project kx-ghost" onClick={onOpenFolder} title="Open a folder as a project">
+          <FolderPlus size={16} /><span className="name">Open a folder</span>
+        </button>
         </>}
         {BOT && recents.length === 0 && <div className="hs-empty">Your chats show up here.</div>}
       </div>
@@ -194,16 +185,6 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
   const who = settings.loggedIn ? (settings.account?.email || settings.account?.name || 'API key') : '';
   return (
     <>
-      {next && (
-        <button className="gs-card gs-compact" onClick={next.run} title={`Getting started: ${next.action}`}>
-          <Ring value={doneCount} total={3} />
-          <span className="gs-text">
-            <span className="gs-title">Getting started <span className="gs-count">{doneCount} of 3</span></span>
-            <span className="gs-next">{next.action}</span>
-          </span>
-          <ChevronRight size={15} className="gs-arrow" />
-        </button>
-      )}
       <div className="hs-user">
         <button className="hs-acct" title="Account" onClick={(e) => setAcct(acct ? null : e.currentTarget)}>
           <Avatar size={26} name={who} />

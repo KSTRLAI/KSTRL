@@ -443,7 +443,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           {modeDef.name} <ChevronDown size={11} />
         </button>}
         <span className="spacer" />
-        {chat.context?.window > 0 && chat.context.used > 0 && (() => {
+        {chat.context?.window > 0 && chat.context.used / chat.context.window >= 0.7 && (() => { /* only once the context is filling up */
           const pct = Math.min(100, Math.round((chat.context.used / chat.context.window) * 100));
           const k = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n));
           const r = 6.5, c = 2 * Math.PI * r;
@@ -568,29 +568,10 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           <h1>{BOT ? 'What can I help with?' : 'What should we build?'}</h1>
         </div>
         <div className="kx-bottom">
-          <div className="kx-sugs">
-            {sugs.slice(0, 3).map((x) => (
-              <button key={x.t} className="kx-sug" onClick={() => {
-                if (x.mode !== mode) onSettings({ mode: x.mode });
-                if (x.send) send(x.prompt, x.mode); else { setInput(x.prompt); setTimeout(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(x.prompt.length, x.prompt.length); }, 0); }
-              }}>
-                {x.icon ? <PluginIcon icon={x.icon} size={20} /> : <span className="kx-sug-ic"><x.I size={13} /></span>}
-                <span>{x.t}</span>
-              </button>
-            ))}
-          </div>
           {mentionList}
           {slashList}
           {limitBanner}
           <div className="kx-composer">
-            <div className="kx-bar">
-              <button className={'kx-pick icon' + (srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? ' live' : '')} title={srvLabel} onClick={() => props.onOpenSettings?.()}>
-                {srv.status === 'connected' || (settings.provider && settings.provider !== 'unsloth') ? <Server size={14} /> : <Loader2 size={14} className="spin" />}
-              </button>
-              {!BOT && <button className={'kx-pick' + (workspace ? '' : ' icon')} title={workspace ? workspace.root : 'Choose a project'} onClick={openAt('project')}>{workspace ? <><Folder size={13} /> {workspace.name}</> : <FolderPlus size={14} />}</button>}
-              {BOT && props.onAgents && <button className="kx-pick" title="Agents that can use your computer" onClick={props.onAgents}><Bot size={13} /> Agents</button>}
-              {!BOT && mode === 'plan' && <button className="kx-pick on" title="Plan mode (Shift+Tab)" onClick={() => onSettings({ mode: 'build' })}>Planning <X size={11} /></button>}
-            </div>
             {composer}
           </div>
           <div className="kx-foot">{settings.configured ? null
@@ -612,7 +593,6 @@ const ChatView = forwardRef(function ChatView(props, ref) {
             <AgentAvatar shape={agent.shape} color={agent.color} size={84} />
             <h2>{agent.name}</h2>
             <p>{agent.prompt ? 'Send a message, or let it do its task now.' : 'Tell it what to do, or give it standing instructions in the panel on the right.'}</p>
-            {agent.prompt && <button className="btn grad" disabled={outOfUsage || !settings.configured} onClick={() => send('Do your task now.')}><Play size={13} fill="currentColor" /> Run its task</button>}
           </div>
         )}
         {chat.items.length === 0 && !agent && (
@@ -666,7 +646,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
               <button className="btn light build-plan" disabled={outOfUsage} onClick={() => { onSettings({ mode: 'build' }); send('Build the plan above.', 'build'); }}><Hammer size={13} /> Build this plan</button>
             )}
             {!it.running && it.blocks.some((b) => b.kind === 'text') && (
-              <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+              <div className="reply-acts">
                 <button className="icon-btn" title="Copy reply" onClick={() => navigator.clipboard.writeText(it.blocks.filter((b) => b.kind === 'text').map((b) => b.text).join('\n\n'))}><Copy size={12} /></button>
               </div>
             )}

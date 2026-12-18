@@ -537,15 +537,6 @@ export default function App() {
       ) : (
         <>
           <TitleBar menus={menus} brand={false} />
-          {!settingsOpen && <div className="toolbar">
-            <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
-            <span style={{ flex: `0 0 ${Math.max(0, (homeSide ? homeW : 0) + 56 - 132)}px` }} />
-            <button className="icon-btn" title="Back" disabled={!store.canBack(chatState)} onClick={() => store.back()}><ArrowLeft size={15} /></button>
-            <button className="icon-btn" title="Forward" disabled={!store.canForward(chatState)} onClick={() => store.forward()}><ArrowRight size={15} /></button>
-            <span className="toolbar-title">{activeChat(chatState).items.length ? activeChat(chatState).title : ''}</span>
-            {!BOT && <button className="icon-btn" title="Open the IDE in a new window (Ctrl+E)" onClick={() => goIde()}><Code2 size={16} /></button>}
-            <button className="icon-btn" title="More" onClick={(e) => setMoreMenu(e.currentTarget)}><Ellipsis size={16} /></button>
-          </div>}
         </>
       )}
 
@@ -594,7 +585,10 @@ export default function App() {
               ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} chatProps={chatProps} beforeSend={ensureAgentProject} onToast={toast} onPickFolder={() => pickFolder({ title: 'Choose a folder this agent can use', button: 'Use This Folder' })} />
               : homePage === 'customize'
               ? <Customize settings={settings} onChange={updateSettings} workspace={workspace} onProjectRules={editProjectRules} onToast={toast} onUseSkill={(sk) => { setHomePage('chat'); store.newChat(workspace?.root ?? null); setTimeout(() => homeChatRef.current?.setInput(`Use the ${sk.name} skill to `), 60); }} />
-              : <ChatView ref={homeChatRef} variant="home" {...chatProps} onAgents={BOT ? () => setHomePage('automations') : undefined} />}
+              : <>
+                {activeChat(chatState).items.length > 0 && <div className="kx-chat-title">{activeChat(chatState).title}</div>}
+                <ChatView ref={homeChatRef} variant="home" {...chatProps} />
+              </>}
           </main>
         </div>
       ) : (
