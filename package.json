@@ -1,8 +1,8 @@
 {
   "name": "kstrl",
   "productName": "Kestrel Code",
-  "version": "2.10.2",
-  "botVersion": "1.0.0",
+  "version": "2.10.3",
+  "botVersion": "1.0.1",
   "description": "Kestrel Code — the AI coding environment powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
