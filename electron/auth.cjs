@@ -217,10 +217,14 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   const typed = String(url || '').trim();
   let apiUrl = typed || settings.getUnsloth().url;
   let found = false;
-  if (!apiUrl) apiUrl = await require('./locator.cjs').locate() || '';  // whichever Launch Kestrel Code can find
-  if (!apiUrl) return { ok: false, error: 'Couldn\'t locate a Kestrel server. Kestrel Code keeps looking — make sure Launch is running on this PC or your network.', needsUrl: true };
+  // Kestrel connects by itself: give the search up to about 20 seconds before saying anything.
+  for (let i = 0; !apiUrl && i < 8; i++) {
+    apiUrl = await require('./locator.cjs').locate().catch(() => null) || settings.getUnsloth().url || '';
+    if (!apiUrl) await new Promise((r) => setTimeout(r, 2500));
+  }
+  if (!apiUrl) return { ok: false, error: 'Couldn\'t connect. Check your internet connection and try again.' };
   let base;
-  try { base = oai.normalizeBase(apiUrl); } catch { return { ok: false, error: 'That server address isn\'t valid.', needsUrl: true }; }
+  try { base = oai.normalizeBase(apiUrl); } catch { return { ok: false, error: 'That server address isn\'t valid.' }; }
   let installId = s.installId;
   if (!installId) { installId = crypto.randomUUID(); settings.update({ installId }); }
   let res;
@@ -237,12 +241,12 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
       account.retried = true;
       try { return await account(kind, { name, email, password }); } finally { account.retried = false; }
     }
-    return { ok: false, error: 'Couldn\'t reach the Kestrel Code server. Check your connection and try again in a minute.', needsUrl: !settings.getUnsloth().url };
+    return { ok: false, error: 'Couldn\'t connect. Check your internet connection and try again in a minute.' };
   }
   let j = null;
   try { j = await res.json(); } catch {}
   if (!res.ok) {
-    if (res.status === 404 || res.status === 405) return { ok: false, error: 'This server doesn\'t support Kestrel Code accounts yet.' };
+    if (res.status === 404 || res.status === 405) return { ok: false, error: 'Signing in isn\'t available right now. Try again in a few minutes.' };
     return { ok: false, error: (j && j.error && (j.error.message || j.error)) || `Server error (${res.status})`, code: j && j.error && j.error.code };
   }
   if (!j || typeof j.key !== 'string' || !j.key.trim()) return { ok: false, error: 'The server didn\'t send a key.' };
@@ -302,13 +306,13 @@ async function setUsername(raw) {
 // The account's own API keys (Settings → API): asked of the Kestrel server with the account's key.
 async function api(method, p, body) {
   const { url, key } = settings.getUnsloth();
-  if (!url) throw new Error('Couldn’t locate a Kestrel server yet.');
+  if (!url) throw new Error('Still connecting. Try again in a moment.');
   if (!key || !settings.load().account || settings.load().account.auto) throw new Error('Log in to a Kestrel Code account to use the API.');
   const res = await fetch(`${oai.normalizeBase(url)}/kstrl/api${p}`, {
     method, headers: { ...oai.headers(key), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000),
   });
   const j = await res.json().catch(() => ({}));
-  if (res.status === 404 && !j.error) throw new Error('This Kestrel server doesn’t offer the API yet (it needs Launch 0.9.9 or newer).');
+  if (res.status === 404 && !j.error) throw new Error('The API isn’t available on this server yet (it needs Kestrel Server 0.9.9 or newer).');
   if (!res.ok) throw new Error(j.error?.message || `Server error ${res.status}`);
   return { ...j, base: oai.normalizeBase(url) };
 }

@@ -1,6 +1,6 @@
 # Kestrel: the complete guide
 
-Everything about Kestrel Code, the Kestrel CLI and Launch in one place: what each piece is, how to release it, set it up, run it and fix it.
+Everything about Kestrel Code, the Kestrel CLI and Kestrel Server in one place: what each piece is, how to release it, set it up, run it and fix it.
 
 Branch with the latest work: **`claude/tender-ritchie-xojvu1`**
 Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery/KSTRL` redirects here)
@@ -12,7 +12,7 @@ Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery
 1. [What everything is](#1-what-everything-is)
 2. [Releasing: run the builds](#2-releasing-run-the-builds)
 3. [Check a release is live](#3-check-a-release-is-live)
-4. [Set up Launch (the data center)](#4-set-up-launch-the-data-center)
+4. [Set up Kestrel Server (the data center)](#4-set-up-kestrel-server-the-data-center)
 5. [Connect from anywhere](#5-connect-from-anywhere)
 6. [Keys, accounts and plans](#6-keys-accounts-and-plans)
 7. [Paid API usage (Stripe)](#7-paid-api-usage-stripe)
@@ -32,11 +32,11 @@ Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery
 
 | Piece | What it is | Current version |
 |---|---|---|
-| **Kestrel Code** | The desktop AI coding app for Windows and Mac. It runs no models itself. It connects to a Launch. | 2.10.0 |
-| **Kestrel CLI** | Kestrel in the terminal (`kestrel`). Same models, same Launch. | ships with Kestrel Code |
-| **Kestrel Bot** | A general AI assistant for Windows and Mac. Its agents can use your files, terminal, the web and your screen, with your permission. Same models, same Launch, its own app. | 1.0.0 |
-| **Launch** | The data center: a Windows program that runs the Colossus models on a PC with a GPU. Every Kestrel Code and Kestrel CLI connects to it, on the same PC, the same network, or anywhere over the internet. | 0.9.10 |
-| **Website** | The Base44 site where people read about Kestrel and download it. It doesn't connect to Launch. | — |
+| **Kestrel Code** | The desktop AI coding app for Windows and Mac. It runs no models itself. It connects to a Kestrel Server. | 2.10.0 |
+| **Kestrel CLI** | Kestrel in the terminal (`kestrel`). Same models, same Kestrel Server. | ships with Kestrel Code |
+| **Kestrel Bot** | A general AI assistant for Windows and Mac. Its agents can use your files, terminal, the web and your screen, with your permission. Same models, same Kestrel Server, its own app. | 1.0.0 |
+| **Kestrel Server** (formerly Launch) | The data center: a Windows program that runs the Colossus models on a PC with a GPU. Every Kestrel Code and Kestrel CLI connects to it, on the same PC, the same network, or anywhere over the internet. | 0.9.10 |
+| **Website** | The Base44 site where people read about Kestrel and download it. It doesn't connect to Kestrel Server. | — |
 
 **Models:** Colossus 4 (flagship, uses 6× usage), Colossus 3 (deep reasoning, 4×), Colossus 2.2 (stronger coding, 1.6×), Colossus 2.1 (fast, 1×, under **More models** in the picker), and Colossus 2.2 UC (heavy multi-file work, 2.5×, used by UltraCode effort).
 
@@ -46,11 +46,11 @@ Repository: **https://github.com/KSTRLAI/KSTRL** (the old name `AmirFoodDelivery
 
 **Plans:** Free (2,500 credits/day) and Kestrel MAX (50,000 credits/day).
 
-**How a Kestrel finds a Launch.** No address or key is needed. It tries these in order:
+**How a Kestrel finds a Kestrel Server.** No address or key is needed. It tries these in order:
 1. The address you typed in Settings, if any.
-2. A Launch on the same PC.
-3. A Launch on the same network (Launch announces itself).
-4. A Launch it has met before, at that Launch's internet address.
+2. A Kestrel Server on the same PC.
+3. A Kestrel Server on the same network (Kestrel Server announces itself).
+4. A Kestrel Server it has met before, at that Kestrel Server's internet address.
 5. The shared Kestrel server address, if you set up sharing (section 5).
 
 If none answers, the app says **"Couldn't locate server"** and keeps looking every 5 seconds.
@@ -59,7 +59,7 @@ If none answers, the app says **"Couldn't locate server"** and keeps looking eve
 
 ## 2. Releasing: run the builds
 
-New versions only reach people after the builds run. You need **two** workflows: **Build** and **Build Launch**.
+New versions only reach people after the builds run. You need **two** workflows: **Build** and **Build Kestrel Server**.
 
 ### Steps
 
@@ -69,7 +69,7 @@ New versions only reach people after the builds run. You need **two** workflows:
 4. Set **"Use workflow from"** to **`claude/tender-ritchie-xojvu1`**.
    - ⚠️ This is the most important step. If you leave it on `main`, it rebuilds the old version.
 5. Leave **Publish** ticked and click the green **Run workflow** button.
-6. Go back to the left list, click **Build Launch**, and repeat steps 3–5. You don't have to wait for Build to finish.
+6. Go back to the left list, click **Build Kestrel Server**, and repeat steps 3–5. You don't have to wait for Build to finish.
 
 Each takes about **8–15 minutes**. A green tick means it worked. A red ✗ means it failed: click it, open the red job, copy the error, and see section 14.
 
@@ -82,7 +82,7 @@ Each takes about **8–15 minutes**. A green tick means it worked. A red ✗ mea
   - `Kestrel-Code-mac-x64.dmg`: Mac, Intel.
   - `latest.yml` and `latest-mac.yml`: these tell installed apps to update.
   - `kestrel.cjs`, `install.ps1` and `install.sh`: the CLI and its installers.
-- **Build Launch** creates the pre-release **`launch-v0.9.10`** with `Launch-Setup.exe` and `Launch.exe`.
+- **Build Kestrel Server** creates the pre-release **`launch-v0.9.10`** with `Kestrel-Server-Setup.exe` and `Kestrel-Server.exe`.
 
 ### "Re-run all jobs" vs "Run workflow"
 
@@ -93,7 +93,7 @@ Each takes about **8–15 minutes**. A green tick means it worked. A red ✗ mea
 
 1. Raise the version number:
    - Kestrel Code: `"version"` in `package.json`.
-   - Launch: `VERSION` in `launch/bootstrap.py` **and** `__version__` in `launch/launch/__init__.py`.
+   - Kestrel Server: `VERSION` in `launch/bootstrap.py` **and** `__version__` in `launch/launch/__init__.py`.
 2. Commit and push.
 3. Run the workflows as above.
 
@@ -110,15 +110,15 @@ Open these in a browser:
 | Kestrel Code version | https://github.com/KSTRLAI/KSTRL/releases/latest/download/latest.yml | `version: 2.10.0` |
 | CLI installer (Windows) | https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | a script (not "Not Found") |
 | CLI installer (Mac/Linux) | https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.sh | a script |
-| Launch | https://github.com/KSTRLAI/KSTRL/releases/tag/launch-v0.9.10 | the release page with `Launch-Setup.exe` |
+| Kestrel Server | https://github.com/KSTRLAI/KSTRL/releases/tag/launch-v0.9.10 | the release page with `Kestrel-Server-Setup.exe` |
 
 Installed Kestrel Code checks for updates when it starts and every 4 hours. To update right away, open Kestrel Code and go to **Settings → Updates → Check for updates**.
 
 ---
 
-## 4. Set up Launch (the data center)
+## 4. Set up Kestrel Server (the data center)
 
-Launch runs on the PC that does the AI work.
+Kestrel Server runs on the PC that does the AI work.
 
 ### What the PC needs
 
@@ -128,9 +128,9 @@ Launch runs on the PC that does the AI work.
 
 ### Install and first run
 
-1. Download **Launch-Setup.exe** from the `launch-v…` release.
+1. Download **Kestrel-Server-Setup.exe** from the `launch-v…` release.
 2. Run it. If Windows shows "Windows protected your PC", click **More info → Run anyway**. Section 12 explains how to remove this warning.
-3. Open **Launch**. The first run sets up Python and PyTorch: about 2.5 GB with an NVIDIA GPU, 250 MB without. Let it finish.
+3. Open **Kestrel Server**. The first run sets up Python and PyTorch: about 2.5 GB with an NVIDIA GPU, 250 MB without. Let it finish.
 4. Go to **Discover** and download a model. Your downloaded models are listed under **Models**.
 5. Go to **Server** and start the server (port **8000** by default).
 
@@ -138,8 +138,8 @@ That's all. Kestrel Code on the same PC or network now finds it by itself.
 
 ### Keep it running
 
-- **With the window closed:** Launch keeps serving in the background. It shuts itself down after 5 minutes with no window open and no work, unless the server, the tunnel or sharing is on.
-- **No window at all**, for an always-on PC: run `Launch.exe --background`. To start it automatically, put a shortcut with `--background` in the Windows Startup folder: press Win+R, type `shell:startup`, and put it there.
+- **With the window closed:** Kestrel Server keeps serving in the background. It shuts itself down after 5 minutes with no window open and no work, unless the server, the tunnel or sharing is on.
+- **No window at all**, for an always-on PC: run `Kestrel-Server.exe --background`. To start it automatically, put a shortcut with `--background` in the Windows Startup folder: press Win+R, type `shell:startup`, and put it there.
 
 ### Network sharing
 
@@ -150,53 +150,53 @@ That's all. Kestrel Code on the same PC or network now finds it by itself.
   - TCP port **8000**: the server.
   - UDP ports **41234** and **41235**: discovery.
 
-### Updating Launch
+### Updating Kestrel Server
 
-Launch updates itself from the `launch-v…` releases. You can also download the newest `Launch-Setup.exe` and run it over the old install.
+Kestrel Server updates itself from the `launch-v…` releases. You can also download the newest `Kestrel-Server-Setup.exe` and run it over the old install.
 
 ---
 
 ## 5. Connect from anywhere
 
-Launch is a data center: Kestrels on **other networks** can use it too, for example a laptop away from home or a friend's PC.
+Kestrel Server is a data center: Kestrels on **other networks** can use it too, for example a laptop away from home or a friend's PC.
 
 ### Turned on by default
 
-**Connect from anywhere** is on by default. Launch opens a free **Cloudflare quick tunnel**.
+**Connect from anywhere** is on by default. Kestrel Server opens a free **Cloudflare quick tunnel**.
 
-1. In Launch, go to **Server → Connect from anywhere**.
+1. In Kestrel Server, go to **Server → Connect from anywhere**.
 2. It shows the **internet address**, like `https://quiet-river-4821.trycloudflare.com/v1`.
-3. Any Kestrel that has connected to this Launch once (on the same PC or network) **remembers that address** and finds the Launch again from anywhere.
-4. On a device that has never met it: in Kestrel Code, open **Settings → Models → Connect to a Launch anywhere** and paste the address.
+3. Any Kestrel that has connected to this Kestrel Server once (on the same PC or network) **remembers that address** and finds the Kestrel Server again from anywhere.
+4. On a device that has never met it: in Kestrel Code, open **Settings → AI provider → Use your own Kestrel Server** and paste the address.
    - CLI: `KESTREL_URL=https://…/v1 kestrel`. On Windows PowerShell: `$env:KESTREL_URL="https://…/v1"; kestrel`.
 
 ⚠️ **Security:** anyone who has the address can use your GPU without a key, within the Free plan's daily limit. To stop that:
 - Turn off **Connect from anywhere**, or
-- Turn off keyless access in Launch under **Settings → billing card**.
+- Turn off keyless access in Kestrel Server under **Settings → billing card**.
 
 ### The quick-tunnel address changes on every restart
 
-A quick tunnel gets a **new address each time Launch starts**. Kestrels that remembered the old address lose it. There are two fixes. Use one or both.
+A quick tunnel gets a **new address each time Kestrel Server starts**. Kestrels that remembered the old address lose it. There are two fixes. Use one or both.
 
 **Fix A: your own Cloudflare tunnel (a permanent address).** Needs a free Cloudflare account and a domain on Cloudflare.
 
 1. In the Cloudflare dashboard, go to **Zero Trust → Networks → Tunnels → Create a tunnel** (type *Cloudflared*).
 2. Add a **public hostname**, e.g. `launch.yourdomain.com`, pointing to service `http://localhost:8000`.
 3. Copy the **token**: the long string after `--token` in the install command.
-4. In Launch, go to **Server → Connect from anywhere → Address type: My Cloudflare tunnel**.
+4. In Kestrel Server, go to **Server → Connect from anywhere → Address type: My Cloudflare tunnel**.
 5. Paste the token and the hostname, then click **Save**.
 6. Kestrel address: `https://launch.yourdomain.com/v1`.
 
-**Fix B: share the address for everyone.** Every Kestrel follows the current address automatically, even after it changes, and nobody needs Launch on their own PC.
+**Fix B: share the address for everyone.** Every Kestrel follows the current address automatically, even after it changes, and nobody needs Kestrel Server on their own PC.
 
 1. On GitHub, create a **fine-grained token**:
    - Go to **github.com → Settings → Developer settings → Fine-grained tokens → Generate new token**.
    - Repository access: only **KSTRLAI/KSTRL**.
    - Permissions: **Contents: Read and write**.
-2. In Launch, go to **Server → Kestrel Code server**: turn it on, paste the token, and click **Save**.
-3. Launch publishes the address as `server.json` on a release called **`kestrel-server`**, and updates it whenever the address changes. Kestrel apps read it from `https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json`.
+2. In Kestrel Server, go to **Server → Kestrel Code server**: turn it on, paste the token, and click **Save**.
+3. Kestrel Server publishes the address as `server.json` on a release called **`kestrel-server`**, and updates it whenever the address changes. Kestrel apps read it from `https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json`.
 
-The token stays on the Launch PC. Never paste it in a chat.
+The token stays on the Kestrel Server PC. Never paste it in a chat.
 
 ---
 
@@ -204,15 +204,15 @@ The token stays on the Launch PC. Never paste it in a chat.
 
 - **Signing in is required** in Kestrel Code and Kestrel Bot (from 2.10.3). The app opens on a Log in / Sign up screen and can't be used until someone signs in. Sign-up asks for a **username** (3 to 20 letters, numbers, dots, dashes or underscores). People who signed up before usernames pick one once, right after signing in. The new-chat greeting uses it ("What should we build today, alex_k?") and changes with every new chat.
 - **Test account (for testing, temporary):** the sign-in screen has **Use a test account**. It signs in as `tester` with no details and uses this computer's free access to the server. Log out in Settings to leave it. Remove the button before a public launch (`useTest` in `src/components/Modals.jsx`, `testAccount` in `electron/auth.cjs`).
-- **The CLI needs no key.** It identifies itself with an install ID, and a Launch with keyless access on (the default) gives it the **Free** plan.
-- **Accounts:** people sign up or log in inside the app (or with `/login` in the CLI). The account lives on the Launch, and Launch 0.9.12 or newer also stores the username.
+- **The CLI needs no key.** It identifies itself with an install ID, and a Kestrel Server with keyless access on (the default) gives it the **Free** plan.
+- **Accounts:** people sign up or log in inside the app (or with `/login` in the CLI). The account lives on the Kestrel Server, and Kestrel Server 0.9.12 or newer also stores the username.
 - **Updates keep chats and sign-ins.** Settings and chats are written to a temporary file and then swapped in, with a backup kept. The app saves chats before an update restarts it. On Mac, sign-in keys no longer use the keychain, which refused them after each update because the Mac builds aren't signed. Only a key the server says is revoked signs someone out.
 - **Keys** start with **`sk-kestrel-`**. Older `sk-launch-` keys still work.
 - **Revoking a key deletes it.** The app then drops it and carries on without a key.
 
-### Manage everything from the Launch window
+### Manage everything from the Kestrel Server window
 
-Go to **API Keys**. To use the command line instead, open a terminal on the Launch PC:
+Go to **API Keys**. To use the command line instead, open a terminal on the Kestrel Server PC:
 
 ```
 launch keys list
@@ -233,15 +233,15 @@ Usage resets daily. Credits per request = (input tokens + 3 × output tokens) ÷
 
 Developers can buy prepaid usage and create API keys under **Settings → API** in Kestrel Code. Their keys work with any OpenAI-compatible client at `https://<your-launch>/v1`.
 
-The API tab shows the Launch's internet address when **Connect from anywhere** is on; otherwise it warns that the address only works on the local network. API keys are billed by the Colossus model named in the request (`colossus-2.1`, `colossus-2.2`, `colossus-3` or `colossus-4`) at the full Build rate.
+The API tab shows the Kestrel Server's internet address when **Connect from anywhere** is on; otherwise it warns that the address only works on the local network. API keys are billed by the Colossus model named in the request (`colossus-2.1`, `colossus-2.2`, `colossus-3` or `colossus-4`) at the full Build rate.
 
-### Set it up on the Launch PC
+### Set it up on the Kestrel Server PC
 
 1. Create a **Stripe** account at https://dashboard.stripe.com.
 2. Copy your **secret key** (`sk_live_…`, or `sk_test_…` for testing) from **Developers → API keys**.
-3. In Launch, go to **Settings → billing card** and paste the Stripe key.
+3. In Kestrel Server, go to **Settings → billing card** and paste the Stripe key.
 4. Set the pack: the number of credits and the price. The defaults are 100,000 credits for $5.00.
-5. Make sure Launch is reachable from the internet (section 5), so Stripe's checkout can return to it.
+5. Make sure Kestrel Server is reachable from the internet (section 5), so Stripe's checkout can return to it.
 
 ### How it works
 
@@ -266,9 +266,9 @@ Test with `sk_test_…` and Stripe's test card `4242 4242 4242 4242` first.
 
 ### Using it
 
-- **Home:** the cog logo, "What should we build?", suggestions and the composer.
-  - The strip above the composer shows the **Launch** you're connected to and the **project**.
-  - Click the project to open a folder.
+- **Home:** the cog logo, a greeting with the username that changes with every new chat, and the composer.
+- **Connecting:** automatic and invisible. The app finds the Kestrel Server by itself and shows nothing about it; a message sent before it has connected waits up to about 25 seconds for it.
+- **Other AIs:** under **Settings → AI provider**, pick OpenAI, xAI or Anthropic and save an API key. The app loads that provider's models with their own names (for example GPT-5, Grok 4, Claude Opus 5.5) and the model menu in the composer lists them instead of the Colossus models. **Reload** refreshes the list. Switch back to **Kestrel** to use the Colossus models again.
 - **Left rail:**
   - The cog starts a new chat.
   - The other buttons are chats, file search, plugins & skills, and settings.
@@ -282,8 +282,8 @@ Test with `sk_test_…` and Stripe's test card `4242 4242 4242 4242` first.
   - **@** attaches files and **/** uses skills.
 - **Context:** long chats compact themselves automatically. Type `/compact` to compact now.
 - **Plugins:** Canva, GitHub, Notion, Linear, Figma, Vercel, Supabase, Stripe, Sentry, Playwright, Zapier. Find them under **Customize** (the puzzle icon in the rail).
-- **IDE:** the **IDE ↗** button at the top right opens the editor window.
-- **Settings:** General, Models (server and models), Plugins, API, Updates.
+- **IDE:** **Ctrl+E** or the command palette (**Ctrl+Shift+P**) opens the editor window.
+- **Settings:** General, AI provider, Models, Plugins, API, Updates.
 - **CLI:** under **Settings**, **Install** or **Repair** puts the `kestrel` command on your PC.
 
 ---
@@ -321,7 +321,7 @@ The installer uses your Node.js (18 or newer) if you have it. Otherwise it downl
 | `@path/to/file` | attach a file to your message |
 | `!command` | run a shell command yourself |
 
-Settings are stored in `~/.kestrel/config.json`. To point the CLI at a specific Launch, set `KESTREL_URL` before running it.
+Settings are stored in `~/.kestrel/config.json`. To point the CLI at a specific Kestrel Server, set `KESTREL_URL` before running it.
 
 ---
 
@@ -357,7 +357,7 @@ Installed copies check that release's `latest.yml` when they start and every 4 h
 - **Runs:** an agent can run when you click **Run**, when Kestrel Bot starts, every hour, every day, or on weekdays at a set time. Kestrel Bot has to be open for scheduled runs.
 - Screen control can always be stopped with **Ctrl+Alt+Esc** (Mac: **⌘⌥Esc**).
 
-Kestrel Bot keeps its own settings, chats and login (Windows `%APPDATA%\Kestrel Bot`, Mac `~/Library/Application Support/Kestrel Bot`). It finds a Launch the same way Kestrel Code does.
+Kestrel Bot keeps its own settings, chats and login (Windows `%APPDATA%\Kestrel Bot`, Mac `~/Library/Application Support/Kestrel Bot`). It finds a Kestrel Server the same way Kestrel Code does.
 
 For development, `npm run dev:bot` runs it from source.
 
@@ -369,7 +369,7 @@ For development, `npm run dev:bot` runs it from source.
 - **What it builds:** a download and info site with:
   - realistic Kestrel app windows
   - a CLI section with the install commands
-  - the Launch "data center" section
+  - the Kestrel Server "data center" section
   - pricing, a download page and a changelog
 - **Fill in yourself:** the **Kestrel MAX price**. It's left as a placeholder.
 - **Keep it accurate:** if you change the install commands, update the site. The Windows one must include the `[Net.ServicePointManager]::SecurityProtocol='Tls12';` part.
@@ -434,30 +434,30 @@ The Mac builds aren't signed or notarized. That needs an Apple Developer account
 | `kestrel` is not recognized | Open a **new** terminal (PATH updates only in new ones). Or reinstall from Kestrel Code **Settings → CLI → Repair**. |
 | "running scripts is disabled on this system" | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then try again. |
 
-### Finding Launch
+### Finding Kestrel Server
 
 | Problem | Fix |
 |---|---|
-| "Couldn't locate server" | Open Launch and start the server. Or paste its internet address in **Settings → Models → Connect to a Launch anywhere**. |
-| Same network but not found | On the Launch PC, make sure **Share on my network** is on, then allow TCP 8000 and UDP 41234/41235 in Windows Firewall. Some guest or public Wi-Fi blocks devices from seeing each other; use the internet address instead. |
-| Worked yesterday, not today (away from home) | The quick-tunnel address changed when Launch restarted. Use your own Cloudflare tunnel or sharing (section 5). |
-| "The tunnel stopped" | Check the Launch PC's internet. Turn **Connect from anywhere** off and on. With your own tunnel, check the token. |
-| "That key was revoked" | Expected: it was deleted on the Launch. Kestrel keeps working without a key. |
+| "Couldn't locate server" | Open Kestrel Server and start the server. Or paste its internet address in **Settings → AI provider → Use your own Kestrel Server**. |
+| Same network but not found | On the Kestrel Server PC, make sure **Share on my network** is on, then allow TCP 8000 and UDP 41234/41235 in Windows Firewall. Some guest or public Wi-Fi blocks devices from seeing each other; use the internet address instead. |
+| Worked yesterday, not today (away from home) | The quick-tunnel address changed when Kestrel Server restarted. Use your own Cloudflare tunnel or sharing (section 5). |
+| "The tunnel stopped" | Check the Kestrel Server PC's internet. Turn **Connect from anywhere** off and on. With your own tunnel, check the token. |
+| "That key was revoked" | Expected: it was deleted on the Kestrel Server. Kestrel keeps working without a key. |
 
-### Launch itself
+### Kestrel Server itself
 
 | Problem | Fix |
 |---|---|
-| The Launch window is blank | Update to the newest Launch (0.9.8 fixed this). |
-| "Port 8000 is already in use" | Another Launch or AI server is running. Close it, or pick another port in **Server**. |
+| The Kestrel Server window is blank | Update to the newest Kestrel Server (0.9.8 fixed this). |
+| "Port 8000 is already in use" | Another Kestrel Server or AI server is running. Close it, or pick another port in **Server**. |
 | Slow answers | No NVIDIA GPU, or the model is too big for the GPU. Use a smaller model. |
 
 ### Paid API and SmartScreen
 
 | Problem | Fix |
 |---|---|
-| "Buy usage" is greyed out | No Stripe key is set on the Launch (section 7). |
-| Paid but no credits | Launch must be reachable from the internet. Keep the Launch window open for a minute; it checks the payment. |
+| "Buy usage" is greyed out | No Stripe key is set on the Kestrel Server (section 7). |
+| Paid but no credits | Kestrel Server must be reachable from the internet. Keep the Kestrel Server window open for a minute; it checks the payment. |
 | "Windows protected your PC" | Click **More info → Run anyway**, or set up signing (section 12). |
 
 ---
@@ -476,7 +476,7 @@ Don't rename the account back. If someone else later registered the name you lef
 2. Start a **new Claude Code session** and select the repository **`KSTRLAI/KSTRL`**.
 3. Paste this to start:
 
-> Continue work on Kestrel. The latest work is on branch `claude/tender-ritchie-xojvu1`. Read `docs/KESTREL-GUIDE.md` first. Then run the GitHub Actions workflows **Build** and **Build Launch** on that branch with publish on, wait for them, and check the release is live (section 3 of the guide).
+> Continue work on Kestrel. The latest work is on branch `claude/tender-ritchie-xojvu1`. Read `docs/KESTREL-GUIDE.md` first. Then run the GitHub Actions workflows **Build** and **Build Kestrel Server** on that branch with publish on, wait for them, and check the release is live (section 3 of the guide).
 
 If something isn't working, tell Claude:
 - what you did,
@@ -493,9 +493,9 @@ If something isn't working, tell Claude:
 
 | Port | Use |
 |---|---|
-| TCP 8000 | Launch server (OpenAI-compatible API at `/v1`) |
-| UDP 41234 | Launch announces itself on the network |
-| UDP 41235 | Kestrel asks "is there a Launch?" |
+| TCP 8000 | Kestrel Server (OpenAI-compatible API at `/v1`) |
+| UDP 41234 | Kestrel Server announces itself on the network |
+| UDP 41235 | Kestrel asks "is there a Kestrel Server?" |
 
 ### Where things are stored
 
@@ -503,14 +503,14 @@ If something isn't working, tell Claude:
 |---|---|
 | Kestrel Code settings | Windows `%APPDATA%\KSTRL\kstrl-settings.json`; Mac `~/Library/Application Support/KSTRL/` |
 | Kestrel CLI | Windows `%LOCALAPPDATA%\Kestrel\`; config `~/.kestrel/config.json` |
-| Launch program and settings | `%LOCALAPPDATA%\Launch\` (`gui.json`, `server.json` with the current addresses) |
-| Launch accounts, keys, usage | `~/.launch/` (SQLite database), billing settings in `~/.launch/billing.json` |
+| Kestrel Server program and settings | `%LOCALAPPDATA%\Launch\` (`gui.json`, `server.json` with the current addresses) |
+| Kestrel Server accounts, keys, usage | `~/.launch/` (SQLite database), billing settings in `~/.launch/billing.json` |
 
 ### Useful environment variables
 
 | Variable | For |
 |---|---|
-| `KESTREL_URL` | CLI: use this Launch address |
+| `KESTREL_URL` | CLI: use this Kestrel Server address |
 | `KESTREL_API_KEY` | CLI: use this key |
 | `KSTRL_UNSLOTH_URL` | Kestrel Code: force a server address |
 | `KESTREL_BASE` | CLI installers: download from somewhere else (for testing) |
@@ -523,15 +523,15 @@ If something isn't working, tell Claude:
 | `src/` | Kestrel Code's interface (React) |
 | `cli/kestrel.cjs` | the CLI (one file, no dependencies) |
 | `scripts/install.ps1`, `scripts/install.sh` | CLI installers |
-| `launch/` | Launch (Python: server `launch/launch/server.py`, window `launch/webui.py` + `launch/webui/index.html`) |
+| `launch/` | Kestrel Server (Python: server `launch/launch/server.py`, window `launch/webui.py` + `launch/webui/index.html`) |
 | `.github/workflows/build-windows.yml` | the **Build** workflow |
-| `.github/workflows/build-launch.yml` | the **Build Launch** workflow |
+| `.github/workflows/build-launch.yml` | the **Build Kestrel Server** workflow |
 | `docs/` | this guide, the Base44 prompt, screenshots |
 
 ### Tests (for developers)
 
 | Test | Command |
 |---|---|
-| Launch | `cd launch && python tests/test_api.py` |
+| Kestrel Server | `cd launch && python tests/test_api.py` |
 | CLI | `python cli/test/test_commands.py` |
 | Kestrel Code build | `npm install && npx vite build` |

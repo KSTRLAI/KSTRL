@@ -1,4 +1,4 @@
-"""launch — command line for the Launch runner.
+"""launch — command line for the Kestrel Server runner.
 
   launch pull <hf-repo>              download a model from Hugging Face (GGUF repos: owner/name:Q4_K_M)
   launch import <file.gguf>          import a GGUF file
@@ -64,7 +64,7 @@ def load_engine(a):
     from .hub import resolve
     path = resolve(a.model)
     t = time.time()
-    print(f"Loading {a.model} with the Launch engine…", flush=True)
+    print(f"Loading {a.model} with the Kestrel engine…", flush=True)
     eng = Engine(path, device=a.device, max_ctx=a.ctx, name=a.model)
     m = eng.model
     print(f"Ready in {time.time() - t:.1f}s on {m.device} ({str(m.dtype).replace('torch.', '')}), {m.cfg.layers} layers, context {m.max_ctx}.", flush=True)
@@ -103,8 +103,8 @@ def cmd_serve(a):
         beacon.start(a.port, __version__)
         print("Announcing on the local network so Kestrel Code finds this server.")
     if not a.model:
-        print("Models load on the first request (or from the Launch window).")
-    print(f"Launch API on http://{a.host}:{a.port}/v1", flush=True)
+        print("Models load on the first request (or from the Kestrel Server window).")
+    print(f"Kestrel Server API on http://{a.host}:{a.port}/v1", flush=True)
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 
 
@@ -114,7 +114,7 @@ def cmd_keys(a):
     if a.action == "create":
         key = s.create(plan=a.plan, name=a.name or "", email=a.email or "")
         print(key)
-        print("Save it now — Launch only stores a hash of manually created keys.", file=sys.stderr)
+        print("Save it now — Kestrel Server only stores a hash of manually created keys.", file=sys.stderr)
         return
     if a.action == "list":
         if a.json:
@@ -164,7 +164,7 @@ def cmd_users(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="launch", description="Launch: local AI runner with the Launch engine.")
+    p = argparse.ArgumentParser(prog="launch", description="Kestrel Server: local AI runner with the Kestrel engine.")
     p.add_argument("--version", action="version", version=f"launch {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("pull", help="download a model from Hugging Face"); s.add_argument("repo"); s.add_argument("--token"); s.set_defaults(fn=cmd_pull)

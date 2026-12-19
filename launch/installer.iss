@@ -1,5 +1,5 @@
-; Launch installer (Inno Setup). Built by the "Build Launch" workflow:  iscc /DMyVersion=<version> installer.iss
-; Per-user install (no admin): %LOCALAPPDATA%\Programs\Launch, Start menu + desktop shortcuts, listed in Settings → Apps.
+; Kestrel Server installer (Inno Setup). Built by the "Build Kestrel Server" workflow:  iscc /DMyVersion=<version> installer.iss
+; Per-user install (no admin): %LOCALAPPDATA%\Programs\Kestrel Server (an update keeps an older Launch folder), Start menu + desktop shortcuts, listed in Settings → Apps.
 
 #ifndef MyVersion
   #define MyVersion "0.0.0"
@@ -7,21 +7,22 @@
 
 [Setup]
 AppId={{8C6F7E2A-4B1D-4E5C-9A7B-1D2E3F4A5B6C}
-AppName=Launch
+; Same AppId as when it was called Launch, so an update replaces Launch in place.
+AppName=Kestrel Server
 AppVersion={#MyVersion}
-AppVerName=Launch {#MyVersion}
+AppVerName=Kestrel Server {#MyVersion}
 AppPublisher=KSTRL
 AppPublisherURL=https://github.com/KSTRLAI/KSTRL
-DefaultDirName={localappdata}\Programs\Launch
-DefaultGroupName=Launch
+DefaultDirName={localappdata}\Programs\Kestrel Server
+DefaultGroupName=Kestrel Server
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
 OutputDir=dist
-OutputBaseFilename=Launch-Setup
+OutputBaseFilename=Kestrel-Server-Setup
 SetupIconFile=assets\icon.ico
-UninstallDisplayIcon={app}\Launch.exe
-UninstallDisplayName=Launch
+UninstallDisplayIcon={app}\Kestrel-Server.exe
+UninstallDisplayName=Kestrel Server
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -34,22 +35,29 @@ RestartApplications=no
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "dist\Launch.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\Kestrel-Server.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; Updating from Launch: remove the old exe and its shortcuts.
+Type: files; Name: "{app}\Launch.exe"
+Type: files; Name: "{autoprograms}\Launch.lnk"
+Type: files; Name: "{autodesktop}\Launch.lnk"
 
 [Icons]
-Name: "{autoprograms}\Launch"; Filename: "{app}\Launch.exe"
-Name: "{autodesktop}\Launch"; Filename: "{app}\Launch.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Kestrel Server"; Filename: "{app}\Kestrel-Server.exe"
+Name: "{autodesktop}\Kestrel Server"; Filename: "{app}\Kestrel-Server.exe"; Tasks: desktopicon
 
 [Run]
 ; normal install: a checkbox on the last page
-Filename: "{app}\Launch.exe"; Description: "Open Launch"; Flags: nowait postinstall skipifsilent
-; silent install (an in-app update): reopen Launch by itself
-Filename: "{app}\Launch.exe"; Flags: nowait; Check: WizardSilent
+Filename: "{app}\Kestrel-Server.exe"; Description: "Open Kestrel Server"; Flags: nowait postinstall skipifsilent
+; silent install (an in-app update): reopen it by itself
+Filename: "{app}\Kestrel-Server.exe"; Flags: nowait; Check: WizardSilent
 
 [UninstallDelete]
-; Launch's runtime (Python + PyTorch) and window profile. Your downloaded models and API keys in %USERPROFILE%\.launch are kept.
+; The runtime (Python + PyTorch) and window profile (still in the Launch data folder, which keeps accounts and keys). Your downloaded models and API keys in %USERPROFILE%\.launch are kept.
 Type: filesandordirs; Name: "{localappdata}\Launch\runtime"
 Type: filesandordirs; Name: "{localappdata}\Launch\app"
 Type: filesandordirs; Name: "{localappdata}\Launch\ui-profile"
+Type: files; Name: "{app}\Kestrel-Server.old*.exe"
+Type: files; Name: "{app}\Kestrel-Server.new.exe"
 Type: files; Name: "{app}\Launch.old*.exe"
-Type: files; Name: "{app}\Launch.new.exe"

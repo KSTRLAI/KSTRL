@@ -1,6 +1,6 @@
-"""Launch's window: a Kestrel-style web UI served from 127.0.0.1 and shown in an app window (Microsoft Edge app mode).
+"""Kestrel Server's window: a Kestrel-style web UI served from 127.0.0.1 and shown in an app window (Microsoft Edge app mode).
 
-Launch.exe starts a private control server on a random local port (only this PC, and every request must carry
+Kestrel-Server.exe starts a private control server on a random local port (only this PC, and every request must carry
 a per-run token), opens webui/index.html in a chromeless Edge window, and closes when that window closes.
 Everything the old Tk window did goes through /api/*: setup, models, server, chat, keys, accounts and updates.
 """
@@ -50,7 +50,7 @@ STOPPING = False
 BROWSER = None
 LAST_BEAT = 0.0
 BYE_AT = 0.0
-ALIVE = 0            # open /api/alive streams: one per open Launch window
+ALIVE = 0            # open /api/alive streams: one per open Kestrel Server window
 EVER_ALIVE = False
 LAST_DISCONNECT = 0.0
 
@@ -107,7 +107,7 @@ def do_setup(force=False):
     st["torch"] = state.get("torch", "")
     st["ready"] = True
     st["progress"] = ""
-    if not SERVER_PROC and not S["server"]["starting"]:  # the server runs whenever Launch is open
+    if not SERVER_PROC and not S["server"]["starting"]:  # the server runs whenever Kestrel Server is open
         try:
             start_server({k: v for k, v in cfg().items() if k != "model"})
         except Exception as e:  # noqa: BLE001
@@ -116,7 +116,7 @@ def do_setup(force=False):
 
 def need_ready():
     if not S["setup"]["ready"]:
-        raise ApiError("Launch is still setting up.")
+        raise ApiError("Kestrel Server is still setting up.")
 
 
 class ApiError(Exception):
@@ -182,11 +182,11 @@ def start_server(o: dict):
         port, ctx = int(o.get("port") or 8000), int(o.get("ctx") or 16384)
     except ValueError:
         raise ApiError("Port and context must be numbers.") from None
-    # On the local network by default, so every Kestrel Code nearby finds this Launch by itself (turn off: Allow other devices).
+    # On the local network by default, so every Kestrel Code nearby finds this Kestrel Server by itself (turn off: Allow other devices).
     if not cfg().get("lan_default"):
         save_cfg(public=True, lan_default=True)
         o = {**o, "public": True}
-    # And from anywhere: Launch is the data center Kestrel Code connects to, at home or away (turn off: Connect from anywhere).
+    # And from anywhere: Kestrel Server is the data center Kestrel Code connects to, at home or away (turn off: Connect from anywhere).
     if not cfg().get("anywhere_default"):
         save_cfg(tunnel_on=True, tunnel_mode=cfg().get("tunnel_mode") or "quick", anywhere_default=True)
     public, auth = o.get("public", True) is not False, o.get("auth", True) is not False
@@ -194,7 +194,7 @@ def start_server(o: dict):
     host = "0.0.0.0" if public else "127.0.0.1"
     if not port_free(host, port):
         who = port_owner(port)
-        raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Launch or another AI server. "
+        raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Kestrel Server or another AI server. "
                        "Close it, or pick another port below and press Save & restart (then use the new address in Kestrel Code).")
     args = ["serve", *([model] if model else []), "--port", str(port), "--host", host, "--ctx", str(ctx)] + ([] if auth else ["--no-auth"])
     STOPPING = False
@@ -207,7 +207,7 @@ def start_server(o: dict):
 
     def line(t, prog):
         push(sv["log"], t, prog)
-        if "Launch API on" in t:
+        if "Kestrel Server API on" in t:
             sv.update(running=True, starting=False, url=f"http://127.0.0.1:{port}/v1")
             publish_address()
             bg(refresh_engine)
@@ -262,7 +262,7 @@ def cloudflared() -> Path:
         return exe
     tn = S["tunnel"]
     tn["status"] = "Downloading Cloudflare's tunnel program…"
-    req = urllib.request.Request(CLOUDFLARED["win" if B.WIN else "linux"], headers={"User-Agent": "Launch"})
+    req = urllib.request.Request(CLOUDFLARED["win" if B.WIN else "linux"], headers={"User-Agent": "Kestrel-Server"})
     tmp = exe.with_suffix(".part")
     with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
         total, done = int(r.headers.get("Content-Length") or 0), 0
@@ -328,7 +328,7 @@ def start_tunnel():
 
 
 def publish_address():
-    """server.json in Launch's folder: Kestrel Code on this PC reads it to connect (and sign up) without asking for an address."""
+    """server.json in Kestrel Server's folder: Kestrel Code on this PC reads it to connect (and sign up) without asking for an address."""
     sv, tn = S["server"], S["tunnel"]
     try:
         p = B.BASE / "server.json"
@@ -343,9 +343,9 @@ def publish_address():
 
 # ---------------- one server for everyone ----------------
 # Kestrel Code reads this server's public address from server.json on the "kestrel-server" release of the
-# Kestrel Code repo, so no one needs Launch on their own PC. Launch keeps that file up to date whenever its
+# Kestrel Code repo, so no one needs Kestrel Server on their own PC. Kestrel Server keeps that file up to date whenever its
 # public address changes (a quick tunnel gets a new one every start). Needs a GitHub token that can write
-# the repo's contents (releases); it stays in Launch's settings on this PC.
+# the repo's contents (releases); it stays in Kestrel Server's settings on this PC.
 SHARE_TAG = "kestrel-server"
 SHARE_LOCK = threading.Lock()
 
@@ -354,7 +354,7 @@ def _gh(method, url, token, data=None, ctype="application/json"):
     body = data if isinstance(data, (bytes, type(None))) else json.dumps(data).encode()
     req = urllib.request.Request(url, data=body, method=method, headers={
         "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Launch", **({"Content-Type": ctype} if body is not None else {})})
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Kestrel-Server", **({"Content-Type": ctype} if body is not None else {})})
     with urllib.request.urlopen(req, timeout=30) as r:
         raw = r.read()
         return json.loads(raw) if raw else None
@@ -382,7 +382,7 @@ def share_address(force=False):
                     raise
                 rel = _gh("POST", f"{api}/releases", tok, {
                     "tag_name": SHARE_TAG, "name": "Kestrel Code server", "prerelease": True, "make_latest": "false",
-                    "body": "The address of the Kestrel Code server. Launch updates server.json here by itself; Kestrel Code reads it to connect. Not an app release."})
+                    "body": "The address of the Kestrel Code server. Kestrel Server updates server.json here by itself; Kestrel Code reads it to connect. Not an app release."})
             for a in rel.get("assets", []):
                 if a.get("name") == "server.json":
                     _gh("DELETE", f"{api}/releases/assets/{a['id']}", tok)
@@ -477,7 +477,7 @@ def set_map(key: str, model: str):
 def discover(q: str):
     ep = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
     params = urllib.parse.urlencode({"search": q, "filter": "text-generation", "sort": "downloads", "direction": "-1", "limit": "40", "full": "false"})
-    req = urllib.request.Request(f"{ep}/api/models?{params}", headers={"User-Agent": "Launch/1.0"})
+    req = urllib.request.Request(f"{ep}/api/models?{params}", headers={"User-Agent": "Kestrel-Server/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             rows = json.load(r)
@@ -581,7 +581,7 @@ def add_folder(path: str | None = None) -> str:
         except ValueError:
             q = {}
         if q and q.get("quant_method", "bitsandbytes") != "bitsandbytes":
-            raise ApiError(f"That model is quantized with {q.get('quant_method')}, which Launch can't read. Save it at 16-bit, or as "
+            raise ApiError(f"That model is quantized with {q.get('quant_method')}, which Kestrel Server can't read. Save it at 16-bit, or as "
                            "bitsandbytes 4-bit (Unsloth's merged_4bit), and add that.")
         if not (src / "tokenizer.json").exists():
             raise ApiError("That folder has no tokenizer.json — save the tokenizer with the model (tokenizer.save_pretrained).")
@@ -608,7 +608,7 @@ def chat_key(fresh=False):
     k = cfg().get("chat_key")
     if k and not fresh:
         return k
-    out = run_cmd("keys", "create", "--plan", "max", "--name", "Launch app")
+    out = run_cmd("keys", "create", "--plan", "max", "--name", "Kestrel Server app")
     k = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
     if k:
         save_cfg(chat_key=k)
@@ -658,12 +658,12 @@ def apply_update():
         try:
             stop_server()
             exe = Path(sys.executable)
-            if updater.installed() and rel.get("setup"):  # installed with Launch-Setup: run the new installer silently
-                setup = B.BASE / "Launch-Setup-update.exe"
+            if updater.installed() and rel.get("setup"):  # installed with Kestrel-Server-Setup: run the new installer silently
+                setup = B.BASE / "Kestrel-Server-Setup-update.exe"
                 updater.download(rel["setup"], setup, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
                 u["status"] = "Installing the update…"
                 updater.run_setup(setup)
-            else:  # the standalone Launch.exe: swap the file
+            else:  # the standalone Kestrel-Server.exe: swap the file
                 new = exe.with_name(exe.stem + ".new.exe")
                 updater.download(rel["url"], new, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
                 u["status"] = "Restarting…"
@@ -745,7 +745,7 @@ def shutdown():
 
 # ---------------- HTTP ----------------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Launch"
+    server_version = "Kestrel-Server"
 
     def log_message(self, *a):
         pass
@@ -776,7 +776,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.alive()
         if path in ("/", "/index.html"):
             if f"t={TOKEN}" not in query:
-                return self._send(403, "Open Launch from Launch.exe.", "text/plain")
+                return self._send(403, "Open Kestrel Server from Kestrel-Server.exe.", "text/plain")
             html = (ROOT / "webui" / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
             return self._send(200, html, "text/html; charset=utf-8")
         if path == "/icon.png":
@@ -1010,7 +1010,7 @@ def find_browser() -> str | None:
     return None
 
 
-# Launch.exe --background (or LAUNCH_NO_WINDOW=1): no window; Launch keeps running until it's stopped.
+# Kestrel-Server.exe --background (or LAUNCH_NO_WINDOW=1): no window; Kestrel Server keeps running until it's stopped.
 HEADLESS = bool(os.environ.get("LAUNCH_NO_WINDOW")) or any(a in ("--background", "--no-window", "--headless") for a in sys.argv[1:])
 
 
@@ -1050,12 +1050,12 @@ def main(bootstrap_module):
                 refresh_engine()
     bg(watch_engine)
     url = f"http://127.0.0.1:{PORT}/?t={TOKEN}"
-    ui_log(f"Launch {B.VERSION} started on port {PORT}")
+    ui_log(f"Kestrel Server {B.VERSION} started on port {PORT}")
     open_window(url)
     started = time.time()
-    # Stay alive while the Launch window is open. The window holds an /api/alive stream, but Edge puts idle windows to
+    # Stay alive while the Kestrel Server window is open. The window holds an /api/alive stream, but Edge puts idle windows to
     # sleep (efficiency mode / sleeping tabs, often after 5 minutes), which can drop that stream while the window is still
-    # there — so a dropped stream alone never closes Launch. Launch closes when the window says goodbye (pagehide) and
+    # there — so a dropped stream alone never closes Kestrel Server. Kestrel Server closes when the window says goodbye (pagehide) and
     # doesn't come back, or when the window's browser process has ended.
     reason = ""
     tracked = BROWSER is not None

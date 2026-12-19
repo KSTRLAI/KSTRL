@@ -1,4 +1,4 @@
-"""Launch API server: OpenAI-compatible chat completions + Kestrel Code account endpoints."""
+"""Kestrel Server API server: OpenAI-compatible chat completions + Kestrel Code account endpoints."""
 from __future__ import annotations
 
 import asyncio
@@ -18,8 +18,8 @@ from .manager import COLOSSUS, Manager, read_map
 from .store import HOME, MODEL_WEIGHT, Store, credits, next_reset_ms
 
 def public_address() -> dict:
-    """This Launch's internet address (its Cloudflare tunnel), from the server.json the Launch app keeps.
-    Kestrel Code remembers it, so a laptop that met this Launch at home still finds it from anywhere."""
+    """This Kestrel Server's internet address (its Cloudflare tunnel), from the server.json the Kestrel Server app keeps.
+    Kestrel Code remembers it, so a laptop that met this Kestrel Server at home still finds it from anywhere."""
     import os
     base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "Launch"
     try:
@@ -31,7 +31,7 @@ def public_address() -> dict:
 
 
 UUID_RE = __import__("re").compile(r"^[0-9a-fA-F-]{32,36}$")
-BILLING = HOME / "billing.json"  # written by the Launch window: open access, Stripe key, usage packs
+BILLING = HOME / "billing.json"  # written by the Kestrel Server window: open access, Stripe key, usage packs
 
 
 def billing() -> dict:
@@ -78,7 +78,7 @@ def err(status: int, code: str, message: str) -> JSONResponse:
 
 
 def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: str | None = None) -> FastAPI:
-    app = FastAPI(title="Launch", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Kestrel Server", docs_url=None, redoc_url=None)
     crash_log = HOME / "crash.log"
 
     def client_ip(req: Request) -> str:
@@ -146,7 +146,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         mapped = [k for k in COLOSSUS if read_map().get(k) in ids]
         return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "launch", "created": now, "context_length": manager.ctx} for i in ids + mapped]}
 
-    # ---- the Launch window controls loading (localhost + a per-run admin token only) ----
+    # ---- the Kestrel Server window controls loading (localhost + a per-run admin token only) ----
     def admin_ok(req: Request) -> bool:
         return bool(admin_token) and client_ip(req) in ("127.0.0.1", "::1") and req.headers.get("x-launch-admin") == admin_token
 
@@ -425,7 +425,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         route = request_route(row is not None and row.get("kind") == "api", req.headers, body)
         mid = manager.resolve(route["asked"], route["hdr_model"])
         if not mid:
-            return err(503, "no_model", "No model is downloaded on this Launch server yet. Open Launch and download one.")
+            return err(503, "no_model", "No model is downloaded on this Kestrel Server yet. Open Kestrel Server and download one.")
         try:
             engine = await asyncio.to_thread(manager.get, mid)
         except Exception as ex:  # noqa: BLE001
@@ -443,7 +443,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return err(400, "template_error", f"Could not format the conversation: {ex}")
         ids = engine.encode(prompt)
         if len(ids) >= engine.model.max_ctx:
-            return err(400, "context_length_exceeded", f"The conversation is {len(ids)} tokens but the model is loaded with a {engine.model.max_ctx}-token context. Start a new chat, or raise Context on Launch's Server page (Save & restart).")
+            return err(400, "context_length_exceeded", f"The conversation is {len(ids)} tokens but the model is loaded with a {engine.model.max_ctx}-token context. Start a new chat, or raise Context on Kestrel Server's Server page (Save & restart).")
         stop = body.get("stop") or []
         params = SampleParams(
             max_tokens=int(body.get("max_tokens") or body.get("max_completion_tokens") or 4096),

@@ -594,7 +594,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     const sugs = BOT ? BOT_SUGGESTIONS : [...pluginSugs, ...SUGGESTIONS].slice(0, 4);
     const srv = settings.server || {};
     const srvLabel = settings.provider && settings.provider !== 'unsloth' ? ({ anthropic: 'Anthropic API', openai: 'OpenAI API', grok: 'xAI API' }[settings.provider] || 'API')
-      : srv.status === 'connected' ? `Launch${srv.name ? ' · ' + srv.name : srv.via === 'shared' ? ' · Kestrel server' : ''}` : 'Looking for Launch…';
+      : 'Kestrel';
     return (
       <div className="home-center kx-home">
         <div className="kx-hero">
@@ -608,10 +608,9 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           <div className="kx-composer">
             {composer}
           </div>
-          <div className="kx-foot">{settings.configured ? null
-            : settings.provider === 'unsloth' || !settings.provider
-              ? <span className="locating" title="Open Launch on this PC or your network, or connect to one anywhere in Settings → Models."><Loader2 size={12} className="spin" /> Looking for Launch…</span>
-              : <button className="link" onClick={() => props.onOpenSettings?.()}>Add an API key →</button>}</div>
+          {/* Kestrel connects by itself in the background; only another AI without its key needs a word here. */}
+          <div className="kx-foot">{settings.configured || settings.provider === 'unsloth' || !settings.provider ? null
+            : <button className="link" onClick={() => props.onOpenSettings?.()}>Add an API key →</button>}</div>
         </div>
         {popovers}
       </div>

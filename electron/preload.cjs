@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('kstrl', {
     catalog: invoke('mcp:catalog'), status: invoke('mcp:status'), add: invoke('mcp:add'), update: invoke('mcp:update'), remove: invoke('mcp:remove'),
     connect: invoke('mcp:connect'), signIn: invoke('mcp:signIn'), signOut: invoke('mcp:signOut'), gmailSetup: invoke('mcp:gmailSetup'), onChanged: on('mcp:changed'),
   },
+  models: { refresh: invoke('models:refresh') },
   onCommand: on('app:command'),
   win: { minimize: invoke('win:minimize'), toggleMax: invoke('win:toggleMax'), close: invoke('win:close'), isMax: invoke('win:isMax'), onMaximized: on('win:maximized') },
   isFocused: () => document.hasFocus(),

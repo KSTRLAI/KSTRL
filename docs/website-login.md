@@ -143,14 +143,14 @@ POST {api}/v1/kstrl/auth/logout   (Authorization: Bearer <key>)  → 204, revoke
 
 Errors use the usual `{ "error": { "code": "...", "message": "..." } }`; the app shows `message`. Codes the app understands: `email_taken` (409, switches to Log in), `bad_credentials` (401), `weak_password` / `bad_email` (400), `rate_limited` (429), `banned` (403).
 
-- The password is sent once over HTTPS and never stored by the app. Store only a slow hash (Launch uses scrypt).
+- The password is sent once over HTTPS and never stored by the app. Store only a slow hash (Kestrel Server uses scrypt).
 - Each log-in gets its own key, so logging out on one device doesn't affect the others.
-- Count usage per **account**, not per key, so MAX/Free limits apply across all of a person's devices (Launch does this).
+- Count usage per **account**, not per key, so MAX/Free limits apply across all of a person's devices (Kestrel Server does this).
 - The profile shows the account's **email**.
 - If the server returns 404 for these endpoints, the app says "This server doesn't support KSTRL accounts yet." Automatic Free keys (section 7) keep working either way.
 
-Launch implements all of this. Manage accounts in the Launch window's **Accounts** tab, or with `launch users list`, `launch users plan <email> max` and `launch users ban <email>`.
+Kestrel Server implements all of this. Manage accounts in the Kestrel Server window's **Accounts** tab, or with `launch users list`, `launch users plan <email> max` and `launch users ban <email>`.
 
 ## 9. Context window
 
-Settings → Agents → Context Window (default 12k tokens). Before each model turn, KSTRL trims old tool output and, if that isn't enough, summarises earlier work so every request fits. With a window set, requests also send `max_tokens` equal to the room the prompt leaves, so run Launch with `--ctx` at least as big as the window (the Launch app defaults to 16384).
+Settings → Agents → Context Window (default 12k tokens). Before each model turn, KSTRL trims old tool output and, if that isn't enough, summarises earlier work so every request fits. With a window set, requests also send `max_tokens` equal to the room the prompt leaves, so run Kestrel Server with `--ctx` at least as big as the window (the Kestrel Server app defaults to 16384).

@@ -1,12 +1,13 @@
-name: Build Launch
+name: Build Kestrel Server
 
-# Builds Launch.exe (the local AI runner) and publishes it as a pre-release tagged launch-v<version>.
+# Builds Kestrel-Server.exe (the Kestrel server, formerly Launch) and publishes it as a pre-release tagged launch-v<version>
+# (the tag kept its old name so every installed copy keeps finding updates).
 # It's a pre-release on purpose: KSTRL's auto-updater follows the repo's "latest" release, which must stay a KSTRL version.
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'Publish a pre-release with Launch.exe'
+        description: 'Publish a pre-release with Kestrel-Server.exe'
         type: boolean
         default: true
   push:
@@ -31,10 +32,10 @@ jobs:
           python -c "import re,io; s=io.open('webui/index.html',encoding='utf-8').read(); io.open('ui-check.js','w',encoding='utf-8').write('\n'.join(re.findall(r'<script>([\s\S]*?)</script>', s)))"
           node --check ui-check.js
           rm ui-check.js
-      - name: Build Launch.exe
+      - name: Build Kestrel-Server.exe
         shell: bash
         working-directory: launch
-        run: pyinstaller --onefile --windowed --name Launch --icon assets/icon.ico --add-data "launch;launch_src/launch" --add-data "assets/icon.ico;assets" --add-data "assets/icon.png;assets" --add-data "webui;webui" --hidden-import updater --hidden-import gui --hidden-import webui bootstrap.py -y
+        run: pyinstaller --onefile --windowed --name Kestrel-Server --icon assets/icon.ico --add-data "launch;launch_src/launch" --add-data "assets/icon.ico;assets" --add-data "assets/icon.png;assets" --add-data "webui;webui" --hidden-import updater --hidden-import gui --hidden-import webui bootstrap.py -y
       - name: Check it runs
         shell: bash
         working-directory: launch
@@ -43,7 +44,7 @@ jobs:
           b=$(python -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('bootstrap.py').read()).group(1))")
           [ "$v" = "$b" ] || { echo "Version mismatch: launch/__init__.py=$v bootstrap.py=$b"; exit 1; }
           ls -la dist
-      - name: Build Launch-Setup.exe (installer)
+      - name: Build Kestrel-Server-Setup.exe (installer)
         shell: pwsh
         working-directory: launch
         run: |
@@ -55,10 +56,10 @@ jobs:
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Launch
+          name: Kestrel-Server
           path: |
-            launch/dist/Launch.exe
-            launch/dist/Launch-Setup.exe
+            launch/dist/Kestrel-Server.exe
+            launch/dist/Kestrel-Server-Setup.exe
       - name: Publish pre-release
         if: inputs.publish || startsWith(github.ref, 'refs/tags/launch-v')
         shell: bash
@@ -67,6 +68,9 @@ jobs:
         run: |
           v=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('launch/launch/__init__.py').read()).group(1))")
           tag="launch-v$v"
-          notes="Launch $v — local AI runner with the Launch engine. Download **Launch-Setup.exe** to install it (Start menu + desktop shortcut, updates itself), or Launch.exe to run it without installing. The first run sets up Python and PyTorch (about 2.5 GB with an NVIDIA GPU, 250 MB without)."
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Launch $v" --notes "$notes" --prerelease --latest=false
-          gh release upload "$tag" launch/dist/Launch.exe launch/dist/Launch-Setup.exe --clobber
+          notes="Kestrel Server $v (formerly Launch): the server behind Kestrel Code, with the Kestrel engine. Download **Kestrel-Server-Setup.exe** to install it (Start menu + desktop shortcut, updates itself), or Kestrel-Server.exe to run it without installing. The first run sets up Python and PyTorch (about 2.5 GB with an NVIDIA GPU, 250 MB without). Launch.exe and Launch-Setup.exe are the same files under their old names, so copies installed as Launch update themselves."
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Kestrel Server $v" --notes "$notes" --prerelease --latest=false
+          # The same files under Launch's old names, for copies of Launch (0.9.x) looking for those when they update.
+          cp launch/dist/Kestrel-Server.exe launch/dist/Launch.exe
+          cp launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch-Setup.exe
+          gh release upload "$tag" launch/dist/Kestrel-Server.exe launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch.exe launch/dist/Launch-Setup.exe --clobber

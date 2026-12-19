@@ -248,13 +248,17 @@ handle('git:clone', (url) => cloneRepo(url));
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, flavor: BOT ? 'bot' : 'code', appName: flavor.NAME, models: MODELS.map(({ fallback, ...m }) => m), efforts: EFFORTS, modes: MODES, plans: PLANS }));
 handle('settings:get', () => settings.publicView());
 handle('settings:update', (patch) => {
-  const { plan, daily, usageToday, account, loggedIn, username, lastEmail, ...safe } = patch || {}; // plan, usage, username and account are not the renderer's to change
+  const { plan, daily, usageToday, account, loggedIn, username, lastEmail, providerModels, ...safe } = patch || {}; // plan, usage, username and account are not the renderer's to change
   // A key the user pasted replaces any automatic one completely: forget the old account so it's re-read for this key.
   if (typeof safe.unslothKey === 'string') safe.account = null;
   let r = settings.update(safe);
   send('settings:changed', r);
   if (typeof safe.unslothKey === 'string' && safe.unslothKey) auth.refresh().then(() => send('settings:changed', settings.publicView())).catch(() => {});
   if ('unslothURL' in safe || 'provider' in safe) require('./locator.cjs').locate().catch(() => {});
+  // A key for another AI was saved or removed, or the provider changed: load that provider's models.
+  const pm = require('./providerModels.cjs');
+  const touched = 'openaiKey' in safe ? 'openai' : 'grokKey' in safe ? 'grok' : 'apiKey' in safe || 'baseURL' in safe ? 'anthropic' : 'provider' in safe ? safe.provider : null;
+  if (pm.PROVIDERS.includes(touched)) pm.refresh(touched).catch(() => {});
   if ('trayIcon' in patch) applyTray();
   if ('autoUpdate' in patch) updater.setAuto(patch.autoUpdate);
   return r;
@@ -313,6 +317,7 @@ handle('agent:revert', (runId) => agent.revert(runId));
 handle('agent:inlineEdit', (opts) => agent.inlineEdit(opts));
 handle('agent:complete', (opts) => agent.complete(opts || {}));
 handle('agent:cancelComplete', (id) => agent.cancelComplete(id));
+handle('models:refresh', (provider) => require('./providerModels.cjs').refresh(provider || settings.load().provider));
 handle('server:test', async (opts) => {
   try { return await agent.testServer(opts || {}); }
   catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -353,6 +358,7 @@ else {
     mcp.init(send);
     createWindow('home');
     auth.init(send);
+    require('./providerModels.cjs').init(() => send('settings:changed', settings.publicView()));
     const startLink = linkFrom(process.argv);
     if (startLink) win.webContents.once('did-finish-load', () => handleDeepLink(startLink));
     // Find a Launch (this PC, the network, or the shared server) and keep looking until one answers.

@@ -1,4 +1,4 @@
-"""The Launch engine: runs Hugging Face transformer checkpoints directly from their weight files.
+"""The Kestrel engine: runs Hugging Face transformer checkpoints directly from their weight files.
 
 Written from scratch on PyTorch tensors — no transformers, no llama.cpp. One config-driven decoder covers:
   Llama 1/2/3.x (and Llama-architecture models: SmolLM, DeepSeek-R1-Distill-Llama, TinyLlama, Arcee…),
@@ -79,20 +79,20 @@ class Config:
     moe_inter: int = 0
     shared_expert: bool = False
     bnb: str | None = None                # bitsandbytes checkpoint: "4bit" (NF4/FP4) or "8bit"
-    lq: bool = False                      # Launch quantized layout (imported GGUF: exact codes + block scales)
+    lq: bool = False                      # Kestrel Server quantized layout (imported GGUF: exact codes + block scales)
 
     @staticmethod
     def load(path: Path) -> "Config":
         c = json.loads((path / "config.json").read_text())
         arch = c.get("model_type", "")
         if isinstance(c.get("text_config"), dict) and arch not in SUPPORTED:
-            raise ValueError(f"This is a multimodal ({arch}) checkpoint. Launch runs text-only models — e.g. google/gemma-3-1b-it, "
+            raise ValueError(f"This is a multimodal ({arch}) checkpoint. Kestrel Server runs text-only models — e.g. google/gemma-3-1b-it, "
                              "or the text version of this model if there is one.")
         if arch not in SUPPORTED:
-            raise ValueError(f"Launch can't run '{arch}' models yet. Supported: {NAMES}.")
+            raise ValueError(f"Kestrel Server can't run '{arch}' models yet. Supported: {NAMES}.")
         qc = c.get("quantization_config") or {}
         if qc and qc.get("quant_method", "bitsandbytes") not in ("bitsandbytes", "launch"):
-            raise ValueError(f"This checkpoint is quantized with {qc.get('quant_method')}, which Launch can't read yet (it reads full-precision "
+            raise ValueError(f"This checkpoint is quantized with {qc.get('quant_method')}, which Kestrel Server can't read yet (it reads full-precision "
                              "and bitsandbytes 4-bit/8-bit models, like Unsloth's). Use the regular or -bnb-4bit version.")
         heads = c["num_attention_heads"]
         head_dim = c.get("head_dim") or c["hidden_size"] // heads
@@ -412,7 +412,7 @@ class QB:
 
 
 def lq_load(raw: dict) -> dict:
-    """Launch's quantized layout (from GGUF imports) → {name: ("lq", c, s, o, bs, bits, lo, cols)}, other tensors as they are."""
+    """Kestrel Server's quantized layout (from GGUF imports) → {name: ("lq", c, s, o, bs, bits, lo, cols)}, other tensors as they are."""
     out = {}
     for k, t in raw.items():
         if k.endswith(".lq_codes"):
@@ -551,7 +551,7 @@ def adapter_base(path: Path) -> Path:
         if cand and cand.count("/") == 1 and (local_dir(cand) / "config.json").exists():
             return local_dir(cand)
     raise FileNotFoundError(f"This LoRA adapter is for {base_for_adapter(raw) or 'an unknown base model'}, which isn't downloaded. "
-                            f"Download {base_for_adapter(raw)} in Launch first." if raw and "/" in raw and not Path(raw).is_absolute() else
+                            f"Download {base_for_adapter(raw)} in Kestrel Server first." if raw and "/" in raw and not Path(raw).is_absolute() else
                             f"This LoRA adapter's base model ({raw or 'not set'}) isn't on this PC. Set base_model_name_or_path in "
                             "adapter_config.json to its Hugging Face id (e.g. Qwen/Qwen2.5-Coder-7B-Instruct) and download that model.")
 

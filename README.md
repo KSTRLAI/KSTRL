@@ -62,9 +62,9 @@ The plan is stored in the local settings file and the renderer can't change it. 
 ## Setup
 
 1. Install and launch KSTRL.
-2. **Sign up** on the screen that opens (or **Log In** from the account menu). Creating an account on your KSTRL server (e.g. Launch at `http://127.0.0.1:8000`) sets up your API key automatically.
+2. **Sign up** on the screen that opens (or **Log In** from the account menu). Creating an account on your KSTRL server (e.g. Kestrel Server at `http://127.0.0.1:8000`) sets up your API key automatically.
 3. Or connect a model server yourself in Settings (`Ctrl+,`) → **Model Server**:
-   - **OpenAI-compatible**: any endpoint such as Launch, Unsloth, vLLM, LM Studio, Ollama or OpenRouter. Enter its URL (plus a key if it needs one) and click **Test connection**.
+   - **OpenAI-compatible**: any endpoint such as Kestrel Server, Unsloth, vLLM, LM Studio, Ollama or OpenRouter. Enter its URL (plus a key if it needs one) and click **Test connection**.
    - **Grok**: paste an xAI API key from console.x.ai.
 4. Choose which model powers each Colossus model.
 5. Start a chat on the Agents home screen, or open the **IDE** (`Ctrl+E`).

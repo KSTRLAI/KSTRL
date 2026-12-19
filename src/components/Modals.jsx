@@ -176,7 +176,7 @@ export function AuthScreen({ settings, initial = 'login', required = false, onCl
     onDone?.(r.account, 'test');
     onClose();
   };
-  const urlField = needsUrl && <label className="af"><span>Server address <span className="opt-l">optional</span></span><input className="input mono" placeholder="Only for your own Launch server" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Leave empty to use the Kestrel Code server, or enter your own Launch's address.</small></label>;
+  const urlField = needsUrl && <label className="af"><span>Server address <span className="opt-l">optional</span></span><input className="input mono" placeholder="Only for your own Kestrel Server" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Leave empty to use the Kestrel Code server, or enter your own Launch's address.</small></label>;
 
   return (
     <div className="auth-screen">

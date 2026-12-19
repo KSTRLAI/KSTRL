@@ -1,6 +1,6 @@
-"""Lets Kestrel Code find this Launch on the local network without an address.
+"""Lets Kestrel Code find this Kestrel Server on the local network without an address.
 
-Launch broadcasts a small UDP message every few seconds on port 41234, and answers "who's there?" probes on port 41235
+Kestrel Server broadcasts a small UDP message every few seconds on port 41234, and answers "who's there?" probes on port 41235
 straight away. The message only says where the API is: {"kestrel": "launch", "v": "<version>", "port": 8000, "name": "<PC>"}.
 Kestrel Code turns the sender's address and the port into http://<address>:<port>/v1.
 """
@@ -35,7 +35,7 @@ def start(port: int, version: str) -> None:
         try:
             s.bind(("", PROBE_PORT))
         except OSError:
-            return  # another Launch on this PC already answers
+            return  # another Kestrel Server on this PC already answers
         while True:
             try:
                 data, addr = s.recvfrom(512)

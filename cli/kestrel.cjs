@@ -172,7 +172,7 @@ async function findServer(cfg) {
   };
   let u = await serverUrl(cfg);
   if (u) return keep(u);
-  const spin = spinner('Couldn’t locate server. Still looking — open Launch on this PC or your network, or run kestrel with KESTREL_URL=<its internet address>');
+  const spin = spinner('Connecting…');
   while (!u) { await new Promise((r) => setTimeout(r, 5000)); u = await serverUrl(cfg); }
   spin.stop();
   line(green('✓ ') + gray(`Found a server.`));
@@ -333,7 +333,7 @@ async function login(cfg) {
     ['Kestrel Code account', 'email and password, same as the app'],
     ['Create an account', 'Free plan included'],
     ['No account', 'just use it — no key needed'],
-    ['API key', 'from Launch, or your own server'],
+    ['API key', 'from Kestrel Server, or your own server'],
   ], 2); // not a terminal (scripts): take a free key
   if (pick < 0) { line(gray('  Cancelled.')); line(); return !!cfg.key; }
   try {
@@ -343,7 +343,7 @@ async function login(cfg) {
       if (!key) throw new Error('No key entered.');
       Object.assign(cfg, { key, url: u || cfg.url || '', account: null });
     } else {
-      if (!url) throw new Error('The Kestrel Code server isn’t reachable. Check your internet, or set KESTREL_URL to your Launch address.');
+      if (!url) throw new Error('Couldn’t connect. Check your internet connection and try again.');
       if (!cfg.installId) cfg.installId = crypto.randomUUID();
       let j;
       if (pick === 2) {

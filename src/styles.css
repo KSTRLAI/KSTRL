@@ -1612,3 +1612,8 @@ button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { tran
 @keyframes sfRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes sfPop { from { opacity: 0; transform: scale(.97) translateY(-2px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Another AI's models in the picker */
+.mmenu .mm-filter { width: calc(100% - 12px); margin: 2px 6px 6px; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--sf-line-2, #333); background: rgba(255,255,255,.04); color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.mmenu .mm-filter:focus { border-color: rgba(255,255,255,.2); }
+.mmenu .mm-scroll { max-height: 320px; overflow-y: auto; }

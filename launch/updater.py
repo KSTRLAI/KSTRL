@@ -1,4 +1,4 @@
-"""Launch.exe updates from GitHub Releases (tags launch-v<version> on KSTRLAI/KSTRL)."""
+"""Kestrel Server updates from GitHub Releases (tags launch-v<version> on KSTRLAI/KSTRL; the tag kept its old name)."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 
 API = "https://api.github.com/repos/KSTRLAI/KSTRL/releases?per_page=40"
 PAGE = "https://github.com/KSTRLAI/KSTRL/releases"
-UA = {"User-Agent": "Launch-updater", "Accept": "application/vnd.github+json"}
+UA = {"User-Agent": "Kestrel-Server-updater", "Accept": "application/vnd.github+json"}
 
 
 def parse(v: str) -> tuple:
@@ -22,7 +22,8 @@ def newer(a: str, b: str) -> bool:
 
 
 def latest() -> dict | None:
-    """The newest Launch release: {version, url, page} (url = Launch.exe download), or None."""
+    """The newest Kestrel Server release: {version, url, page} (url = the exe download), or None.
+    Releases from 0.10 on name their files Kestrel-Server*.exe; older ones Launch*.exe."""
     req = urllib.request.Request(API, headers=UA)
     with urllib.request.urlopen(req, timeout=20) as r:
         rels = json.load(r)
@@ -31,11 +32,12 @@ def latest() -> dict | None:
         tag = rel.get("tag_name", "")
         if not tag.startswith("launch-v") or rel.get("draft"):
             continue
-        exe = next((a for a in rel.get("assets", []) if a.get("name") == "Launch.exe"), None)
+        assets = {a.get("name"): a for a in rel.get("assets", [])}
+        exe = assets.get("Kestrel-Server.exe") or assets.get("Launch.exe")
         if not exe:
             continue
         v = tag[len("launch-v"):]
-        setup = next((a for a in rel.get("assets", []) if a.get("name") == "Launch-Setup.exe"), None)
+        setup = assets.get("Kestrel-Server-Setup.exe") or assets.get("Launch-Setup.exe")
         if best is None or newer(v, best["version"]):
             best = {"version": v, "url": exe["browser_download_url"], "page": rel.get("html_url", PAGE), "size": exe.get("size", 0),
                     "setup": setup["browser_download_url"] if setup else None}
@@ -43,12 +45,12 @@ def latest() -> dict | None:
 
 
 def installed() -> bool:
-    """Running from Launch-Setup's install (it leaves an uninstaller next to Launch.exe)."""
+    """Running from the installer's copy (it leaves an uninstaller next to the exe)."""
     return can_self_update() and any(Path(sys.executable).parent.glob("unins*.exe"))
 
 
 def run_setup(setup: Path):
-    """Update an installed copy: the new Launch-Setup runs silently, replaces Launch.exe and reopens it."""
+    """Update an installed copy: the new installer runs silently, replaces the exe and reopens it."""
     env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     subprocess.Popen([str(setup), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"], close_fds=True, env=env,
                      creationflags=0x00000008 | 0x00000200)
@@ -79,7 +81,7 @@ def download(url: str, dest: Path, progress=None):
 
 
 def apply(new_exe: Path):
-    """Swap in the new Launch.exe and start it. Windows lets a running exe be renamed, not overwritten."""
+    """Swap in the new exe and start it. Windows lets a running exe be renamed, not overwritten."""
     exe = Path(sys.executable)
     old = exe.with_name(exe.stem + ".old.exe")
     try:

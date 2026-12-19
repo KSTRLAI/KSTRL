@@ -36,12 +36,25 @@ export function resolveModel(info, settings, { text = '', contextCount = 0, mode
   return { model: m, auto: true };
 }
 
+// Another AI's API (OpenAI, xAI, Anthropic) with its models loaded: { provider, list, current }. Otherwise null.
+const PROVIDER_NAME = { openai: 'OpenAI', grok: 'xAI', anthropic: 'Anthropic' };
+export function providerPick(settings) {
+  const p = settings?.provider;
+  const got = p && p !== 'unsloth' && settings.providerModels?.[p];
+  if (!got || !got.list?.length) return null;
+  const want = settings.providerModel?.[p];
+  const current = got.list.find((m) => m.id === want) || got.list.find((m) => m.id === got.default) || got.list[0];
+  return { provider: p, label: PROVIDER_NAME[p] || p, list: got.list, current };
+}
+
 // What the model button shows: the model in white and the effort in grey ("Colossus 3  High").
 // UltraCode shows as an effort, never as "Colossus 2.2 UC".
 export function modelParts(info, settings) {
   const effort = (info?.efforts || []).find((e) => e.id === settings.effort);
   let name;
-  if (settings.mode === 'plan') name = 'Colossus 2.1';
+  const pp = providerPick(settings);
+  if (pp) name = pp.current.name;
+  else if (settings.mode === 'plan') name = 'Colossus 2.1';
   else if (settings.model === 'auto') name = 'Auto';
   else name = (info?.models || []).find((m) => m.id === settings.model)?.name || 'Model';
   return { name, effort: settings.fastMode ? 'Fast' : effort?.name || '' };
@@ -50,6 +63,8 @@ export function modelParts(info, settings) {
 // Name shown on a reply. UltraCode runs Colossus 2.2 UC under the hood but is shown as an effort.
 export function runLabel(info, settings, model, auto) {
   if (!model) return '';
+  const pp = providerPick(settings);
+  if (pp) return pp.current.name;
   if (model.id === 'colossus-2.2-uc') return `${modelParts(info, settings).name} · UltraCode`;
   return auto ? `${model.name} · Auto` : model.name;
 }
@@ -59,8 +74,32 @@ export function modelLabel(info, settings) {
   return p.effort ? `${p.name} ${p.effort}` : p.name;
 }
 
+// The provider's own models, by their names. A filter box shows up when the list is long.
+function ProviderList({ pp, settings, onSettings, onClose }) {
+  const [q, setQ] = useState('');
+  const shown = pp.list.filter((m) => !q || (m.name + ' ' + m.id).toLowerCase().includes(q.toLowerCase()));
+  const choose = (m) => { onSettings({ providerModel: { ...(settings.providerModel || {}), [pp.provider]: m.id } }); onClose(); };
+  return (
+    <>
+      <div className="mm-label">{pp.label} models</div>
+      {pp.list.length > 8 && <input className="mm-filter" autoFocus placeholder="Filter models" value={q} onChange={(e) => setQ(e.target.value)} />}
+      <div className="mm-scroll">
+        {shown.map((m) => (
+          <button key={m.id} className={'mm-item' + (m.id === pp.current.id ? ' sel' : '')} onClick={() => choose(m)} title={m.id}>
+            <span className="nm">{m.name}</span>
+            <span className="sp" />
+            {m.id === pp.current.id && <Check size={18} className="ck" />}
+          </button>
+        ))}
+        {!shown.length && <div className="mm-hint">No model matches.</div>}
+      </div>
+    </>
+  );
+}
+
 export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
   const [view, setView] = useState('models'); // models | effort | more
+  const pp = providerPick(settings);
   const enabled = enabledModels(info, settings);
   const list = enabled.filter((m) => !m.more); // the main list; the rest (Colossus 2.1) live under More models
   const moreList = enabled.filter((m) => m.more);
@@ -75,7 +114,7 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
   // Number keys pick a model, like the reference.
   useEffect(() => {
     const onKey = (e) => {
-      if (view !== 'models' || e.ctrlKey || e.altKey || e.metaKey || /input|textarea/i.test(e.target?.tagName || '')) return;
+      if (pp || view !== 'models' || e.ctrlKey || e.altKey || e.metaKey || /input|textarea/i.test(e.target?.tagName || '')) return;
       const n = Number(e.key);
       if (n >= 1 && n <= list.length) { e.preventDefault(); choose(list[n - 1]); }
     };
@@ -115,6 +154,19 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
       <button className="mm-item" onClick={() => { onClose(); onManage(); }}>
         <SlidersHorizontal size={15} className="lead" />
         <span className="nm">Manage models…</span>
+      </button>
+    </div>
+  );
+
+  if (pp) return (
+    <div className="mmenu">
+      <ProviderList pp={pp} settings={settings} onSettings={onSettings} onClose={onClose} />
+      <div className="mm-sep" />
+      <button className="mm-item" onClick={() => setView('effort')}>
+        <span className="nm">Effort</span>
+        <span className="sp" />
+        <span className="val">{fast ? 'Fast' : effort?.name}</span>
+        <ChevronRight size={17} className="chev" />
       </button>
     </div>
   );

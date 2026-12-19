@@ -209,6 +209,12 @@ function getUnsloth() {
 // The OpenAI-style backend Kestrel chats with: the user's OpenAI-compatible server, or Grok (xAI).
 const GROK_URL = 'https://api.x.ai/v1';
 const GROK_DEFAULT = 'grok-code-fast-1';
+function getOpenAIFor(provider) {
+  load();
+  if (provider === 'grok') return { url: GROK_URL, key: process.env.XAI_API_KEY || unseal(cache.grokKeyEnc) || '', grok: true };
+  if (provider === 'openai') return { url: 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY || unseal(cache.openaiKeyEnc) || '', openai: true };
+  return getUnsloth();
+}
 function getOpenAI() {
   load();
   if (cache.provider === 'grok') return { url: GROK_URL, key: process.env.XAI_API_KEY || unseal(cache.grokKeyEnc) || '', grok: true };
@@ -267,7 +273,17 @@ function backendFor(modelId) {
   const m = MODELS.find((x) => x.id === modelId) || MODELS[MODELS.length - 1];
   const serverModel = cache.provider === 'grok' ? ((cache.grokModels || {})[m.id] || GROK_DEFAULT)
     : cache.provider === 'openai' ? ((cache.openaiModels || {})[m.id] || '') : (cache.unslothModels[m.id] || '');
-  return { ...m, backend: cache.backendOverrides[m.id] || m.backend, serverModel };
+  const out = { ...m, backend: cache.backendOverrides[m.id] || m.backend, serverModel };
+  // Another AI's API with its models loaded: the model picked from its own list (see providerModels.cjs) runs everything.
+  const p = cache.provider;
+  const loaded = p && p !== 'unsloth' && cache.providerModels && cache.providerModels[p];
+  if (loaded && loaded.list && loaded.list.length) {
+    const want = (cache.providerModel || {})[p];
+    const pick = loaded.list.find((x) => x.id === want) || loaded.list.find((x) => x.id === loaded.default) || loaded.list[0];
+    if (p === 'anthropic') out.backend = pick.id; else out.serverModel = pick.id;
+    out.providerName = pick.name;
+  }
+  return out;
 }
 
 function isConfigured() {
@@ -297,4 +313,4 @@ function addRecent(folder) {
   save();
 }
 
-module.exports = { setServerState, seal, unseal, load, update, getApiKey, getUnsloth, getOpenAI, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };
+module.exports = { getOpenAIFor, setServerState, seal, unseal, load, update, getApiKey, getUnsloth, getOpenAI, backendFor, publicView, addRecent, isConfigured, recordUsage, hasUsageLeft, usageView };

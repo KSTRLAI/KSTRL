@@ -78,7 +78,7 @@ class Store:
     def create(self, plan="free", name="", email="", install_id=None, ip=None, user_id=None, slot=None) -> str:
         key = "sk-kestrel-" + secrets.token_urlsafe(32)
         with self.lock:
-            # The full key is kept only where Launch must hand it out again: automatic (install) keys and an account's plan keys.
+            # The full key is kept only where Kestrel Server must hand it out again: automatic (install) keys and an account's plan keys.
             keep = key if (install_id and not user_id) or slot else None
             self.db.execute("INSERT INTO keys (hash, prefix, install_id, plan, name, email, created_at, created_ip, secret, user_id, slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                             (hash_key(key), key[:18], None if user_id else install_id, plan, name, email, time.time(), ip, keep, user_id, slot))

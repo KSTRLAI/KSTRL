@@ -1,7 +1,7 @@
-"""Launch.exe — sets up Launch's private runtime on first run (Python + PyTorch for this PC), then runs it.
+"""Kestrel-Server.exe — sets up Kestrel Server's private runtime on first run (Python + PyTorch for this PC), then runs it.
 
-Double-click: the Launch window (gui.py). With arguments: passes them to the launch command line,
-e.g.  Launch.exe serve Qwen/Qwen2.5-Coder-7B-Instruct --port 8000
+Double-click: the Kestrel Server window (gui.py). With arguments: passes them to the launch command line,
+e.g.  Kestrel-Server.exe serve Qwen/Qwen2.5-Coder-7B-Instruct --port 8000
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def bundled_src() -> Path:
     for p in (root / "launch_src" / "launch", root / "launch"):
         if (p / "engine.py").exists():
             return p
-    raise SystemExit("The Launch files are missing from this build.")
+    raise SystemExit("The Kestrel Server files are missing from this build.")
 
 
 def python_exe() -> Path:
@@ -176,7 +176,7 @@ def make_python():
 
 
 def install_app():
-    """Copy this exe's version of the Launch code into the runtime (every run, so updates apply)."""
+    """Copy this exe's version of the Kestrel Server code into the runtime (every run, so updates apply)."""
     dest = APP / "launch"
     if dest.exists():
         shutil.rmtree(dest)
@@ -240,13 +240,13 @@ def install_torch(gpu: str | None, reinstall: bool = False, skip: str | None = N
 def setup(force: bool = False):
     state = json.loads(MARKER.read_text()) if MARKER.exists() else {}
     if not force and state.get("ok") and python_exe().exists() and state.get("deps", 1) < DEPS_VERSION:
-        say("Installing new Launch components (one time)…")
+        say("Installing new Kestrel Server components (one time)…")
         try:
             pip(*DEPS)
             state["deps"] = DEPS_VERSION
             MARKER.write_text(json.dumps(state))
         except RuntimeError as e:
-            say(f"Couldn't install the new components right now ({e}); GGUF import needs them. Launch tries again next start.")
+            say(f"Couldn't install the new components right now ({e}); GGUF import needs them. Kestrel Server tries again next start.")
     if not force and state.get("ok") and python_exe().exists():
         # Runtimes from before 0.5 weren't GPU-tested: check once and repair if this card isn't supported.
         if state.get("gpu") and state.get("torch") != "cpu" and not state.get("cuda_ok"):
@@ -258,11 +258,11 @@ def setup(force: bool = False):
                 state["cuda_ok"] = True
                 MARKER.write_text(json.dumps(state))
             except Exception as e:  # noqa: BLE001 — keep the current runtime; the engine falls back to the CPU
-                say(f"Couldn't repair the GPU runtime right now ({e}). Launch will use the CPU until it can; it tries again next start.")
+                say(f"Couldn't repair the GPU runtime right now ({e}). Kestrel Server will use the CPU until it can; it tries again next start.")
         return state
     BASE.mkdir(parents=True, exist_ok=True)
     gpu = has_nvidia()
-    say("\nSetting up Launch (first run only). This downloads Python and PyTorch — about "
+    say("\nSetting up Kestrel Server (first run only). This downloads Python and PyTorch — about "
         + ("2.5 GB for your NVIDIA GPU" if gpu else "250 MB") + ".\n")
     if gpu:
         say(f"  NVIDIA GPU found: {gpu}")
@@ -271,7 +271,7 @@ def setup(force: bool = False):
     try:
         used = install_torch(gpu)
     except RuntimeError:
-        raise RuntimeError("Couldn't install PyTorch. Check your internet connection and run Launch again.") from None
+        raise RuntimeError("Couldn't install PyTorch. Check your internet connection and run Kestrel Server again.") from None
     pip(*DEPS)
     state = {"ok": True, "version": VERSION, "torch": used, "gpu": gpu, "cuda_ok": True, "deps": DEPS_VERSION}
     MARKER.write_text(json.dumps(state))
@@ -280,12 +280,12 @@ def setup(force: bool = False):
 
 
 def run_launch(args: list[str]) -> int:
-    """Command-line mode: run launch and print its output to the console Launch.exe was started from."""
+    """Command-line mode: run launch and print its output to the console Kestrel-Server.exe was started from."""
     return stream(launch_cmd(*args), lambda t, prog: print(t, end="\r" if prog else "\n", flush=True), env=child_env())
 
 
 def attach_console():
-    """Launch.exe is a window app; when it's run from a terminal with arguments, print to that terminal."""
+    """Kestrel-Server.exe is a window app; when it's run from a terminal with arguments, print to that terminal."""
     if WIN and (sys.stdout is None or not sys.stdout.isatty()):
         import ctypes
         if ctypes.windll.kernel32.AttachConsole(-1):
@@ -295,7 +295,7 @@ def attach_console():
 
 
 def main():
-    # Launch.exe --background: the full app (server, keys, tunnel, sharing) with no window — for remote or always-on PCs.
+    # Kestrel-Server.exe --background: the full app (server, keys, tunnel, sharing) with no window — for remote or always-on PCs.
     if len(sys.argv) > 1 and sys.argv[1] in ("--background", "--no-window", "--headless"):
         os.environ["LAUNCH_NO_WINDOW"] = "1"
         import webui
@@ -304,7 +304,7 @@ def main():
     if len(sys.argv) > 1:
         attach_console()
         if sys.argv[1] in ("--version", "-V"):
-            print(f"Launch {VERSION}")
+            print(f"Kestrel Server {VERSION}")
             return
         try:
             setup()

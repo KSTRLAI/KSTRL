@@ -263,12 +263,12 @@ function describeError(err) {
     if (err.status === 0) return err.message;
     if (err.status === 429 && /usage_limit|usage limit|quota/i.test(err.message)) return LIMIT_MSG();
     if (err.status === 401 || err.status === 403) return 'Your login has expired or the API key was rejected. Click Log in to sign in again.';
-    if (err.status === 404) return `The model server could not find that model or endpoint. Check the model selection in Settings → Model Server. (${err.message})`;
+    if (err.status === 404) return `The model server could not find that model or endpoint. Pick another model from the model menu. (${err.message})`;
     return `Model server error (${err.status}): ${err.message}`;
   }
   if (err instanceof Anthropic.AuthenticationError) return 'Your API key was rejected. Check it in Settings.';
   if (err instanceof Anthropic.PermissionDeniedError) return 'This API key does not have access to the selected model. Try another Colossus model or change its backend in Settings.';
-  if (err instanceof Anthropic.NotFoundError) return 'The backend model for this Colossus model was not found. Check Settings → Model Server.';
+  if (err instanceof Anthropic.NotFoundError) return 'That model wasn’t found. Pick another one from the model menu.';
   if (err instanceof Anthropic.RateLimitError) return 'Rate limited — wait a moment and try again.';
   if (err instanceof Anthropic.APIConnectionError) return 'Could not reach the model service. Check your internet connection.';
   if (err instanceof Anthropic.APIError) return `Model service error (${err.status ?? 'unknown'}): ${err.message}`;
@@ -424,7 +424,7 @@ class AgentManager {
     }
   }
 
-  // Is this server Launch? Launch maps Colossus models to local ones itself (its Model map), so Kestrel Code sends the Colossus id.
+  // Is this server a Kestrel Server (it used to be called Launch)? Launch maps Colossus models to local ones itself (its Model map), so Kestrel Code sends the Colossus id.
   async isLaunch(url) {
     if (!this.launchCache) this.launchCache = new Map();
     if (this.launchCache.has(url)) return this.launchCache.get(url);
@@ -645,13 +645,20 @@ class AgentManager {
     let client = null;
     if (provider === 'anthropic') {
       const apiKey = settings.getApiKey();
-      if (!apiKey) { this.emit(chatId, { type: 'error', runId, message: 'No API key configured. Open Settings → Model Server to connect a model backend.' }); return done(); }
+      if (!apiKey) { this.emit(chatId, { type: 'error', runId, message: 'Add your Anthropic API key in Settings → AI provider → Anthropic.' }); return done(); }
       client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
     } else {
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured() && !unsloth.openai && !unsloth.grok) await require('./locator.cjs').locate().catch(() => null); // one more look
+      // Kestrel connects by itself: if it hasn't yet (just opened, network changed), wait for it quietly instead of failing.
+      if (!settings.isConfigured() && !unsloth.openai && !unsloth.grok) {
+        const locator = require('./locator.cjs');
+        for (let i = 0; i < 10 && !settings.isConfigured(); i++) {
+          await locator.locate().catch(() => null);
+          if (!settings.isConfigured()) await new Promise((r) => setTimeout(r, 2500));
+        }
+      }
       unsloth = settings.getOpenAI();
-      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → Models → Model Server → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → Model Server → Grok.' : `Couldn't locate a Kestrel server. ${APP_NAME} keeps looking — make sure Launch is running on this PC or your network, then send your message again.` }); return done(); }
+      if (!settings.isConfigured()) { this.emit(chatId, { type: 'error', runId, message: unsloth.openai ? 'Add your OpenAI API key in Settings → AI provider → OpenAI.' : unsloth.grok ? 'Add your xAI API key in Settings → AI provider → xAI.' : `${APP_NAME} couldn't connect. Check your internet connection, then send your message again.` }); return done(); }
     }
 
     let chat = this.chats.get(chatId);
@@ -811,7 +818,7 @@ class AgentManager {
     try {
       if (s.provider === 'anthropic') {
         const apiKey = settings.getApiKey();
-        if (!apiKey) throw new Error('No API key configured. Open Settings → Model Server.');
+        if (!apiKey) throw new Error('Add your Anthropic API key in Settings → AI provider.');
         const client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
         const params = { model: model.backend, max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort: 'low' }, system, messages: [{ role: 'user', content: user }] };
         if (FALLBACK_OK.has(model.backend)) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
@@ -821,7 +828,7 @@ class AgentManager {
         out = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       } else {
         const unsloth = settings.getOpenAI();
-        if (!settings.isConfigured()) throw new Error('You\'re not logged in yet. Click Log in to connect Kestrel Code.');
+        if (!settings.isConfigured()) throw new Error(`${APP_NAME} is still connecting. Try again in a moment.`);
         const r = await oai.streamChat({
           baseURL: unsloth.url, apiKey: unsloth.key,
           body: { model: await this.serverModel(model, unsloth), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },

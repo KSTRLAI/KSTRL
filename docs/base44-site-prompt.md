@@ -1,11 +1,11 @@
-Update the Kestrel website. It is a place to read about and download Kestrel. Nobody signs in or chats here. Keep the clean, quiet, editorial direction we already have (in the spirit of cursor.com: lots of space, big calm headlines, product shown in realistic app windows). This update has three goals: (1) make the fake Kestrel app windows look like the real apps, (2) add everything that is new, and (3) explain Launch as the data center that every Kestrel connects to from anywhere.
+Update the Kestrel website. It is a place to read about and download Kestrel. Nobody signs in or chats here. Keep the clean, quiet, editorial direction we already have (in the spirit of cursor.com: lots of space, big calm headlines, product shown in realistic app windows). This update has three goals: (1) make the fake Kestrel app windows look like the real apps, (2) add everything that is new, and (3) explain Kestrel Server as the data center that every Kestrel connects to from anywhere.
 
 =====================================================================
 1. THE PRODUCTS (use these names and facts exactly)
 =====================================================================
 - Kestrel Code: the desktop AI coding app for Windows and Mac.
 - Kestrel CLI: Kestrel in the terminal. Same models, same account.
-- Launch: the Kestrel data center. Launch runs the Colossus models on a computer with a GPU. Every Kestrel Code and Kestrel CLI, anywhere in the world, connects to a Launch. Kestrel itself runs no models.
+- Kestrel Server: the Kestrel data center. Kestrel Server runs the Colossus models on a computer with a GPU. Every Kestrel Code and Kestrel CLI, anywhere in the world, connects to a Kestrel Server. Kestrel itself runs no models.
 - Models: Colossus 2.1 (fast, everyday coding), Colossus 2.2 (stronger coding and reasoning), Colossus 2.2 UC (heavy multi-file work, used by UltraCode effort), Colossus 3 (the flagship, uses 4x usage).
 - Effort: Normal, High, Max, UltraCode. Plus a separate "Fast mode" toggle (there is no "Flash" effort any more; remove it everywhere).
 - Modes: Build, Plan, Ask.
@@ -70,7 +70,7 @@ C) KESTREL CODE: SETTINGS → API (detail shot)
 - A one-line note: "API keys need prepaid usage. Kestrel Code itself needs no key."
 
 D) KESTREL CODE: "COULDN'T LOCATE SERVER" STATE (small shot)
-- The home screen with a small spinner and the line: "Couldn't locate server. Still looking — open Launch on this PC or your network, or connect to one anywhere in Settings → Models." This shows that Kestrel needs no key, only a Launch.
+- The home screen with a small spinner and the line: "Couldn't locate server. Still looking — open Kestrel Server on this PC or your network, or connect to one anywhere in Settings → Models." This shows that Kestrel needs no key, only a Kestrel Server.
 
 E) KESTREL CLI WINDOW (terminal)
 - A terminal window with a black (#0a0a0a) body and JetBrains Mono 13px.
@@ -90,7 +90,7 @@ E) KESTREL CLI WINDOW (terminal)
 - Type the follow-up in letter by letter as an animation, with a blinking block cursor.
 
 F) LAUNCH WINDOW: THE DATA CENTER (new, important)
-- Same window frame, titled "Launch". Same flat dark style as Kestrel Code (Launch now looks like Kestrel).
+- Same window frame, titled "Launch". Same flat dark style as Kestrel Code (Kestrel Server now looks like Kestrel).
 - Left nav: Home, Models, Keys & accounts, Server, Settings.
 - Home shows a "data center" dashboard:
   - A status pill: green dot, "Server on :8000 · public".
@@ -108,11 +108,11 @@ F) LAUNCH WINDOW: THE DATA CENTER (new, important)
 =====================================================================
 4. PAGE STRUCTURE
 =====================================================================
-NAV (sticky, 64px, #0a0a0a with a 1px bottom border on scroll): Kestrel logo + "Kestrel" on the left. Links: Product, CLI, Launch, Pricing, Download, Changelog. On the right: a blue "Download" button.
+NAV (sticky, 64px, #0a0a0a with a 1px bottom border on scroll): Kestrel logo + "Kestrel" on the left. Links: Product, CLI, Kestrel Server, Pricing, Download, Changelog. On the right: a blue "Download" button.
 
 HERO
 - Headline: "The AI coding app that runs on your own data center."
-- Subhead: "Kestrel Code and Kestrel CLI connect to Launch, the server that runs the Colossus models on your GPU. Work from anywhere. No API key needed."
+- Subhead: "Kestrel Code and Kestrel CLI connect to Kestrel Server, the server that runs the Colossus models on your GPU. Work from anywhere. No API key needed."
 - Buttons: "Download for Windows" (detect the OS; on Mac show "Download for Mac"), and a secondary "Install the CLI".
 - Under the buttons, small gray text: "Windows 10+ · macOS 12+ · Free plan included".
 - Below: the Kestrel Code window (3A), large, with the model menu (3B) floating slightly over its lower right corner.
@@ -141,14 +141,14 @@ CLI SECTION (id "cli")
 
 LAUNCH SECTION (id "launch"). This is the big new story; give it extra room.
 - Eyebrow "Launch". Headline: "Your data center. Every Kestrel connects to it."
-- Copy: "Launch runs the Colossus models on a computer with a GPU. Every Kestrel Code and Kestrel CLI connects to it, on the same desk, across the office, or across the world. One Launch can serve a whole team."
-- The Launch window (3F).
-- A simple diagram below it: one Launch box in the center (with a GPU chip icon), with lines to Kestrel Code and Kestrel CLI devices around it. Some are labelled "this PC", some "your network" and some "anywhere (internet)". Animate small dots travelling along the lines toward Launch and back.
+- Copy: "Kestrel Server runs the Colossus models on a computer with a GPU. Every Kestrel Code and Kestrel CLI connects to it, on the same desk, across the office, or across the world. One Kestrel Server can serve a whole team."
+- The Kestrel Server window (3F).
+- A simple diagram below it: one Kestrel Server box in the center (with a GPU chip icon), with lines to Kestrel Code and Kestrel CLI devices around it. Some are labelled "this PC", some "your network" and some "anywhere (internet)". Animate small dots travelling along the lines toward Kestrel Server and back.
 - Three short columns:
-  1. "Found by itself": "On the same PC or network, Kestrel finds Launch automatically. No address, no key."
-  2. "Connect from anywhere": "Launch opens a secure Cloudflare Tunnel by default. Kestrel remembers it and reconnects from any network. Or paste the address into Settings → Models."
+  1. "Found by itself": "On the same PC or network, Kestrel finds Kestrel Server automatically. No address, no key."
+  2. "Connect from anywhere": "Kestrel Server opens a secure Cloudflare Tunnel by default. Kestrel remembers it and reconnects from any network. Or paste the address into Settings → Models."
   3. "You stay in control": "Turn public access off at any time, set plans and limits, and revoke a key to delete it instantly."
-- Download Launch button (Windows) linking to https://github.com/KSTRLAI/KSTRL/releases (the latest Launch release, tagged launch-v…). Small text: "Runs on a PC with an NVIDIA GPU. Can run in the background with no window."
+- Download Kestrel Server button (Windows) linking to https://github.com/KSTRLAI/KSTRL/releases (the latest Kestrel Server release, tagged launch-v…). Small text: "Runs on a PC with an NVIDIA GPU. Can run in the background with no window."
 
 PRICING
 - Three cards:
@@ -163,25 +163,25 @@ DOWNLOAD PAGE (/download)
   1. Kestrel Code for Windows: https://github.com/KSTRLAI/KSTRL/releases/latest/download/Kestrel-Code-Setup.exe
   2. Kestrel Code for Mac, two buttons: Apple Silicon https://github.com/KSTRLAI/KSTRL/releases/latest/download/Kestrel-Code-mac-arm64.dmg and Intel https://github.com/KSTRLAI/KSTRL/releases/latest/download/Kestrel-Code-mac-x64.dmg
   3. Kestrel CLI: the two install commands with Copy buttons (same as the CLI section).
-- A fourth wide card: "Launch, the data center" with its own download button and one line of explanation.
+- A fourth wide card: "Kestrel Server, the data center" with its own download button and one line of explanation.
 - Under it: "All downloads come from our GitHub releases." Link to https://github.com/KSTRLAI/KSTRL/releases.
 
 CHANGELOG (/changelog). Add these entries at the top, newest first:
-- Kestrel Code 2.9.2 + Launch 0.9.10: Launch is now a data center you can reach from anywhere (Cloudflare Tunnel on by default); Kestrel remembers Launches it has met and reconnects from any network; "Connect to a Launch anywhere" in Settings; API keys now start with sk-kestrel-.
+- Kestrel Code 2.9.2 + Kestrel Server 0.9.10: Kestrel Server is now a data center you can reach from anywhere (Cloudflare Tunnel on by default); Kestrel remembers Kestrel Servers it has met and reconnects from any network; "Connect to a Kestrel Server anywhere" in Settings; API keys now start with sk-kestrel-.
 - Kestrel Code 2.9.1: new CLI look (input box, Markdown replies, @file, !shell); one-line installers for Windows and macOS/Linux.
-- Kestrel Code 2.9.0 + Launch 0.9.9: no API key needed, just a Launch; "Couldn't locate server" keeps looking until one appears; Launch finds and serves every Kestrel on your network; revoked keys are deleted; new Settings → API tab with prepaid usage; Flash effort replaced by Fast mode; Agents removed for now.
+- Kestrel Code 2.9.0 + Kestrel Server 0.9.9: no API key needed, just a Kestrel Server; "Couldn't locate server" keeps looking until one appears; Kestrel Server finds and serves every Kestrel on your network; revoked keys are deleted; new Settings → API tab with prepaid usage; Flash effort replaced by Fast mode; Agents removed for now.
 - Kestrel Code 2.8: Kestrel CLI with the pixel kestrel mascot.
-- Kestrel Code 2.7 + Launch 0.9.8: Launch redesigned to look like Kestrel.
+- Kestrel Code 2.7 + Kestrel Server 0.9.8: Kestrel Server redesigned to look like Kestrel.
 - Kestrel Code 2.6: smaller model menu, lower composer, About renamed Updates.
 - Kestrel Code 2.5: grainy update screen, thinking animation, smart chat names.
 - Kestrel Code 2.4: automatic context compaction and /compact.
 
-FOOTER: the Kestrel logo, the columns Product (Kestrel Code, CLI, Launch, Pricing), Resources (Download, Changelog, GitHub), Company (About, Contact). Plus "© 2026 Kestrel". Dark, small, gray.
+FOOTER: the Kestrel logo, the columns Product (Kestrel Code, CLI, Kestrel Server, Pricing), Resources (Download, Changelog, GitHub), Company (About, Contact). Plus "© 2026 Kestrel". Dark, small, gray.
 
 =====================================================================
 5. RULES
 =====================================================================
-- The site has no login, no chat and no connection to Launch. It only explains and links to downloads.
+- The site has no login, no chat and no connection to Kestrel Server. It only explains and links to downloads.
 - Every Copy button copies the exact command shown, with no extra spaces or line breaks, and shows "Copied" for 1.5 seconds.
 - Do not show Agents, Gmail or a "Flash" effort anywhere. Keys are always "sk-kestrel-…".
 - Keep all fake windows in HTML/CSS so they are sharp on every screen. Respect prefers-reduced-motion (show the final state with no animation).

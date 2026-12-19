@@ -120,7 +120,7 @@ function ApiSettings({ settings, onLogin }) {
           <h3 className="set-sub">Use it</h3>
           <div className="set-card"><div className="set-row col">
             <div className="set-txt stack"><div className="d">OpenAI-compatible. Base URL <span className="mono">{base}</span> · models {apiModels.map((m, i) => <React.Fragment key={m}>{i ? ', ' : ''}<span className="mono">{m}</span></React.Fragment>)}</div>
-              {!d.public && <div className="d" style={{ color: 'var(--warn)' }}>This address only works on this network. Turn on Connect from anywhere in Launch to use your keys from other places.</div>}</div>
+              {!d.public && <div className="d" style={{ color: 'var(--warn)' }}>This address only works on this network. Turn on Connect from anywhere in Kestrel Server to use your keys from other places.</div>}</div>
             <pre className="api-snippet">{`curl ${base}/chat/completions \\
   -H "Authorization: Bearer YOUR_KEY" \\
   -H "Content-Type: application/json" \\
@@ -163,15 +163,34 @@ function UpdateControl() {
   );
 }
 
-// Where the Colossus models run: Kestrel Code (your Launch / Kestrel Code server, found automatically), OpenAI, Grok or Anthropic.
-const TABS = [['unsloth', 'Kestrel'], ['openai', 'OpenAI'], ['grok', 'Grok'], ['anthropic', 'Anthropic']];
+// Where the models run: Kestrel (connects by itself, nothing to set up), or another AI with your own key.
+const TABS = [['unsloth', 'Kestrel'], ['openai', 'OpenAI'], ['grok', 'xAI'], ['anthropic', 'Anthropic']];
 
-function KeyProvider({ settings, onChange, models, field, hasKey, label, placeholder, getUrl, mapKey, mapHint, defaultLabel, filter }) {
+// The models another AI's key gives access to, loaded with their own names (they show in the chat box's model menu).
+function ProviderModels({ settings, provider }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const got = settings.providerModels?.[provider];
+  const reload = async () => { setBusy(true); setErr(''); const r = await api.models.refresh(provider); setBusy(false); if (!r?.ok) setErr(r?.error || 'Couldn’t load the models'); };
+  useEffect(() => { if (!got) reload(); }, [provider]); // eslint-disable-line
+  const names = (got?.list || []).map((m) => m.name);
+  return (
+    <div className="set-row">
+      <div className="set-txt stack">
+        <div className="t">Models</div>
+        <div className="d">{busy ? <><Loader2 size={13} className="spin" /> Loading models…</> : err ? <span className="set-error">{err}</span>
+          : names.length ? <>{names.slice(0, 6).join(', ')}{names.length > 6 ? ` and ${names.length - 6} more` : ''}. Pick one from the model menu in the chat box.</> : 'None loaded yet.'}</div>
+      </div>
+      <button className="btn" disabled={busy} onClick={reload}>Reload</button>
+    </div>
+  );
+}
+
+function KeyProvider({ settings, onChange, field, hasKey, label, placeholder, getUrl }) {
   const [k, setK] = useState('');
   const [test, setTest] = useState(null);
   const run = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
   useEffect(() => { if (hasKey) run(); }, [hasKey]); // eslint-disable-line
-  const list = test?.ok ? test.models.filter(filter || (() => true)) : [];
   return (
     <>
       <div className="set-row col">
@@ -183,17 +202,7 @@ function KeyProvider({ settings, onChange, models, field, hasKey, label, placeho
         </div>
       </div>
       {hasKey && <div className="set-row"><div className="set-txt">{test?.busy ? <div className="d"><Loader2 size={13} className="spin" /> Checking…</div> : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> Connected</span> : test ? <span className="set-error">{test.error}</span> : null}</div></div>}
-      {hasKey && models.map((m) => (
-        <div key={m.id} className="set-row">
-          <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">{m.hidden ? `${mapHint} when effort is UltraCode` : mapHint}</div></div>
-          {list.length ? (
-            <select className="input set-select mono" value={settings[mapKey]?.[m.id] || ''} onChange={(e) => onChange({ [mapKey]: { ...settings[mapKey], [m.id]: e.target.value || undefined } })}>
-              <option value="">{defaultLabel}</option>
-              {list.map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-          ) : <input className="input set-select mono" placeholder={defaultLabel} defaultValue={settings[mapKey]?.[m.id] || ''} onBlur={(e) => onChange({ [mapKey]: { ...settings[mapKey], [m.id]: e.target.value.trim() || undefined } })} />}
-        </div>
-      ))}
+      {hasKey && <ProviderModels settings={settings} provider={settings.provider} />}
     </>
   );
 }
@@ -206,7 +215,7 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
   const [finding, setFinding] = useState(false);
   const check = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
   useEffect(() => { if (settings.unslothURL || settings.usingBuiltinServer) check(); }, [settings.unslothURL]); // eslint-disable-line
-  const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'Couldn’t find Launch on this PC. Open Launch (its server starts with it), or enter its address below.' }); };
+  const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'No Kestrel Server on this PC or network. Enter its address below.' }); };
   // Back to the shared Kestrel Code server: forget the own address; Kestrel Code follows the shared server's published address.
   const useShared = async () => { setUrl(''); setTest({ busy: true }); await onChange({ unslothURL: '' }); setTest(await api.server.test({})); };
   const save = async () => { setTest({ busy: true }); await onChange({ unslothURL: url.trim(), ...(key ? { unslothKey: key.trim() } : {}) }); setKey(''); setTest(await api.server.test({})); };
@@ -218,17 +227,20 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
         <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
         {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
       </div>
-      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Connect to a Launch anywhere, or use an API key'}</button></div>
+      <div className="set-row">
+        <div className="set-txt stack"><div className="t">Connection</div><div className="d">{settings.configured ? <span className="status-ok"><CircleCheck size={13} /> Connected automatically</span> : <><Loader2 size={13} className="spin" /> Connecting…</>}</div></div>
+      </div>
+      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use your own Kestrel Server'}</button></div>
       {adv && (
         <>
           <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Connect to a Launch anywhere</div><div className="d">Paste the internet address Launch shows under Connect from anywhere (https://….trycloudflare.com/v1), or any OpenAI-compatible server. Launches on this PC and your network are found by themselves.</div></div>
+            <div className="set-txt stack"><div className="t">Your own Kestrel Server</div><div className="d">Only if you run Kestrel Server yourself. Paste the internet address it shows under Connect from anywhere (https://….trycloudflare.com/v1), or any OpenAI-compatible server. One on this PC or your network is found by itself.</div></div>
             {test?.error && <div className="set-error" style={{ fontSize: 12.5 }}>{test.error}</div>}
-            <div style={{ display: 'flex', gap: 8 }}>{settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Use Kestrel Code server</button>}<button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find Launch on this PC</button></div>
+            <div style={{ display: 'flex', gap: 8 }}>{settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Go back to automatic</button>}<button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find one on this PC</button></div>
             <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
           </div>
           <div className="set-row col">
-            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only for your own server — signing up sets this up for you.</div></div>
+            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only for your own server.</div></div>
             <div style={{ display: 'flex', gap: 8 }}>
               <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'sk-kestrel-…'} value={key} onChange={(e) => setKey(e.target.value)} />
               <button className="btn light" disabled={!url.trim() || test?.busy} onClick={save}>Save &amp; connect</button>
@@ -256,12 +268,12 @@ function ServerSettings({ info, settings, onChange, onLogin }) {
   return (
     <div className="set-card">
       <div className="set-row">
-        <div className="set-txt stack"><div className="t">Model server</div><div className="d">Where the Colossus models run.</div></div>
+        <div className="set-txt stack"><div className="t">AI provider</div><div className="d">Kestrel connects by itself. Or use another AI with your own API key, and pick its models in the chat box.</div></div>
         <div className="seg sm">{TABS.map(([id, label]) => <button key={id} className={provider === id ? 'on' : ''} onClick={() => onChange({ provider: id })}>{label}</button>)}</div>
       </div>
       {provider === 'unsloth' && <KstrlServer settings={settings} onChange={onChange} onLogin={onLogin} models={models} />}
-      {provider === 'openai' && <KeyProvider key="openai" settings={settings} onChange={onChange} models={models} field="openaiKey" hasKey={settings.hasOpenaiKey} label="OpenAI API key" placeholder="sk-…" getUrl="https://platform.openai.com/api-keys" mapKey="openaiModels" mapHint="OpenAI model" defaultLabel="Automatic (latest GPT)" filter={(m) => /^(gpt-|o\d|chatgpt)/.test(m) && !/audio|realtime|image|search|transcribe|tts|embedding/.test(m)} />}
-      {provider === 'grok' && <KeyProvider key="grok" settings={settings} onChange={onChange} models={models} field="grokKey" hasKey={settings.hasGrokKey} label="xAI API key" placeholder="xai-…" getUrl="https://console.x.ai" mapKey="grokModels" mapHint="Grok model" defaultLabel={`Default (${settings.grokDefault})`} />}
+      {provider === 'openai' && <KeyProvider key="openai" settings={settings} onChange={onChange} models={models} field="openaiKey" hasKey={settings.hasOpenaiKey} label="OpenAI API key" placeholder="sk-…" getUrl="https://platform.openai.com/api-keys" />}
+      {provider === 'grok' && <KeyProvider key="grok" settings={settings} onChange={onChange} models={models} field="grokKey" hasKey={settings.hasGrokKey} label="xAI API key" placeholder="xai-…" getUrl="https://console.x.ai" />}
       {provider === 'anthropic' && (
         <>
           <div className="set-row col">
@@ -276,12 +288,7 @@ function ServerSettings({ info, settings, onChange, onLogin }) {
             <div className="set-txt stack"><div className="t">Custom endpoint <span className="opt-l">optional</span></div></div>
             <input className="input" placeholder="https://api.anthropic.com" defaultValue={settings.baseURL} onBlur={(e) => onChange({ baseURL: e.target.value.trim() })} />
           </div>
-          {models.map((m) => (
-            <div key={m.id} className="set-row">
-              <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">{m.hidden ? 'Backend model for UltraCode effort' : 'Backend model'}</div></div>
-              <input className="input set-select mono" placeholder={m.backend} defaultValue={settings.backendOverrides?.[m.id] || ''} onBlur={(e) => onChange({ backendOverrides: { ...settings.backendOverrides, [m.id]: e.target.value.trim() || undefined } })} />
-            </div>
-          ))}
+          {settings.hasApiKey && <ProviderModels settings={settings} provider="anthropic" />}
         </>
       )}
     </div>
@@ -371,15 +378,18 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       return { t: m.name, d: m.description, icon: <I size={14} />, c: <Toggle on={on} onChange={(v) => { const next = v ? [...new Set([...enabled, m.id])] : enabled.filter((x) => x !== m.id); if (next.length) onChange({ enabledModels: next }); }} /> };
     }) },
     { tab: 'api', title: null, custom: 'api', rows: [{ t: 'API keys balance buy usage developers external apps', d: '' }] },
-    { tab: 'models', title: 'Model Server', custom: 'server', rows: [{ t: 'Model server Kestrel Code Launch OpenAI API key Grok xAI Anthropic connection', d: '' }] },
+    { tab: 'models', title: 'AI provider', custom: 'server', rows: [{ t: 'AI provider Kestrel Server OpenAI API key Grok xAI Anthropic models connection', d: '' }] },
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
   ];
   // Kestrel Bot has no code tools: no code intelligence, command line, projects or coding modes.
   const BOT_HIDE = new Set(['Command line', 'Code Intelligence']);
+  // Another AI in use: its own models are picked in the chat box, so the Colossus list steps aside.
+  const otherAI = settings.provider && settings.provider !== 'unsloth';
+  const shownSections = otherAI ? allSections.filter((x) => x.title !== 'Model Picker') : allSections;
   const sections = BOT
-    ? allSections.filter((x) => x.tab !== 'intel' && !BOT_HIDE.has(x.title)).map((x) => ({ ...x, rows: (x.rows || []).filter((r) => !/^(Reopen last project|Default Mode)$/.test(r.t)).map((r) => ({ ...r, d: typeof r.d === 'string' ? r.d.replaceAll('Kestrel Code', APP_NAME) : r.d })) }))
-    : allSections;
+    ? shownSections.filter((x) => x.tab !== 'intel' && !BOT_HIDE.has(x.title)).map((x) => ({ ...x, rows: (x.rows || []).filter((r) => !/^(Reopen last project|Default Mode)$/.test(r.t)).map((r) => ({ ...r, d: typeof r.d === 'string' ? r.d.replaceAll('Kestrel Code', APP_NAME) : r.d })) }))
+    : shownSections;
 
   const query = q.trim().toLowerCase();
   const visible = query

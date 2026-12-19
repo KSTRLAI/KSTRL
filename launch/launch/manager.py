@@ -76,7 +76,7 @@ class Manager:
             from .hub import resolve
             self.loading, self.error = model_id, None
             t = time.time()
-            print(f"Loading {model_id} with the Launch engine…", flush=True)
+            print(f"Loading {model_id} with the Kestrel engine…", flush=True)
             try:
                 eng = Engine(resolve(model_id), device=self.device, max_ctx=self.ctx, name=model_id)
             except Exception as e:  # noqa: BLE001
