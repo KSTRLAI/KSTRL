@@ -77,9 +77,25 @@ export default function HomeSidebar(props) {
   // Recents: every chat with something in it, newest first, labelled with its project.
   const [showAll, setShowAll] = useState(false);
   const recents = s.chats
-    .filter((c) => !c.agentId && (c.items.length || c.running) && (!filter || c.title.toLowerCase().includes(filter.toLowerCase())))
+    .filter((c) => !c.agentId && (c.items.length || c.running) && (!filter || `${c.title} ${c.project ? label(c.project) : ''}`.toLowerCase().includes(filter.toLowerCase())))
     .sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0) || (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-  const shown = showAll ? recents : recents.slice(0, 8);
+  const shown = showAll ? recents : recents.slice(0, 12);
+  // Grouped by when they were last used: Today, Yesterday, Previous 7 days, Older.
+  const groups = useMemo(() => {
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const t0 = day.getTime(), DAY = 86400000;
+    const name = (c) => { const t = c.updatedAt || c.createdAt || 0; return c.running || t >= t0 ? 'Today' : t >= t0 - DAY ? 'Yesterday' : t >= t0 - 7 * DAY ? 'Previous 7 days' : 'Older'; };
+    const out = [];
+    for (const c of shown) { const g = name(c); if (!out.length || out[out.length - 1].name !== g) out.push({ name: g, chats: [] }); out[out.length - 1].chats.push(c); }
+    return out;
+  }, [shown]); // eslint-disable-line
+  const recentRow = (c, nested) => (
+    <div key={c.id} className={'kx-recent' + (nested ? ' nested' : '') + (c.id === current.id && homePage === 'chat' ? ' active' : '')} onClick={() => { store.setActive(c.id); onChats(); }} onContextMenu={(e) => { e.preventDefault(); if (c.running) store.stop(c.id); else if (confirm(`Delete the chat “${c.title}”?`)) store.close(c.id); }} title={`${c.project ? `${c.title} · ${c.project}` : c.title}\nRight-click to ${c.running ? 'stop' : 'delete'}`}>
+      <span className="t">{c.title}</span>
+      {!nested && c.project && <span className="p">{label(c.project)}</span>}
+      {c.running ? <Loader2 size={12} className="spin kx-run" /> : null}
+    </div>
+  );
 
   return (
     <aside className="home-side kx-side" style={{ width }}>
@@ -88,38 +104,50 @@ export default function HomeSidebar(props) {
       </div>
       <nav className="kx-nav">
         <button className={'kx-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /> New chat</button>
+        <button className={'kx-item' + (filter !== null ? ' active' : '')} title="Search chats and projects" onClick={() => setFilter(filter === null ? '' : null)}><Search size={15} /> Search</button>
+        {BOT && <button className={'kx-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={15} /> Agents</button>}
+        <button className={'kx-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Puzzle size={15} /> Plugins &amp; skills</button>
       </nav>
       {filter !== null && <div style={{ padding: '2px 10px 6px' }}><input className="input" autoFocus placeholder="Search chats and projects" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12.5 }} /></div>}
 
       <div className="hs-list kx-list">
-        {recents.length > 0 && <div className="kx-label">Recents</div>}
-        {shown.map((c) => (
-          <div key={c.id} className={'kx-recent' + (c.id === current.id && homePage === 'chat' ? ' active' : '')} onClick={() => { store.setActive(c.id); onChats(); }} onContextMenu={(e) => { e.preventDefault(); if (c.running) store.stop(c.id); else if (confirm(`Delete the chat “${c.title}”?`)) store.close(c.id); }} title={`${c.project ? `${c.title} · ${c.project}` : c.title}\nRight-click to ${c.running ? 'stop' : 'delete'}`}>
-            <span className="t">{c.title}</span>
-            {c.project && <span className="p">{label(c.project)}</span>}
-            {c.running ? <Loader2 size={12} className="spin kx-run" /> : null}
-          </div>
+        {groups.map((g) => (
+          <React.Fragment key={g.name}>
+            <div className="kx-label">{g.name}</div>
+            {g.chats.map((c) => recentRow(c, false))}
+          </React.Fragment>
         ))}
-        {recents.length > 8 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : 'Show more'}</button>}
+        {recents.length > 12 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : `Show ${recents.length - 12} more`}</button>}
+        {!recents.length && filter === null && <div className="hs-empty">Your chats show up here.</div>}
+        {!recents.length && filter && <div className="hs-empty">No chats match “{filter}”.</div>}
 
         {!BOT && <>
         <div className="kx-label">Projects</div>
         {projects.map((p) => {
           const isOpen = workspace?.root === p.root;
+          const expanded = p.chats.length > 0 && (collapsed[p.root] === undefined ? isOpen : !collapsed[p.root]);
           return (
-            <div key={p.root} className={'kx-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={p.root} onClick={() => (renaming === p.root ? null : onOpenRecent(p.root))} onContextMenu={(e) => { e.preventDefault(); setMenu({ root: p.root, anchor: e.currentTarget }); }}>
-              {isOpen ? <FolderOpen size={16} /> : <Folder size={16} />}
-              {renaming === p.root
-                ? <input className="hs-rename" autoFocus defaultValue={label(p.root)} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.root, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }} />
-                : <span className="name">{label(p.root)}</span>}
-            </div>
+            <React.Fragment key={p.root}>
+              <div className={'kx-project' + (isOpen ? ' open' : '') + (menu?.root === p.root ? ' menu-open' : '')} title={`${p.root}\nRight-click for more`} onClick={() => (renaming === p.root ? null : onOpenRecent(p.root))} onContextMenu={(e) => { e.preventDefault(); setMenu({ root: p.root, anchor: e.currentTarget }); }}>
+                {isOpen ? <FolderOpen size={16} /> : <Folder size={16} />}
+                {renaming === p.root
+                  ? <input className="hs-rename" autoFocus defaultValue={label(p.root)} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.root, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenaming(null); }} />
+                  : <span className="name">{label(p.root)}</span>}
+                {p.chats.length > 0 && <span className="kx-count">{p.chats.length}</span>}
+                {p.chats.length > 0 && (
+                  <span className="kx-twist" title={expanded ? 'Hide chats' : 'Show chats'} onClick={(e) => { e.stopPropagation(); setCollapsed((c) => ({ ...c, [p.root]: expanded })); }}>
+                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </span>
+                )}
+              </div>
+              {expanded && p.chats.slice(0, 5).map((c) => recentRow(c, true))}
+            </React.Fragment>
           );
         })}
         <button className="kx-project kx-ghost" onClick={onOpenFolder} title="Open a folder as a project">
           <FolderPlus size={16} /><span className="name">Open a folder</span>
         </button>
         </>}
-        {BOT && recents.length === 0 && <div className="hs-empty">Your chats show up here.</div>}
       </div>
 
       {menu && (
@@ -183,14 +211,29 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
   const doneCount = steps.filter((x) => x.done).length;
   const next = steps.find((x) => !x.done);
   const who = settings.loggedIn ? (settings.username || settings.account?.email || settings.account?.name || 'API key') : '';
+  const u = settings.usageToday;
+  const showUsage = settings.loggedIn && u && (!settings.provider || settings.provider === 'unsloth');
+  // A new version: a blue button right next to the name. Update → downloading % → Restart.
+  const upd = update && update.version && ['available', 'downloading', 'ready'].includes(update.status) ? update : null;
+  const updLabel = !upd ? '' : upd.status === 'ready' ? 'Restart' : upd.status === 'downloading' ? `${Math.round(upd.percent || 0)}%` : 'Update';
   return (
     <>
+      {showUsage && (
+        <button className="hs-usage" title={`${Math.round(u.percent)}% of today's ${u.planName || 'Free'} usage. Resets at midnight.`} onClick={onSettings}>
+          <span className="lbl"><span>Today</span><span>{Math.round(u.percent)}%</span></span>
+          <span className="bar"><i style={{ width: `${Math.max(2, Math.min(100, u.percent))}%` }} /></span>
+        </button>
+      )}
       <div className="hs-user">
         <button className="hs-acct" title="Account" onClick={(e) => setAcct(acct ? null : e.currentTarget)}>
           <Avatar size={26} name={who} />
           <span className="name">{settings.loggedIn ? who : 'Log in'}</span>
         </button>
-        {(update?.status === 'ready' || update?.status === 'available') && <button className="icon-btn update-dot" title={`Update to Kestrel Code ${update.version}`} onClick={onUpdate}><ArrowUpCircle size={17} /></button>}
+        {upd && (
+          <button className={'hs-update' + (upd.status === 'downloading' ? ' busy' : '')} disabled={upd.status === 'downloading'} title={upd.status === 'ready' ? `Restart to finish updating to ${upd.version}` : `Update ${APP_NAME} to ${upd.version}`} onClick={onUpdate}>
+            {upd.status === 'downloading' ? <Loader2 size={12} className="spin" /> : <ArrowUpCircle size={13} />}{updLabel}
+          </button>
+        )}
       </div>
       {acct && (
         <Popover anchor={acct} onClose={() => setAcct(null)} width={250}>
