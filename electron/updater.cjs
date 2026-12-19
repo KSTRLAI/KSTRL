@@ -67,8 +67,10 @@ function init(send) {
   if (!supported()) {
     state = { status: 'idle', manual: true, reason: !app.isPackaged ? 'dev' : isPortable() ? 'portable' : 'platform' };
     if (app.isPackaged) {
-      setTimeout(() => { if (require('./settings.cjs').load().autoUpdate !== false) checkByPage(); }, 8000);
-      setInterval(() => { if (require('./settings.cjs').load().autoUpdate !== false) checkByPage(); }, 4 * 60 * 60 * 1000);
+      const look = () => { if (require('./settings.cjs').load().autoUpdate !== false) checkByPage(); };
+      setTimeout(look, 3000);
+      setInterval(look, 4 * 60 * 60 * 1000);
+      recheckOnFocus(look);
     }
     return;
   }
@@ -95,9 +97,15 @@ function init(send) {
     set({ status: 'error', error: msg.split('\n')[0] });
   });
 
-  const auto = () => { if (require('./settings.cjs').load().autoUpdate !== false && !['downloading', 'ready'].includes(state.status)) autoUpdater.checkForUpdates().catch(() => {}); };
-  setTimeout(auto, 8000); // shortly after launch
+  const auto = () => { if (require('./settings.cjs').load().autoUpdate !== false && !['checking', 'downloading', 'ready'].includes(state.status)) autoUpdater.checkForUpdates().catch(() => {}); };
+  setTimeout(auto, 3000); // shortly after launch
   setInterval(auto, 4 * 60 * 60 * 1000); // and every 4 hours
+  recheckOnFocus(auto);
+}
+
+// Coming back to the window after a while: look again, so the Update button shows up without a restart.
+function recheckOnFocus(run) {
+  app.on('browser-window-focus', () => { if (Date.now() - (state.checkedAt || 0) > 60 * 60 * 1000) run(); });
 }
 
 function setAuto() {}

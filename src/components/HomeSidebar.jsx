@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 import { SquarePen, Search, Blocks, Bot, ArrowUpCircle, Folder, FolderOpen, FolderPlus, ListFilter, MessageSquare, Loader2, X, Settings as SettingsIcon, Server, Check, ChevronRight, ChevronDown, Square, Sparkles } from 'lucide-react';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
-import { PanelLeft, MessagesSquare, Puzzle, Settings2 } from 'lucide-react';
+import { PanelLeft, MessagesSquare, Cable, Settings2 } from 'lucide-react';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
 import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
@@ -106,7 +106,7 @@ export default function HomeSidebar(props) {
         <button className={'kx-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /> New chat</button>
         <button className={'kx-item' + (filter !== null ? ' active' : '')} title="Search chats and projects" onClick={() => setFilter(filter === null ? '' : null)}><Search size={15} /> Search</button>
         {BOT && <button className={'kx-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={15} /> Agents</button>}
-        <button className={'kx-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Puzzle size={15} /> Plugins &amp; skills</button>
+        <button className={'kx-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Cable size={15} /> Plugins &amp; skills</button>
       </nav>
       {filter !== null && <div style={{ padding: '2px 10px 6px' }}><input className="input" autoFocus placeholder="Search chats and projects" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12.5 }} /></div>}
 
@@ -191,7 +191,7 @@ export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onC
       {BOT
         ? <button className={'kx-rail-btn' + (homePage === 'automations' ? ' on' : '')} title="Agents" onClick={onAgents}><Bot size={18} /></button>
         : <button className="kx-rail-btn" title={`Search files (${fmtKbd('Ctrl+P')})`} onClick={onSearch}><Search size={18} /></button>}
-      <button className={'kx-rail-btn' + (homePage === 'customize' ? ' on' : '')} title="Plugins, skills and rules" onClick={onCustomize}><Puzzle size={18} /></button>
+      <button className={'kx-rail-btn' + (homePage === 'customize' ? ' on' : '')} title="Plugins & skills" onClick={onCustomize}><Cable size={18} /></button>
       <span className="kx-rail-sep" />
       <span style={{ flex: 1 }} />
       <button className={'kx-rail-btn' + (settingsOpen ? ' on' : '')} title={`Settings (${fmtKbd('Ctrl+,')})`} onClick={onSettings}><Settings2 size={18} /></button>

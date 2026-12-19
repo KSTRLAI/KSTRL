@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import { Minus, Square, Copy, X } from 'lucide-react';
 
 const api = window.kstrl;
 const MAC = api?.platform === 'darwin';
 
-// Rounded window buttons, drawn by the app on Windows and Linux (macOS keeps its traffic lights).
+// Window buttons (Lucide icons), drawn by the app on Windows and Linux (macOS keeps its traffic lights).
 const Glyph = {
-  min: <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>,
-  max: <svg width="12" height="12" viewBox="0 0 12 12"><rect x="2.25" y="2.25" width="7.5" height="7.5" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>,
-  restore: <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.9" y="3.6" width="6.5" height="6.5" rx="1.9" fill="none" stroke="currentColor" strokeWidth="1.2" /><path d="M4.2 2.2h3.6a2 2 0 0 1 2 2v3.6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>,
-  close: <svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>,
+  min: <Minus size={14} strokeWidth={1.75} />,
+  max: <Square size={12} strokeWidth={1.75} />,
+  restore: <Copy size={12} strokeWidth={1.75} />,
+  close: <X size={15} strokeWidth={1.75} />,
 };
 
 export function WindowControls() {

@@ -1638,3 +1638,5 @@ button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { tran
 .hs-update:hover:not(:disabled) { background: #4a7fff; }
 .hs-update:active:not(:disabled) { transform: scale(.95); }
 .hs-update.busy { background: #2552c4; cursor: default; font-variant-numeric: tabular-nums; }
+/* The usage bar keeps the same width in the sidebar and in Settings (a button doesn't stretch by itself). */
+.hs-usage { width: calc(100% - 28px); max-width: 248px; box-sizing: border-box; align-self: stretch; }
