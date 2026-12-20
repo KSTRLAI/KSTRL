@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { confirmAsk } from './ui.jsx';
 import { Search, Plus, X, ExternalLink, Trash2, RotateCw, LogIn, ChevronDown, ChevronRight, KeyRound, Link2, Loader2, CircleCheck, CircleAlert, Server, Terminal, Slash, Pencil } from 'lucide-react';
 import PluginIcon from './PluginIcon.jsx';
 import SkillsPage from './SkillsPage.jsx';
@@ -81,7 +82,7 @@ function ServerRow({ s, cat, onToast }) {
             {s.auth === 'token' && s.hasToken && <button className="btn sm" onClick={() => run(() => api.mcp.update(s.id, { token: '' }))}><KeyRound size={13} /> Replace token</button>}
             {cat?.docs && <button className="btn ghost sm" onClick={() => api.shell.openExternal(cat.docs)}>Docs <ExternalLink size={12} /></button>}
             <span className="spacer" />
-            <button className="btn ghost sm danger" onClick={() => { if (confirm(`Remove ${s.name}?`)) run(() => api.mcp.remove(s.id)); }}><Trash2 size={13} /> Remove</button>
+            <button className="btn ghost sm danger" onClick={async () => { if (await confirmAsk('You can add it again later.', { title: `Remove ${s.name}?`, ok: 'Remove', danger: true })) run(() => api.mcp.remove(s.id)); }}><Trash2 size={13} /> Remove</button>
           </div>
         </div>
       )}

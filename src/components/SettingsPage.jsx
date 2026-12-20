@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Select as UiSelect, confirmAsk } from './ui.jsx';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
@@ -27,11 +28,7 @@ function Toggle({ on, onChange }) {
   return <button className={'toggle' + (on ? ' on' : '')} onClick={() => onChange(!on)} />;
 }
 function Select({ value, options, onChange }) {
-  return (
-    <select className="input set-select" value={value} onChange={(e) => onChange(e.target.value)}>
-      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-    </select>
-  );
+  return <UiSelect className="set-select" value={value} options={options} onChange={onChange} />;
 }
 function Stepper({ value, min, max, onChange, suffix = '' }) {
   return (
@@ -86,9 +83,8 @@ function ApiSettings({ settings, onLogin }) {
           <div className="set-txt stack"><div className="t">Balance</div><div className="d">{d ? <><b style={{ color: '#ececec', fontSize: 15 }}>{k(d.credits)}</b> credits{busy === 'paying' ? ' · waiting for your payment…' : ''}</> : err ? <button className="link" onClick={load}>Try again</button> : 'Loading…'}</div></div>
           {d?.canBuy ? (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <select className="input" style={{ width: 'auto' }} value={packs} onChange={(e) => setPacks(+e.target.value)}>
-                {[1, 2, 5, 10, 25].map((n) => <option key={n} value={n}>{k(d.pack.credits * n)} credits · {money(d.pack.cents * n)}</option>)}
-              </select>
+              <UiSelect value={packs} onChange={(v) => setPacks(+v)} menuWidth={260}
+                options={[1, 2, 5, 10, 25].map((n) => [n, `${k(d.pack.credits * n)} credits · ${money(d.pack.cents * n)}`])} />
               <button className="btn grad" disabled={!!busy} onClick={() => { paidFrom.current = d.credits; run('paying', () => api.kapi.checkout(packs)); }}>{busy === 'paying' ? <Loader2 size={13} className="spin" /> : <CreditCard size={13} />} Buy usage</button>
             </div>
           ) : d && <span className="set-note">Buying usage isn’t set up on this server yet.</span>}
@@ -110,7 +106,7 @@ function ApiSettings({ settings, onLogin }) {
         {(d?.keys || []).map((x) => (
           <div className="set-row" key={x.prefix}>
             <div className="set-txt stack"><div className="t">{x.name}</div><div className="d"><span className="mono">{x.prefix}…</span> · made {new Date(x.created).toLocaleDateString()} · {k(x.used)} credits used</div></div>
-            <button className="btn ghost danger" disabled={!!busy} onClick={() => { if (confirm(`Delete the key “${x.name}”? Apps using it stop working.`)) run('del', async () => setD(await api.kapi.remove(x.prefix))); }}><Trash2 size={13} /> Delete</button>
+            <button className="btn ghost danger" disabled={!!busy} onClick={async () => { if (await confirmAsk('Apps using it stop working.', { title: `Delete the key “${x.name}”?`, ok: 'Delete', danger: true })) run('del', async () => setD(await api.kapi.remove(x.prefix))); }}><Trash2 size={13} /> Delete</button>
           </div>
         ))}
         {d && !d.keys.length && d.credits > 0 && !fresh && <div className="set-row"><div className="set-txt"><div className="d">No keys yet.</div></div></div>}
@@ -249,10 +245,8 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
           {test?.ok && !test.launch && models.map((m) => (
             <div key={m.id} className="set-row">
               <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">Server model</div></div>
-              <select className="input set-select mono" value={settings.unslothModels?.[m.id] || ''} onChange={(e) => onChange({ unslothModels: { ...settings.unslothModels, [m.id]: e.target.value || undefined } })}>
-                <option value="">Server default{serverModels[0] ? ` (${serverModels[0]})` : ''}</option>
-                {serverModels.map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
+              <UiSelect className="set-select" mono value={settings.unslothModels?.[m.id] || ''} onChange={(v) => onChange({ unslothModels: { ...settings.unslothModels, [m.id]: v || undefined } })}
+                options={[['', `Server default${serverModels[0] ? ` (${serverModels[0]})` : ''}`], ...serverModels.map((x) => [x, x])]} />
             </div>
           ))}
         </>

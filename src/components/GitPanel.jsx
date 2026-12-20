@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { confirmAsk } from './ui.jsx';
 import { RefreshCw, ArrowUpFromLine, ArrowDownToLine, Plus, Minus, Undo2, Sparkles, Loader2, GitBranch, Check } from 'lucide-react';
 import { colorFor } from '../lib/lang.js';
 
@@ -54,7 +55,7 @@ export default function GitPanel({ workspace, onOpenDiff, onToast }) {
           {isStaged
             ? <button className="icon-btn" title="Unstage" onClick={() => run('row', () => api.git.unstage([f.path]))}><Minus size={13} /></button>
             : <>
-              {f.index !== '?' && <button className="icon-btn" title="Discard changes" onClick={() => confirm(`Discard your changes to ${f.path}? This can't be undone.`) && run('row', () => api.git.discard([f.path]))}><Undo2 size={13} /></button>}
+              {f.index !== '?' && <button className="icon-btn" title="Discard changes" onClick={async () => (await confirmAsk('This can\'t be undone.', { title: `Discard your changes to ${f.path}?`, ok: 'Discard', danger: true })) && run('row', () => api.git.discard([f.path]))}><Undo2 size={13} /></button>}
               <button className="icon-btn" title="Stage" onClick={() => run('row', () => api.git.stage([f.path]))}><Plus size={13} /></button>
             </>}
         </span>

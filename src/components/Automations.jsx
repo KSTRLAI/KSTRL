@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Select, confirmAsk } from './ui.jsx';
 import AgentAvatar, { AGENT_SHAPES, AGENT_COLORS, defaultLook } from './AgentAvatar.jsx';
 import ChatView from './ChatView.jsx';
 import { useChats, chats as store } from '../lib/chatStore.js';
@@ -67,23 +68,20 @@ const SCREEN = [['off', 'Off'], ['ask', 'Asks each time'], ['session', 'Allowed 
 
 function AccessCard({ agent, names, folders, onPatch, onPickFolder }) {
   const acc = accessOf(agent);
-  const set = (k) => (e) => onPatch({ access: { ...acc, [k]: e.target.value } });
+  const set = (k) => (v) => onPatch({ access: { ...acc, [k]: v } });
   const needsFolder = acc.files !== 'off' || acc.terminal !== 'off';
   const row = (Icon, label, value, onChange, opts, hint) => (
     <div className="pf-line ac-line" title={hint}>
       <span className="ac-k"><Icon size={14} /> {label}</span>
-      <select className="pf-select" value={value} onChange={onChange}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+      <Select className="pf-select" value={value} onChange={onChange} options={opts.map(([v, t]) => [v, t])} />
     </div>
   );
   return (
     <div className="pf-card">
       <div className="pf-line ac-line">
         <span className="ac-k"><Folder size={14} /> Folder</span>
-        <select className="pf-select" value={agent.project || ''} onChange={(e) => (e.target.value === '__pick' ? onPickFolder() : onPatch({ project: e.target.value || null }))}>
-          <option value="">{needsFolder ? 'Choose…' : 'None'}</option>
-          {folders.map((p) => <option key={p} value={p}>{names[p] || base(p)}</option>)}
-          <option value="__pick">Choose a folder…</option>
-        </select>
+        <Select className="pf-select" value={agent.project || ''} onChange={(v) => (v === '__pick' ? onPickFolder() : onPatch({ project: v || null }))}
+          options={[['', needsFolder ? 'Choose…' : 'None'], ...folders.map((p) => [p, names[p] || base(p)]), ['__pick', 'Choose a folder…']]} />
       </div>
       {row(FileText, 'Files', acc.files, set('files'), FILES, 'Read, search and change files in its folder')}
       {row(SquareTerminal, 'Terminal', acc.terminal, set('terminal'), TERMINAL, 'Run commands in its folder')}
@@ -175,8 +173,8 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
     setCreating(false);
     setTab('instructions');
   };
-  const remove = () => {
-    if (!sel || !confirm(`Delete the agent “${sel.name}”? Its conversation is deleted too.`)) return;
+  const remove = async () => {
+    if (!sel || !(await confirmAsk(`Its conversation is deleted too.`, { title: `Delete the agent “${sel.name}”?`, ok: 'Delete', danger: true }))) return;
     const c = cs.chats.find((x) => x.agentId === sel.id);
     if (c) store.close(c.id);
     const rest = list.filter((x) => x.id !== sel.id);
@@ -263,9 +261,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
               <div className="pf-card pf-pc-card">
                 <div className="pf-pc-txt">
                   <div className="t">Your computer</div>
-                  <select className="pf-select" value={sel.computer || 'off'} onChange={(e) => patch({ computer: e.target.value })}>
-                    {ACCESS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                  </select>
+                  <Select className="pf-select" value={sel.computer || 'off'} onChange={(v) => patch({ computer: v })} options={ACCESS.map(([v, t]) => [v, t])} />
                   <div className="d">{ACCESS.find(([v]) => v === (sel.computer || 'off'))[2]}</div>
                 </div>
                 <ComputerTile on={(sel.computer || 'off') !== 'off'} />
@@ -273,18 +269,13 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
               <div className="pf-h"><span>Runs</span></div>
               <div className="pf-card">
                 <div className="pf-line"><span>When</span>
-                  <select id="pf-sched" className="pf-select" value={sel.schedule?.type || 'manual'} onChange={(e) => patch({ schedule: { ...(sel.schedule || {}), type: e.target.value }, lastRun: Date.now() })}>
-                    {SCHEDULES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
+                  <Select id="pf-sched" className="pf-select" value={sel.schedule?.type || 'manual'} onChange={(v) => patch({ schedule: { ...(sel.schedule || {}), type: v }, lastRun: Date.now() })} options={SCHEDULES.map(([v, l]) => [v, l])} />
                 </div>
                 {(sel.schedule?.type === 'daily' || sel.schedule?.type === 'weekdays') && (
                   <div className="pf-line"><span>Time</span><input className="pf-select" type="time" value={sel.schedule.time || '09:00'} onChange={(e) => patch({ schedule: { ...sel.schedule, time: e.target.value }, lastRun: Date.now() })} /></div>
                 )}
                 {!BOT && <div className="pf-line"><span>Project</span>
-                  <select className="pf-select" value={sel.project || ''} onChange={(e) => patch({ project: e.target.value || null })}>
-                    <option value="">None</option>
-                    {projects.map((p) => <option key={p} value={p}>{names[p] || base(p)}</option>)}
-                  </select>
+                  <Select className="pf-select" value={sel.project || ''} onChange={(v) => patch({ project: v || null })} options={[['', 'None'], ...projects.map((p) => [p, names[p] || base(p)])]} />
                 </div>}
                 {sel.ran && sel.lastRun ? <div className="pf-line"><span>Last run</span><span className="v">{new Date(sel.lastRun).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div> : null}
               </div>
@@ -298,10 +289,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
               <textarea key={sel.id} className="input pf-instr" rows={9} defaultValue={sel.prompt || ''} placeholder={'What is this agent for? It follows these in every chat, and does them when you press Run or on its schedule.\n\ne.g. Every morning, check my project for outdated packages, update the safe ones, run the tests and tell me what changed.'} onBlur={(e) => e.target.value.trim() !== (sel.prompt || '') && patch({ prompt: e.target.value.trim() })} />
               <div className="pf-card">
                 <div className="pf-line"><span>Model</span>
-                  <select className="pf-select" value={sel.model || 'auto'} onChange={(e) => patch({ model: e.target.value })}>
-                    <option value="auto">Same as chat</option>
-                    {(info?.models || []).filter((m) => !m.hidden).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
+                  <Select className="pf-select" value={sel.model || 'auto'} onChange={(v) => patch({ model: v })} options={[['auto', 'Same as chat'], ...(info?.models || []).filter((m) => !m.hidden).map((m) => [m.id, m.name])]} />
                 </div>
                 <div className="pf-line"><span>Name and look</span><button className="link" onClick={() => setEditingLook(true)}>Edit</button></div>
               </div>

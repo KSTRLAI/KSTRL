@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { confirmAsk } from './ui.jsx';
 import { createPortal } from 'react-dom';
 import { ChevronRight, ChevronDown, FilePlus2, FolderPlus, RefreshCw, ChevronsDownUp, Folder, FolderOpen } from 'lucide-react';
 import { colorFor } from '../lib/lang.js';
@@ -81,7 +82,7 @@ export default function Explorer({ workspace, activePath, onOpenFile, onToast, o
 
   const remove = async (entry) => {
     setMenu(null);
-    if (!confirm(`Delete ${entry.path}${entry.dir ? ' and everything inside it' : ''}?`)) return;
+    if (!(await confirmAsk(entry.dir ? 'Everything inside it is deleted too.' : 'This can\'t be undone.', { title: `Delete ${entry.path}?`, ok: 'Delete', danger: true }))) return;
     try { await api.fs.delete(entry.path); onDeleted?.(entry.path); load(parentOf(entry.path)); }
     catch (err) { onToast(String(err.message || err)); }
   };

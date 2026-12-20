@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { confirmAsk, ConfirmHost } from './components/ui.jsx';
 import { Code2, Settings2, Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, ArrowUpRight, Ellipsis, PanelRight, Plus, PanelBottom, MessageSquare } from 'lucide-react';
 import TitleBar from './components/TitleBar.jsx';
 import Explorer from './components/Explorer.jsx';
@@ -212,8 +213,8 @@ export default function App() {
     } catch (e) { toast(`Save failed: ${cleanErr(e)}`); }
   }, [toast]);
 
-  const closeTab = useCallback((path) => {
-    if (isDirty(path) && !confirm(`${path.split('/').pop()} has unsaved changes. Close without saving?`)) return;
+  const closeTab = useCallback(async (path) => {
+    if (isDirty(path) && !(await confirmAsk('Your changes will be lost.', { title: `Close ${path.split('/').pop()} without saving?`, ok: 'Close without saving', danger: true }))) return;
     setTabs((ts) => {
       const i = ts.findIndex((t) => t.path === path);
       const n = ts.filter((t) => t.path !== path);
@@ -631,6 +632,7 @@ export default function App() {
       {connectOpen && settings.loggedIn && <AuthScreen settings={settings} initial={connectOpen} onClose={() => setConnectOpen(false)} onDone={(a, how) => toast(how === 'key' ? 'Connected — you’re ready to chat' : how === 'signup' ? `Welcome to ${APP_NAME}, ${a?.name || a?.email}` : `Logged in as ${a?.email}`)} />}
       {dialog && <InputDialog {...dialog} onClose={() => setDialog(null)} onError={(e) => toast(cleanErr(e))} />}
       {diff && <DiffModal diff={diff} onClose={() => setDiff(null)} onOpenFile={openFile} />}
+      <ConfirmHost />
       <div className="toast-wrap">{toasts.map((t) => <div key={t.id} className="toast glass-strong">{t.text}</div>)}</div>
     </div>
   );

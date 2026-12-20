@@ -7,6 +7,7 @@ import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
 import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
 import { BOT, APP_NAME } from '../lib/flavor.js';
+import { confirmAsk } from './ui.jsx';
 
 const SITE = 'https://kstrlsi.base44.app/';
 const ISSUES = 'https://github.com/KSTRLAI/KSTRL/issues/new';
@@ -34,6 +35,8 @@ export default function HomeSidebar(props) {
   const [menu, setMenu] = useState(null);       // { root, anchor } — a project's ··· menu
   const [renaming, setRenaming] = useState(null); // root being renamed
   const [addMenu, setAddMenu] = useState(null);
+  const [chatMenu, setChatMenu] = useState(null); // { id, anchor } — a conversation's ··· menu
+  const [renamingChat, setRenamingChat] = useState(null);
   const names = settings.projectNames || {};
   const hidden = settings.hiddenProjects || [];
   const label = (root) => names[root] || base(root);
@@ -57,14 +60,14 @@ export default function HomeSidebar(props) {
     props.onSettingsChange?.({ projectNames: next });
   };
   const removeProject = async (root) => {
-    if (!confirm(`Remove “${label(root)}” from Kestrel Code?\n\nIts chats are removed too. The folder and its files stay on your computer.`)) return;
+    if (!(await confirmAsk('Its chats are removed too. The folder and its files stay on your computer.', { title: `Remove “${label(root)}” from ${APP_NAME}?`, ok: 'Remove', danger: true }))) return;
     for (const c of s.chats.filter((c) => c.project === root)) store.close(c.id);
     await window.kstrl.projects.forget(root);
     if (workspace?.root === root) props.onCloseProject?.();
     onToast?.(`Removed ${label(root)}`);
   };
   const trashProject = async (root) => {
-    if (!confirm(`Delete “${label(root)}”?\n\nThe folder ${root} and everything in it will be moved to the ${navigator.platform.startsWith('Mac') ? 'Trash' : 'Recycle Bin'}. You can restore it from there.`)) return;
+    if (!(await confirmAsk(`The folder ${root} and everything in it will be moved to the ${navigator.platform.startsWith('Mac') ? 'Trash' : 'Recycle Bin'}. You can restore it from there.`, { title: `Delete “${label(root)}”?`, ok: 'Delete folder', danger: true }))) return;
     if (workspace?.root === root) props.onCloseProject?.();
     const r = await window.kstrl.projects.trash(root);
     if (r?.error) { onToast?.(r.error); return; }
@@ -89,13 +92,31 @@ export default function HomeSidebar(props) {
     for (const c of shown) { const g = name(c); if (!out.length || out[out.length - 1].name !== g) out.push({ name: g, chats: [] }); out[out.length - 1].chats.push(c); }
     return out;
   }, [shown]); // eslint-disable-line
+  const openChatMenu = (c, anchor) => setChatMenu({ id: c.id, anchor });
   const recentRow = (c, nested) => (
-    <div key={c.id} className={'kx-recent' + (nested ? ' nested' : '') + (c.id === current.id && homePage === 'chat' ? ' active' : '')} onClick={() => { store.setActive(c.id); onChats(); }} onContextMenu={(e) => { e.preventDefault(); if (c.running) store.stop(c.id); else if (confirm(`Delete the chat “${c.title}”?`)) store.close(c.id); }} title={`${c.project ? `${c.title} · ${c.project}` : c.title}\nRight-click to ${c.running ? 'stop' : 'delete'}`}>
-      <span className="t">{c.title}</span>
-      {!nested && c.project && <span className="p">{label(c.project)}</span>}
+    <div key={c.id} className={'kx-recent' + (nested ? ' nested' : '') + (c.id === current.id && homePage === 'chat' ? ' active' : '') + (chatMenu?.id === c.id ? ' menu-open' : '')}
+      onClick={() => { if (renamingChat !== c.id) { store.setActive(c.id); onChats(); } }}
+      onContextMenu={(e) => { e.preventDefault(); openChatMenu(c, e.currentTarget.querySelector('.kx-dots') || e.currentTarget); }}
+      title={c.project ? `${c.title} · ${c.project}` : c.title}>
+      {renamingChat === c.id
+        ? <input className="hs-rename" autoFocus defaultValue={c.title} maxLength={120} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.target.select()}
+            onBlur={(e) => { store.rename(c.id, e.target.value); setRenamingChat(null); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setRenamingChat(null); }} />
+        : <span className="t">{c.title}</span>}
+      {renamingChat !== c.id && !nested && c.project && <span className="p">{label(c.project)}</span>}
       {c.running ? <Loader2 size={12} className="spin kx-run" /> : null}
+      {renamingChat !== c.id && (
+        <button className="kx-dots" title="More" onClick={(e) => { e.stopPropagation(); chatMenu?.id === c.id ? setChatMenu(null) : openChatMenu(c, e.currentTarget); }}>
+          <MoreHorizontal size={15} />
+        </button>
+      )}
     </div>
   );
+  const deleteChat = async (c) => {
+    if (!(await confirmAsk('This can\'t be undone.', { title: `Delete “${c.title}”?`, ok: 'Delete', danger: true }))) return;
+    if (c.running) store.stop(c.id);
+    store.close(c.id);
+  };
 
   return (
     <aside className="home-side kx-side" style={{ width }}>
@@ -168,6 +189,20 @@ export default function HomeSidebar(props) {
           </div>
         </Popover>
       )}
+      {chatMenu && (() => {
+        const c = s.chats.find((x) => x.id === chatMenu.id);
+        if (!c) return null;
+        return (
+          <Popover anchor={chatMenu.anchor} onClose={() => setChatMenu(null)} width={190} below align="left">
+            <div className="acct-menu">
+              <button className="acct-item" onClick={() => { setChatMenu(null); setRenamingChat(c.id); }}><Pencil size={15} /><span>Rename</span></button>
+              {c.running && <button className="acct-item" onClick={() => { setChatMenu(null); store.stop(c.id); }}><Square size={15} /><span>Stop</span></button>}
+              <div className="acct-sep" />
+              <button className="acct-item danger" onClick={() => { setChatMenu(null); deleteChat(c); }}><Trash2 size={15} /><span>Delete</span></button>
+            </div>
+          </Popover>
+        );
+      })()}
       {addMenu && (
         <Popover anchor={addMenu} onClose={() => setAddMenu(null)} width={230} below align="right">
           <div className="acct-menu">

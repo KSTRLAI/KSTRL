@@ -144,6 +144,10 @@ export const chats = {
       return { ...s, chats: list, activeId: s.activeId === id ? list[0].id : s.activeId, history: s.history.filter((x) => x !== id), historyIndex: Math.max(0, s.history.filter((x) => x !== id).length - 1) };
     });
   },
+  rename(id, title) {
+    const t = String(title || '').trim().slice(0, 120);
+    if (t) patchChat(id, (c) => ({ ...c, title: t, autoTitle: false }));
+  },
   setProject(project) {
     set((s) => ({ ...s, chats: s.chats.map((c) => (c.id === s.activeId && c.items.length === 0 ? { ...c, project } : c)) }));
   },

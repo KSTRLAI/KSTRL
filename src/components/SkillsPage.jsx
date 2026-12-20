@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { confirmAsk } from './ui.jsx';
 import { Plus, Sparkles, Pencil, Trash2, MessageSquarePlus, X } from 'lucide-react';
 
 const api = window.kstrl;
@@ -23,7 +24,7 @@ export default function SkillsPage({ settings, onChange, onUse, embedded, query 
     onChange({ skills: edit.id ? custom.map((s) => (s.id === edit.id ? item : s)) : [...custom, item] });
     setEdit(null);
   };
-  const remove = (s) => { if (confirm(`Delete the skill “${s.name}”?`)) onChange({ skills: (settings.skills || []).filter((x) => x.id !== s.id) }); };
+  const remove = async (s) => { if (await confirmAsk('This can\'t be undone.', { title: `Delete the skill “${s.name}”?`, ok: 'Delete', danger: true })) onChange({ skills: (settings.skills || []).filter((x) => x.id !== s.id) }); };
 
   const term = embedded ? query || '' : q;
   const shown = list.filter((s) => !term || `${s.name} ${s.description}`.toLowerCase().includes(term.toLowerCase()));
