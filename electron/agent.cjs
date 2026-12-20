@@ -40,8 +40,8 @@ const READ_TOOLS = [
     },
   },
   {
-    name: 'search',
-    description: 'Search file contents across the workspace. Returns matching lines as path:line: text.',
+    name: 'search_files',
+    description: 'Search the text of the files in the user\'s project (not the internet). Returns matching lines as path:line: text.',
     input_schema: {
       type: 'object',
       properties: {
@@ -56,7 +56,7 @@ const READ_TOOLS = [
 
 READ_TOOLS.push({
   name: 'codebase_search',
-  description: 'Find the code most relevant to a description, ranked by relevance (e.g. "where is the user logged in", "payment webhook handler"). Returns the best-matching code snippets with line numbers. Use it to orient yourself before reading files; use search for exact text.',
+  description: 'Find the code most relevant to a description, ranked by relevance (e.g. "where is the user logged in", "payment webhook handler"). Returns the best-matching code snippets with line numbers. Use it to orient yourself before reading files; use search_files for exact text.',
   input_schema: { type: 'object', properties: { query: { type: 'string', description: 'What you are looking for, in words or identifiers.' }, limit: { type: 'integer', description: 'How many snippets (default 8, max 15).' } }, required: ['query'] },
 });
 
@@ -69,7 +69,7 @@ READ_TOOLS.push({
 const WEB_TOOLS = [
   {
     name: 'web_search',
-    description: 'Search the web. Returns titles, links and snippets. Use for documentation, error messages and library versions.',
+    description: 'Search the internet. Only for facts you can\'t know yourself: a library\'s newest version or a recently changed API, an unfamiliar error message, or something the user asked you to look up. Never use it to find code to copy: write code yourself.',
     input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
   },
   {
@@ -110,7 +110,7 @@ const WRITE_TOOLS = [
 // What a chat may reach. Kestrel Code: everything its mode allows. Kestrel Bot: what the user switched on —
 // for an agent, its own switches; for a plain chat, just the web.
 //   access = { files: 'off' | 'read' | 'edit', terminal: 'off' | 'ask' | 'auto', web: 'off' | 'on' }
-const FILE_READ = new Set(['list_files', 'read_file', 'search', 'codebase_search']);
+const FILE_READ = new Set(['list_files', 'read_file', 'search_files', 'search', 'codebase_search']);
 function normalizeAccess(a) {
   if (!a || typeof a !== 'object') return null;
   return {
@@ -186,7 +186,8 @@ function systemPrompt(model, mode, effort, provider, plugins = [], computerUse =
     `You are Kestrel, the AI coding agent built into Kestrel Code, an AI-native code editor. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Kestrel Code.`,
     root
       ? `The user's project is open at: ${root}\nAll tool paths are relative to that folder. The OS is ${os.type()} ${os.release()} and commands run in ${shell}.`
-      : 'No project folder is open yet. You can still answer questions; ask the user to open or create a project folder before working with files.',
+      : 'No project folder is open, so you have no file tools. When the user asks for code, write it yourself in your reply as complete, working code in fenced code blocks (one block per file, with the file name above it), then mention they can open a folder to have you create the files.',
+    'Write code from your own knowledge, the way an expert programmer would: you know the languages, frameworks and common libraries. Do not search the web to find code to copy. Use web_search only for facts you can\'t know: a library\'s newest version or recently changed API, an unfamiliar error message, or when the user asks you to look something up. If a search finds nothing useful, stop searching and go on from what you know.',
     {
       build: 'You are in Build mode: you can read, create and edit files and run commands to complete the task end to end. Look at the relevant code before changing it, make focused edits with edit_file, and verify your work (build, tests, or re-reading the file) when it is practical. When you finish, give a short summary of what changed and anything the user should do next.',
       plan: 'You are in Plan mode: help the user plan and brainstorm before any code is written. You can read and search the project but not change it. Explore the relevant code, ask clarifying questions when the goal is ambiguous, weigh options briefly with a recommendation, and end with a concrete, numbered implementation plan (files to touch, steps, risks). Do not write the full implementation. When the plan is ready, tell the user they can switch to Build mode to have it built.',
@@ -367,7 +368,7 @@ class AgentManager {
       }
       case 'codebase_search': {
         const hits = await codeindex.search(input.query, Math.max(1, Math.min(15, input.limit || 8)));
-        if (!hits.length) return { text: 'Nothing relevant found. Try other words, or use search for exact text.', summary: '0 results' };
+        if (!hits.length) return { text: 'Nothing relevant found. Try other words, or use search_files for exact text.', summary: '0 results' };
         const text = hits.map((h) => `${h.path}:${h.start}-${h.end}\n` + h.text.split('\n').map((l, i) => `${String(h.start + i).padStart(5)}  ${l}`).join('\n')).join('\n\n');
         return { text: text.slice(0, 40000), summary: `${hits.length} results` };
       }
@@ -380,13 +381,21 @@ class AgentManager {
           if (!ok) return { text: 'The user declined web access for this request.', summary: 'declined', declined: true };
         }
         if (name === 'web_search') {
-          const results = await web.search(input.query);
-          return { text: results.length ? results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}`).join('\n') : 'No results.', summary: `${results.length} results` };
+          let results = [];
+          try { results = await web.search(input.query); } catch (e) { return { text: `Web search isn't working right now (${e.message}). Don't search again: answer from what you know.`, summary: 'search failed' }; }
+          if (!results.length) {
+            if (!this.emptySearches) this.emptySearches = new Map();
+            const n = (this.emptySearches.get(chatId) || 0) + 1;
+            this.emptySearches.set(chatId, n);
+            return { text: n >= 2 ? 'No results again. Stop searching the web and answer from what you know (write the code yourself).' : 'No results. Don\'t repeat the search with small changes; if you know the answer, go ahead without it.', summary: '0 results' };
+          }
+          return { text: results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}`).join('\n'), summary: `${results.length} results` };
         }
         const page = await web.fetchUrl(input.url);
         return { text: `${page.title ? page.title + '\n' : ''}${page.url}\n\n${page.text}`, summary: page.title || 'fetched' };
       }
-      case 'search': {
+      case 'search_files':
+      case 'search': { // 'search' was its name before 2.11.3
         const hits = await ws.search(input.query, { regex: !!input.regex, glob: input.glob || '' }, 200);
         return { text: hits.length ? hits.map((h) => `${h.path}:${h.line}: ${h.text}`).join('\n') : 'No matches.', summary: `${hits.length} matches` };
       }
@@ -680,7 +689,10 @@ class AgentManager {
     const computerUse = agentOpts && ['ask', 'session'].includes(agentOpts.computer) ? { name: String(agentOpts.name || 'Agent').slice(0, 60), computer: agentOpts.computer } : null;
     // Kestrel Bot always decides by access switches: an agent's own, a plain chat's (web only by default).
     const access = normalizeAccess(agentOpts?.access || chatAccess) || (BOT ? normalizeAccess({ web: 'on' }) : null);
-    const tools = toolsFor({ mode, webSetting: s.webAccess, access, plugTools, computerUse });
+    this.emptySearches?.delete(chatId); // empty web searches are counted per message
+    let tools = toolsFor({ mode, webSetting: s.webAccess, access, plugTools, computerUse });
+    // No project folder in Kestrel Code: file and command tools could only fail, so the model writes code in its reply instead.
+    if (!BOT && !ws.getRoot()) tools = tools.filter((t) => !['list_files', 'read_file', 'search_files', 'codebase_search', 'write_file', 'edit_file', 'run_command'].includes(t.name));
     const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
     const persona = agentOpts ? { name: String(agentOpts.name || 'Agent').slice(0, 60), instructions: String(agentOpts.instructions || '').slice(0, 8000) } : null;

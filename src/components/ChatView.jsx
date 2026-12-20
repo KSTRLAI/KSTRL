@@ -28,9 +28,9 @@ export function ThinkingDots({ label = 'Thinking' }) {
   return <div className="thinking-dots" role="status"><video className="think-cog" src="./thinking.webm" autoPlay loop muted playsInline aria-hidden="true" />{label && <span className="lbl">{label}</span>}</div>;
 }
 
-const TOOL_ICON = { list_files: FolderTree, read_file: FileCode2, search: Search, codebase_search: ScanSearch, write_file: FilePlus2, edit_file: FilePen, run_command: TermIcon, web_search: Globe, fetch_url: Globe };
+const TOOL_ICON = { list_files: FolderTree, read_file: FileCode2, search: Search, search_files: Search, codebase_search: ScanSearch, write_file: FilePlus2, edit_file: FilePen, run_command: TermIcon, web_search: Globe, fetch_url: Globe };
 const COMPUTER_VERB = { computer_screenshot: 'Look at screen', computer_click: 'Click', computer_move: 'Move mouse', computer_drag: 'Drag', computer_scroll: 'Scroll', computer_type: 'Type', computer_key: 'Press', computer_open: 'Open', computer_wait: 'Wait' };
-const TOOL_VERB = { ...COMPUTER_VERB, list_files: 'List', read_file: 'Read', search: 'Search', codebase_search: 'Search code', write_file: 'Write', edit_file: 'Edit', run_command: 'Run', web_search: 'Web search', fetch_url: 'Read page' };
+const TOOL_VERB = { ...COMPUTER_VERB, list_files: 'List', read_file: 'Read', search: 'Search', search_files: 'Search files', codebase_search: 'Search code', write_file: 'Write', edit_file: 'Edit', run_command: 'Run', web_search: 'Web search', fetch_url: 'Read page' };
 
 // Pasted screenshots: shrink to at most 1568px (what vision models use) and keep a small thumbnail for the chat.
 async function imageItem(file) {
@@ -61,7 +61,7 @@ function lineDiffStat(before, after) {
 function toolArg(name, input) {
   if (!input) return '';
   if (name === 'run_command') return input.command;
-  if (name === 'search' || name === 'codebase_search' || name === 'web_search') return input.query;
+  if (name === 'search' || name === 'search_files' || name === 'codebase_search' || name === 'web_search') return input.query;
   if (name === 'fetch_url') return input.url;
   if (name === 'list_files') return input.path || '.';
   if (name === 'computer_type') return `“${String(input.text || '').slice(0, 80)}”`;
