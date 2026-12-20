@@ -231,11 +231,15 @@ def weight_numel(path: Path) -> int:
     return n
 
 
-def pick_device(want: str | None, cfg: Config, path: Path, max_ctx: int) -> tuple[torch.device, torch.dtype, str, bool]:
-    """Best device that can actually hold and run this model. Returns (device, dtype, note, int8 weights?)."""
-    force = os.environ.get("LAUNCH_QUANT", "").lower()  # int8 | off
-    dev, dtype, note, q = _pick_device(want, cfg, path, max_ctx, force)
-    return dev, dtype, note, q
+def pick_device(want: str | None, cfg: Config, path: Path, max_ctx: int):
+    """Best device that can actually hold and run this model.
+    Returns (device, dtype, note, quant, ctx): quant is None, "int8" or "int4"; ctx may be smaller than asked so the GPU fits."""
+    force = os.environ.get("LAUNCH_QUANT", "").lower()  # int8 | int4 | off
+    r = _pick_device(want, cfg, path, max_ctx, force)
+    dev, dtype, note, q = r[:4]
+    ctx = r[4] if len(r) > 4 else max_ctx
+    q = q if isinstance(q, str) else ("int8" if q else None)
+    return dev, dtype, note, q, ctx
 
 
 def _pick_device(want, cfg, path, max_ctx, force):
@@ -263,14 +267,26 @@ def _pick_device(want, cfg, path, max_ctx, force):
             size = wbytes + kv * el + 400 * 2**20
             q_size = numel + kv * el + big * el + 600 * 2**20  # 8-bit weights + the biggest matrix dequantized
             free, _ = torch.cuda.mem_get_info()
-            if size <= free * 0.95 and force != "int8":
+            gb = lambda b: f"{b / 2**30:.1f} GB"  # noqa: E731
+            if size <= free * 0.95 and force not in ("int8", "int4"):
                 return torch.device("cuda"), dtype, f"GPU {name}", False
-            if q_size <= free * 0.95 and force != "off":
-                return (torch.device("cuda"), dtype, f"{name}: full-size weights need {size / 2**30:.1f} GB but {free / 2**30:.1f} GB is free — "
-                        "using 8-bit weights so the model fits on the GPU (about half the memory, nearly the same quality).", True)
-            note = (f"{name} has {free / 2**30:.1f} GB free but this model needs about {q_size / 2**30:.1f} GB even with 8-bit weights"
+            if q_size <= free * 0.95 and force not in ("off", "int4"):
+                return (torch.device("cuda"), dtype, f"{name}: full-size weights need {gb(size)} but {gb(free)} is free — "
+                        "using 8-bit weights so the model fits on the GPU (about half the memory, nearly the same quality).", "int8")
+            # Still too big: 4-bit weights (a quarter of the memory), then a shorter context, before giving up on the GPU.
+            already4 = cfg.lq or cfg.bnb == "4bit"
+            # 4-bit matrices are expanded ~16M values at a time inside each matmul, so only a slice needs room, not the whole embedding.
+            q4 = lambda ctx: (wbytes if already4 else numel * 0.5625) + 2 * cfg.layers * cfg.kv_heads * ctx * cfg.head_dim * el + min(big, 1 << 24) * el + 600 * 2**20  # noqa: E731
+            if force != "off":
+                for ctx in [max_ctx] + [c for c in (8192, 4096) if c < max_ctx]:  # under 4K, Kestrel Code's own instructions and tools don't fit
+                    if q4(ctx) <= free * 0.95:
+                        how = "4-bit weights" if not already4 else "its 4-bit weights"
+                        short = f" and a {ctx:,}-token context (instead of {max_ctx:,})" if ctx < max_ctx else ""
+                        return (torch.device("cuda"), dtype, f"{name}: {gb(free)} free — using {how}{short} so the model runs on the GPU "
+                                "(much faster than the CPU; slightly lower quality than full size).", None if already4 else "int4", ctx)
+            note = (f"{name} has {gb(free)} free but this model needs about {gb(q4(min(4096, max_ctx)))} even with 4-bit weights and a short context"
                     + (" (Gemma needs full precision on this card)" if dtype == torch.float32 else "") + " — running on the CPU instead. "
-                    "Pick a smaller model or a smaller context to use the GPU.")
+                    "Pick a smaller model to use the GPU.")
         except Exception as e:  # noqa: BLE001
             note = f"The GPU can't run this PyTorch build ({str(e).splitlines()[0][:120]}) — running on the CPU. Settings → Reinstall runtime may fix it."
     elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
@@ -333,6 +349,12 @@ class QW:
         return self.q.shape
 
 
+# The 16 NF4 levels (normal-float 4-bit, as in QLoRA / bitsandbytes).
+NF4 = torch.tensor([-1.0, -0.6961928009986877, -0.5250730514526367, -0.39491748809814453, -0.28444138169288635, -0.18477343022823334,
+                    -0.09105003625154495, 0.0, 0.07958029955625534, 0.16093020141124725, 0.24611230194568634, 0.33791524171829224,
+                    0.44070982933044434, 0.5626170039176941, 0.7229568362236023, 1.0])
+
+
 class QW4:
     """A bitsandbytes 4-bit (NF4/FP4) matrix kept packed on the GPU: two 4-bit codes per byte, one scale per block.
     About a quarter of bf16's memory; expanded a slice of rows at a time inside each matmul."""
@@ -347,6 +369,28 @@ class QW4:
 
     def to(self, device) -> "QW4":
         return QW4(self.p.to(device), self.qmap.to(device), self.absmax.to(device), self.bs)
+
+    @staticmethod
+    def quantize(t: torch.Tensor, device, bs: int = 64) -> "QW4 | None":
+        """Full-precision weights → NF4 (4-bit) with one scale per 64 values, done on the target device a slice of rows
+        at a time so it needs little extra memory. For GPUs too small for 8-bit weights. None if the columns don't split into blocks."""
+        rows, cols = t.shape
+        if cols % bs or cols % 2:
+            return None
+        qmap = NF4.to(device)
+        mids = (qmap[1:] + qmap[:-1]) / 2
+        step = max(1, (1 << 24) // cols)  # ~16M values per slice
+        ps, ams = [], []
+        for r in range(0, rows, step):
+            f = t[r:r + step].to(device=device, dtype=torch.float32)
+            n = f.shape[0]
+            b = f.view(n, cols // bs, bs)
+            am = b.abs().amax(-1).clamp_(min=1e-10)
+            idx = torch.bucketize((b / am[..., None]).view(n, cols), mids).to(torch.uint8).view(n, cols // 2, 2)
+            ps.append((idx[..., 0] << 4) | idx[..., 1])
+            ams.append(am)
+            del f, b, idx
+        return QW4(torch.cat(ps), qmap, torch.cat(ams), bs)
 
     def deq(self, dtype, r0=0, r1=None) -> torch.Tensor:
         p = self.p[r0:r1]
@@ -629,7 +673,8 @@ class Model:
             say(f"LoRA adapter on {self.path.name.replace('--', '/', 1)} — merging it into the base weights.")
         self.cfg = c = Config.load(self.path)
         self.max_ctx = min(max_ctx, c.max_pos)
-        self.device, self.dtype, self.note, self.int8 = pick_device(device, c, self.path, self.max_ctx)
+        self.device, self.dtype, self.note, self.quant, self.max_ctx = pick_device(device, c, self.path, self.max_ctx)
+        self.int8 = self.quant == "int8"
         if self.note:
             say(self.note)
         self.w = self._load_weights()
@@ -703,7 +748,11 @@ class Model:
         """Move one tensor to the device: 8-bit for big weight matrices when int8 is on, else the model dtype."""
         if self.adapter:
             t = self.adapter.apply(name, t)
-        if self.int8 and t.ndim == 2 and t.numel() >= int(os.environ.get("LAUNCH_QUANT_MIN", 2**18)) and name.endswith(".weight") and "norm" not in name:
+        if self.quant and t.ndim == 2 and t.numel() >= int(os.environ.get("LAUNCH_QUANT_MIN", 2**18)) and name.endswith(".weight") and "norm" not in name:
+            if self.quant == "int4":
+                q = QW4.quantize(t, self.device)
+                if q is not None:
+                    return q
             return QW.quantize(t).to(self.device)
         return t.to(dtype=self.dtype).to(self.device)
 

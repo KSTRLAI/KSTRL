@@ -444,6 +444,15 @@ The Mac builds aren't signed or notarized. That needs an Apple Developer account
 | "The tunnel stopped" | Check the Kestrel Server PC's internet. Turn **Connect from anywhere** off and on. With your own tunnel, check the token. |
 | "That key was revoked" | Expected: it was deleted on the Kestrel Server. Kestrel keeps working without a key. |
 
+### Kestrel Server uses the CPU instead of the GPU
+
+The **Server** page shows where the loaded model runs (for example `cuda (bfloat16)` or `cpu (float32)`) and, in orange, why.
+
+- **The model is bigger than the card's free memory.** Kestrel Server steps down until it fits: full size → 8-bit weights → 4-bit weights → a shorter context (8K, then 4K). Only if a model doesn't fit even then does it run on the CPU. A 7–8B model runs on the GPU from about 5 GB free; on smaller cards pick a smaller model.
+- **The CPU version of PyTorch is installed.** That happens when the first run didn't find the NVIDIA card (no driver yet) or no GPU build ran on its driver. From 0.10.1 Kestrel Server checks again at every start and installs the GPU version (one time, about 2.5 GB), and tries again after each driver update. If it says the driver is too old, update it from nvidia.com/drivers.
+- **AMD and Intel graphics** aren't supported: the Kestrel engine needs an NVIDIA GPU (CUDA). Those PCs run on the CPU.
+- To force it, **Settings → Reinstall runtime** downloads Python and PyTorch again.
+
 ### Kestrel Server itself
 
 | Problem | Fix |

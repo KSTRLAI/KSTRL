@@ -108,21 +108,41 @@ def download(url: str, dest: Path):
                 LOG(f"  {done * 100 // total}% of {total / 1e6:.0f} MB", True)
 
 
-def has_nvidia() -> str | None:
+def nvidia_smi() -> str:
+    """nvidia-smi comes with the NVIDIA driver, but isn't always on PATH: look in its usual Windows folders too."""
+    import shutil
+    found = shutil.which("nvidia-smi")
+    if found:
+        return found
+    if os.name == "nt":
+        for d in (os.environ.get("SystemRoot", r"C:\Windows") + r"\System32", os.environ.get("ProgramFiles", r"C:\Program Files") + r"\NVIDIA Corporation\NVSMI"):
+            if Path(d, "nvidia-smi.exe").exists():
+                return str(Path(d, "nvidia-smi.exe"))
+    return "nvidia-smi"
+
+
+def _smi(field: str) -> str | None:
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
-        name = out.stdout.strip().splitlines()[0] if out.returncode == 0 and out.stdout.strip() else None
-        return name
-    except (OSError, subprocess.SubprocessError):
+        out = subprocess.run([nvidia_smi(), f"--query-gpu={field}", "--format=csv,noheader"], capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
+        return out.stdout.strip().splitlines()[0].strip() if out.returncode == 0 and out.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError, IndexError):
         return None
+
+
+def has_nvidia() -> str | None:
+    return _smi("name")
+
+
+def driver_version() -> str | None:
+    return _smi("driver_version")
 
 
 def gpu_compute() -> float | None:
     """CUDA compute capability of the first NVIDIA GPU (6.1 = GTX 10xx, 7.5 = RTX 20xx, 8.6 = RTX 30xx …)."""
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"], capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
-        return float(out.stdout.strip().splitlines()[0]) if out.returncode == 0 and out.stdout.strip() else None
-    except (OSError, subprocess.SubprocessError, ValueError):
+        v = _smi("compute_cap")
+        return float(v) if v else None
+    except ValueError:
         return None
 
 
@@ -259,6 +279,24 @@ def setup(force: bool = False):
                 MARKER.write_text(json.dumps(state))
             except Exception as e:  # noqa: BLE001 — keep the current runtime; the engine falls back to the CPU
                 say(f"Couldn't repair the GPU runtime right now ({e}). Kestrel Server will use the CPU until it can; it tries again next start.")
+        # A CPU runtime on a PC that has (or now has) an NVIDIA GPU: the card wasn't seen at first setup (no driver yet,
+        # nvidia-smi not found) or no GPU build ran on its driver then. Try the GPU build again, once per driver version.
+        if state.get("torch") == "cpu":
+            gpu = has_nvidia()
+            drv = driver_version() if gpu else None
+            if gpu and state.get("gpu_tried") != f"{gpu}|{drv}":
+                say(f"NVIDIA GPU found: {gpu} (driver {drv or '?'}). Kestrel Server is on the CPU version of PyTorch — getting the GPU version (one time, about 2.5 GB).")
+                try:
+                    state["torch"] = install_torch(gpu, reinstall=True)
+                    state["gpu"], state["cuda_ok"] = gpu, state["torch"] != "cpu"
+                    if state["torch"] == "cpu":
+                        say("Your GPU driver may be too old for PyTorch. Update it from nvidia.com/drivers, then restart Kestrel Server — it tries again after a driver update.")
+                except Exception as e:  # noqa: BLE001 — keep the working CPU runtime
+                    say(f"Couldn't switch to the GPU right now ({e}). Kestrel Server keeps using the CPU and tries again next start.")
+                    MARKER.write_text(json.dumps(state))
+                    return state
+                state["gpu_tried"] = f"{gpu}|{drv}"
+                MARKER.write_text(json.dumps(state))
         return state
     BASE.mkdir(parents=True, exist_ok=True)
     gpu = has_nvidia()
@@ -273,7 +311,8 @@ def setup(force: bool = False):
     except RuntimeError:
         raise RuntimeError("Couldn't install PyTorch. Check your internet connection and run Kestrel Server again.") from None
     pip(*DEPS)
-    state = {"ok": True, "version": VERSION, "torch": used, "gpu": gpu, "cuda_ok": True, "deps": DEPS_VERSION}
+    state = {"ok": True, "version": VERSION, "torch": used, "gpu": gpu, "cuda_ok": True, "deps": DEPS_VERSION,
+             **({"gpu_tried": f"{gpu}|{driver_version()}"} if gpu else {})}
     MARKER.write_text(json.dumps(state))
     say("\nSetup done.\n")
     return state
