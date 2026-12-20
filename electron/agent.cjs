@@ -79,6 +79,13 @@ const WEB_TOOLS = [
   },
 ];
 
+const WEB_NAMES = ['web_search', 'fetch_url'];
+// Kestrel Code gets web tools only when the message asks for something from the web: smaller models otherwise search
+// for code they should just write. Kestrel Bot (a general assistant) always has them, as its access switches allow.
+const WANTS_WEB = /https?:\/\/|\b(search(ing)? (the )?(web|internet|online)|web ?search|look (it |this |that )?up|google|online|on the (web|internet)|internet|website|web ?page|latest|newest|up[- ]to[- ]date|current (version|release)|docs\b|documentation|news|release notes|changelog|what'?s new|find (me )?(a |an |some )?(link|source|article|tutorial)s?)\b/i;
+const urlsIn = (text) => (String(text || '').match(/https?:\/\/[^\s<>"')\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, ''));
+const NUDGE = 'Stop researching: do not search the web or open pages again. Do what I asked now, from what you know: write the complete code (create the files with your tools if a project folder is open; otherwise put the full code in your reply, one fenced code block per file).';
+
 const WRITE_TOOLS = [
   {
     name: 'write_file',
@@ -389,7 +396,13 @@ class AgentManager {
             this.emptySearches.set(chatId, n);
             return { text: n >= 2 ? 'No results again. Stop searching the web and answer from what you know (write the code yourself).' : 'No results. Don\'t repeat the search with small changes; if you know the answer, go ahead without it.', summary: '0 results' };
           }
+          for (const x of results) this.seenUrls?.get(chatId)?.add(x.url);
           return { text: results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}`).join('\n'), summary: `${results.length} results` };
+        }
+        const seen = this.seenUrls?.get(chatId);
+        const want = String(input.url || '').trim();
+        if (!seen || ![...seen].some((u) => u === want || u.replace(/\/$/, '') === want.replace(/\/$/, ''))) {
+          return { text: 'Not opened: only open links from your search results or the user\'s message. Don\'t guess web addresses. If you already know enough, continue without it.', summary: 'not a known link' };
         }
         const page = await web.fetchUrl(input.url);
         return { text: `${page.title ? page.title + '\n' : ''}${page.url}\n\n${page.text}`, summary: page.title || 'fetched' };
@@ -690,10 +703,14 @@ class AgentManager {
     // Kestrel Bot always decides by access switches: an agent's own, a plain chat's (web only by default).
     const access = normalizeAccess(agentOpts?.access || chatAccess) || (BOT ? normalizeAccess({ web: 'on' }) : null);
     this.emptySearches?.delete(chatId); // empty web searches are counted per message
+    if (!this.seenUrls) this.seenUrls = new Map();
+    if (!this.seenUrls.has(chatId)) this.seenUrls.set(chatId, new Set());
+    for (const u of [...urlsIn(text), ...history.flatMap((h) => urlsIn(typeof h.text === 'string' ? h.text : ''))]) this.seenUrls.get(chatId).add(u);
     let tools = toolsFor({ mode, webSetting: s.webAccess, access, plugTools, computerUse });
+    if (!BOT && !WANTS_WEB.test(text)) tools = tools.filter((t) => !WEB_NAMES.includes(t.name));
     // No project folder in Kestrel Code: file and command tools could only fail, so the model writes code in its reply instead.
     if (!BOT && !ws.getRoot()) tools = tools.filter((t) => !['list_files', 'read_file', 'search_files', 'codebase_search', 'write_file', 'edit_file', 'run_command'].includes(t.name));
-    const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    let toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
     const persona = agentOpts ? { name: String(agentOpts.name || 'Agent').slice(0, 60), instructions: String(agentOpts.instructions || '').slice(0, 8000) } : null;
     const system = systemPrompt(model, mode, effort, provider, [...new Set(plugTools.map((t) => t.mcp.serverName))], computerUse, persona, access);
@@ -701,7 +718,7 @@ class AgentManager {
     let turns = 0;
 
     try {
-      var ctx = { client, unsloth, model, effort, mode, system, tools, chatId, runId, provider, window: 0, signal: controller.signal, computerUse };
+      var ctx = { client, unsloth, model, effort, mode, system, tools, chatId, runId, provider, window: 0, signal: controller.signal, computerUse, used: new Set() };
       if (provider === 'unsloth') ctx.modelId = await this.serverModel(model, unsloth, controller.signal);
       ctx.window = chat.window = await this.windowFor(provider, unsloth, ctx.modelId, s.contextWindow);
       while (true) {
@@ -767,10 +784,25 @@ class AgentManager {
           this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Kestrel to continue in smaller steps.' });
           break;
         }
-        if (turn.stop === 'end') break;
+        if (turn.stop === 'end') {
+          // It searched, then stopped without writing anything: tell it once to do the work, with the web tools taken away.
+          const last = chat.messages[chat.messages.length - 1];
+          const said = typeof last?.content === 'string' ? last.content : Array.isArray(last?.content) ? last.content.filter((b) => b.type === 'text').map((b) => b.text).join('') : '';
+          const researched = WEB_NAMES.some((n) => ctx.used.has(n));
+          const worked = ['write_file', 'edit_file', 'run_command'].some((n) => ctx.used.has(n)) || /```/.test(said);
+          if (!BOT && mode === 'build' && researched && !worked && !ctx.nudged) {
+            ctx.nudged = true;
+            ctx.tools = tools = tools.filter((t) => !WEB_NAMES.includes(t.name));
+            toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
+            chat.messages.push({ role: 'user', content: NUDGE });
+            continue;
+          }
+          break;
+        }
 
         const results = [];
         for (const call of turn.calls) {
+          ctx.used.add(call.name);
           const def = toolByName[call.name];
           this.emit(chatId, { type: 'tool_start', runId, toolId: call.id, name: call.name, input: typeof call.input === 'object' ? call.input : {} });
           if (controller.signal.aborted) {
