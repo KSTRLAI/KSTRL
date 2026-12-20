@@ -335,7 +335,12 @@ def attach_console():
 
 def main():
     # Kestrel-Server.exe --background: the full app (server, keys, tunnel, sharing) with no window — for remote or always-on PCs.
-    if len(sys.argv) > 1 and sys.argv[1] in ("--background", "--no-window", "--headless"):
+    # The same after an update restarted a copy that ran with no window (it leaves a flag file for this).
+    flag = BASE / "relaunch-background"
+    relaunched = flag.exists()
+    if relaunched:
+        flag.unlink(missing_ok=True)
+    if relaunched or (len(sys.argv) > 1 and sys.argv[1] in ("--background", "--no-window", "--headless")):
         os.environ["LAUNCH_NO_WINDOW"] = "1"
         import webui
         webui.main(sys.modules[__name__])

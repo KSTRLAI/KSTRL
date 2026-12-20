@@ -192,6 +192,10 @@ def start_server(o: dict):
     public, auth = o.get("public", True) is not False, o.get("auth", True) is not False
     save_cfg(port=port, ctx=ctx, public=public, auth=auth)
     host = "0.0.0.0" if public else "127.0.0.1"
+    for _ in range(40):  # right after an update the previous copy may still be letting go of the port: wait up to 20 s
+        if port_free(host, port):
+            break
+        time.sleep(0.5)
     if not port_free(host, port):
         who = port_owner(port)
         raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Kestrel Server or another AI server. "
@@ -421,12 +425,25 @@ def stop_tunnel():
     publish_address()
 
 
-def stop_server():
+def stop_server(wait=False):
     global STOPPING
+    tunnel, proc = TUNNEL, SERVER_PROC
     stop_tunnel()
-    if SERVER_PROC:
+    if proc:
         STOPPING = True
-        SERVER_PROC.terminate()
+        proc.terminate()
+    if wait:  # until the port and the tunnel are really free (an update starts the new copy right after)
+        for p in (proc, tunnel):
+            if not p:
+                continue
+            try:
+                p.wait(timeout=10)
+            except Exception:  # noqa: BLE001
+                try:
+                    p.kill()
+                    p.wait(timeout=5)
+                except Exception:  # noqa: BLE001
+                    pass
 
 
 def admin(path: str, body: dict | None = None, timeout=900):
@@ -641,14 +658,49 @@ def check_update(manual=False):
     u["self"] = updater.can_self_update()
 
 
-def apply_update():
+UPDATE_EVERY = 6 * 60 * 60
+IDLE_FOR = 10 * 60  # no chat requests for this long counts as idle
+
+
+def server_idle() -> bool:
+    """True when an update can restart Kestrel Server without cutting anyone off."""
+    if S["download"].get("busy") or S["server"].get("starting") or not S["setup"].get("ready"):
+        return False
+    if not S["server"].get("running"):
+        return True
+    refresh_engine()
+    e = S["server"].get("engine") or {}
+    return not e.get("busy") and time.time() - float(e.get("last_request") or 0) > IDLE_FOR
+
+
+def update_loop():
+    """Check now and every 6 hours. With automatic updates on (the default), install as soon as the server is idle."""
+    import updater
+    last = 0.0
+    while True:
+        if time.time() - last > UPDATE_EVERY:
+            check_update()
+            last = time.time()
+        u = S["update"]
+        if u.get("available") and not u.get("busy") and cfg().get("auto_update", True) is not False and updater.can_self_update() \
+                and u.get("failed_version") != u["available"]["version"] and server_idle():
+            ui_log(f"Installing Kestrel Server {u['available']['version']} automatically (the server is idle)")
+            try:
+                apply_update(auto=True)
+            except Exception as e:  # noqa: BLE001
+                u["error"] = f"The automatic update didn't work: {e}"
+        time.sleep(60)
+
+
+def apply_update(auto=False):
     import updater
     u = S["update"]
     rel = u.get("available")
     if not rel:
         raise ApiError("No update available.")
     if not updater.can_self_update():
-        open_external(rel["page"])
+        if not auto:
+            open_external(rel["page"])
         return
     if u["busy"]:
         return
@@ -656,7 +708,10 @@ def apply_update():
 
     def run():
         try:
-            stop_server()
+            # A copy running with no window comes back the same way after the update.
+            if HEADLESS:
+                (B.BASE / "relaunch-background").write_text("1")
+            stop_server(wait=True)
             exe = Path(sys.executable)
             if updater.installed() and rel.get("setup"):  # installed with Kestrel-Server-Setup: run the new installer silently
                 setup = B.BASE / "Kestrel-Server-Setup-update.exe"
@@ -669,7 +724,14 @@ def apply_update():
                 u["status"] = "Restarting…"
                 updater.apply(new)
         except Exception as e:  # noqa: BLE001
-            u.update(busy=False, error=f"The update didn't work: {e}", status="")
+            u.update(busy=False, error=f"The update didn't work: {e}", status="", failed_version=rel["version"])
+            (B.BASE / "relaunch-background").unlink(missing_ok=True)
+            # Bring the server back: an update that didn't work must not leave Kestrel Code with nothing to connect to.
+            if not SERVER_PROC and S["setup"].get("ready"):
+                try:
+                    start_server({k: v for k, v in cfg().items() if k != "model"})
+                except Exception as e2:  # noqa: BLE001
+                    S["server"]["error"] = str(e2)
             return
         time.sleep(0.8)
         shutdown()
@@ -734,7 +796,7 @@ def ui_log(msg: str):
 
 
 def shutdown():
-    stop_server()
+    stop_server(wait=True)
     try:
         if BROWSER and BROWSER.poll() is None:
             BROWSER.terminate()
@@ -940,6 +1002,8 @@ class Handler(BaseHTTPRequestHandler):
                 check_update(True)
             elif path == "/api/update/apply":
                 apply_update()
+            elif path == "/api/update/auto":
+                save_cfg(auto_update=bool(body.get("on")))
             elif path == "/api/reinstall":
                 if SERVER_PROC:
                     raise ApiError("Stop the server first.")
@@ -1041,7 +1105,7 @@ def main(bootstrap_module):
     PORT = srv.server_address[1]
     bg(srv.serve_forever)
     bg(do_setup)
-    bg(check_update)
+    bg(update_loop)
 
     def watch_engine():
         while True:

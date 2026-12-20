@@ -40,6 +40,7 @@ class Manager:
         self.error: str | None = None
         self.loaded_at = 0.0
         self.lock = threading.Lock()
+        self.last_request = 0.0  # when the last chat request arrived (the window updates only when the server is idle)
 
     @staticmethod
     def installed() -> list[str]:
@@ -114,4 +115,6 @@ class Manager:
         m = self.engine.model if self.engine else None
         return {"loaded": self.model_id, "loading": self.loading, "error": self.error, "ctx": self.ctx,
                 "device": str(m.device) if m else None, "dtype": str(m.dtype).replace("torch.", "") if m else None,
-                "note": getattr(m, "note", "") if m else ""}
+                "note": getattr(m, "note", "") if m else "",
+                "busy": bool(self.loading) or bool(self.engine is not None and self.engine.lock.locked()),
+                "last_request": self.last_request}

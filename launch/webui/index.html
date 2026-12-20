@@ -540,6 +540,8 @@ function pageSettings() {
     <div class="card">
       <div class="row"><div class="txt"><div class="t">Kestrel Server ${esc(S.version)}</div><div class="d">${u.available ? `<span class="ok">Kestrel Server ${esc(u.available.version)} is available.</span>` : u.error ? `<span class="err">${esc(u.error)}</span>` : u.checked ? 'You’re on the latest version.' : 'Checking…'}</div></div>
         ${u.available ? `<button class="btn grad" data-act="upd-open">${icon('up', 'sm')} Update</button>` : `<button class="btn" data-act="upd-check">${icon('refresh', 'sm')} Check for updates</button>`}</div>
+      <div class="row"><div class="txt"><div class="t">Install updates automatically</div><div class="d">${u.busy ? esc(u.status || 'Updating…') : 'Checks every 6 hours. A new version installs when nobody has chatted for 10 minutes; the server is back within about a minute.'}</div></div>
+        <button class="toggle ${S.cfg.auto_update !== false ? 'on' : ''}" data-act="upd-auto"></button></div>
       <div class="row"><div class="txt"><div class="t">Runtime</div><div class="d">${st.ready ? `${esc(st.hw)} · PyTorch ${esc(st.torch)}` : esc(st.error || st.progress || 'Setting up…')}</div></div><button class="btn" data-act="reinstall" ${st.ready || st.error ? '' : 'disabled'}>Reinstall runtime</button></div>
       <div class="row"><div class="txt"><div class="t">Files</div><div class="d mono" style="font-size:12.5px">${esc(S.paths.base)}<br>${esc(S.paths.models)}</div></div><button class="btn" data-act="open" data-what="base">Kestrel Server folder</button><button class="btn" data-act="open" data-what="models">Models folder</button></div>
     </div>
@@ -677,6 +679,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'bill-open') { await act(() => api('billing', { open_access: !(S.billing?.open_access !== false) })); poll(); }
   else if (a === 'bill-sk') { const v = $('#bill-sk')?.value.trim() || ''; if (!v) return; await act(() => api('billing', { stripe_secret: v }), 'Saved'); if ($('#bill-sk')) $('#bill-sk').value = ''; poll(); }
   else if (a === 'bill-pack') { const cr = parseInt($('#bill-credits')?.value || '0', 10), pr = Math.round(parseFloat($('#bill-price')?.value || '0') * 100); await act(() => api('billing', { pack_credits: cr, pack_cents: pr }), 'Saved'); poll(); }
+  else if (a === 'upd-auto') { await act(() => api('update/auto', { on: S.cfg.auto_update === false })); poll(); }
   else if (a === 'share-toggle') { await act(() => api('share', { on: !S.cfg.share_on })); poll(); }
   else if (a === 'share-save') { const t = $('#sh-token')?.value.trim() || ''; if (!t) return; await act(() => api('share', { gh_token: t }), 'Saved'); if ($('#sh-token')) $('#sh-token').value = ''; poll(); }
   else if (a === 'share-now') { await act(() => api('share', {})); poll(); }

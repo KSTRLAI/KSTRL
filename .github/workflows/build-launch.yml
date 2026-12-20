@@ -74,3 +74,11 @@ jobs:
           cp launch/dist/Kestrel-Server.exe launch/dist/Launch.exe
           cp launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch-Setup.exe
           gh release upload "$tag" launch/dist/Kestrel-Server.exe launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch.exe launch/dist/Launch-Setup.exe --clobber
+          # The update feed every Kestrel Server reads (a plain download, not the rate-limited GitHub API).
+          # Written last, after the files above are up, so no copy is ever pointed at files that aren't there yet.
+          base="https://github.com/${GITHUB_REPOSITORY}/releases"
+          size=$(stat -c %s launch/dist/Kestrel-Server-Setup.exe 2>/dev/null || stat -f %z launch/dist/Kestrel-Server-Setup.exe)
+          printf '{"version":"%s","exe":"%s","setup":"%s","page":"%s","size":%s}\n' "$v" "$base/download/$tag/Kestrel-Server.exe" "$base/download/$tag/Kestrel-Server-Setup.exe" "$base/tag/$tag" "$size" > latest.json
+          cat latest.json
+          gh release view kestrel-server-latest >/dev/null 2>&1 || gh release create kestrel-server-latest --target "$GITHUB_SHA" --title "Kestrel Server update feed" --notes "Where Kestrel Server looks for updates (latest.json). Not an app release: download Kestrel Server from the newest launch-v release." --prerelease --latest=false
+          gh release upload kestrel-server-latest latest.json --clobber

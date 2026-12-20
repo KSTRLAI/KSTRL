@@ -407,6 +407,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
     # ---- chat completions ----
     @app.post("/v1/chat/completions")
     async def chat(req: Request):
+        manager.last_request = time.time()  # for the window's "update when idle"
         row, e = require_key(req)
         if e:
             return e

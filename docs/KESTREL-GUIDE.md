@@ -152,7 +152,14 @@ That's all. Kestrel Code on the same PC or network now finds it by itself.
 
 ### Updating Kestrel Server
 
-Kestrel Server updates itself from the `launch-v…` releases. You can also download the newest `Kestrel-Server-Setup.exe` and run it over the old install.
+Kestrel Server updates itself (from 0.10.2):
+
+- It checks when it starts and every 6 hours, reading `latest.json` from the **`kestrel-server-latest`** release. Every **Build Kestrel Server** run writes that file last, after the new files are up. If it can't be read, Kestrel Server asks the GitHub API instead.
+- With **Settings → Install updates automatically** on (the default), a new version installs when nobody has chatted for 10 minutes. The server stops cleanly, the new version starts, and the server, tunnel and sharing come back by themselves within about a minute. Kestrel Code reconnects on its own. A copy running with `--background` stays in the background.
+- If an update fails, the server starts again on the old version, and that version isn't retried automatically. Use **Update** in Settings to try again.
+- You can always download the newest `Kestrel-Server-Setup.exe` and run it over the old install.
+
+Copies on 0.10.1 or older still check only when they start: open Kestrel Server, or restart it, and click **Update** once to get to 0.10.2.
 
 ---
 

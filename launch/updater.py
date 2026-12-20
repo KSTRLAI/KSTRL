@@ -21,8 +21,29 @@ def newer(a: str, b: str) -> bool:
     return parse(a) > parse(b)
 
 
+# Every Kestrel Server build writes {version, exe, setup, page} here. It's a plain download (no GitHub API, so no hourly
+# limit of 60 requests per network); the API below is only the fallback.
+FEED = "https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server-latest/latest.json"
+OURS = "https://github.com/KSTRLAI/KSTRL/releases/download/"
+
+
 def latest() -> dict | None:
-    """The newest Kestrel Server release: {version, url, page} (url = the exe download), or None.
+    """The newest Kestrel Server release: {version, url, setup, page} (url = the exe download), or None."""
+    try:
+        req = urllib.request.Request(FEED, headers={"User-Agent": UA["User-Agent"]})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            j = json.load(r)
+        v = str(j.get("version", ""))
+        exe, setup = str(j.get("exe", "")), str(j.get("setup", ""))
+        if v and parse(v) > (0,) and exe.startswith(OURS) and (not setup or setup.startswith(OURS)):
+            return {"version": v, "url": exe, "setup": setup or None, "page": str(j.get("page") or PAGE), "size": int(j.get("size") or 0)}
+    except Exception:  # noqa: BLE001 — no feed yet, or unreachable: ask the API instead
+        pass
+    return latest_api()
+
+
+def latest_api() -> dict | None:
+    """The newest release found through the GitHub API (limited to 60 requests an hour per network).
     Releases from 0.10 on name their files Kestrel-Server*.exe; older ones Launch*.exe."""
     req = urllib.request.Request(API, headers=UA)
     with urllib.request.urlopen(req, timeout=20) as r:
