@@ -1,2 +1,2 @@
 """Command Server: a local AI runner with its own inference engine (the Command engine)."""
-__version__ = "0.11.1"
+__version__ = "0.11.2"
