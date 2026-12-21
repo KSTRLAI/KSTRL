@@ -1,8 +1,8 @@
 {
   "name": "kstrl",
   "productName": "Command",
-  "version": "2.11.5",
-  "botVersion": "1.1.5",
+  "version": "2.12.0",
+  "botVersion": "1.2.0",
   "description": "Command — the AI coding environment powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
