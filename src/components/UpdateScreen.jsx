@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import CommandMark from './CommandMark.jsx';
 import { X, ExternalLink } from 'lucide-react';
 
 const api = window.kstrl;
@@ -36,7 +37,7 @@ export default function UpdateScreen({ update, onLater, onTried }) {
       {!busy && <button className="up-close" title="Later (Esc)" onClick={onLater}><X size={18} /></button>}
       <div className="up-stage">
         <div className="up-logo">
-          <video ref={vid} src="./update-anim.webm" autoPlay loop muted playsInline />
+          <CommandMark size={120} spin={busy} />
         </div>
         <h1>{title}</h1>
         <p>{sub}</p>

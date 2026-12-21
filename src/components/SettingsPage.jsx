@@ -3,7 +3,8 @@ import { Select as UiSelect, confirmAsk } from './ui.jsx';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
-  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2, Copy } from 'lucide-react';
+  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2, Copy, MoreHorizontal, RefreshCw } from 'lucide-react';
+import { Popover } from './ChatView.jsx';
 import { BOT, APP_NAME } from '../lib/flavor.js';
 
 const api = window.kstrl;
@@ -203,9 +204,9 @@ function KeyProvider({ settings, onChange, field, hasKey, label, placeholder, ge
   );
 }
 
-function KstrlServer({ settings, onChange, onLogin, models }) {
+function KstrlServer({ settings, onChange, onLogin, models, startOpen = false }) {
   const [test, setTest] = useState(null);
-  const [adv, setAdv] = useState(false);
+  const [adv, setAdv] = useState(startOpen);
   const [url, setUrl] = useState(settings.unslothURL || '');
   const [key, setKey] = useState('');
   const [finding, setFinding] = useState(false);
@@ -252,6 +253,95 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
         </>
       )}
     </>
+  );
+}
+
+// Model Providers & Gateways: Command (built in, connects by itself) and other AIs with your own key.
+const PROVIDERS = [
+  { id: 'openai', name: 'OpenAI', field: 'openaiKey', has: 'hasOpenaiKey', placeholder: 'sk-…', url: 'https://platform.openai.com/api-keys' },
+  { id: 'grok', name: 'xAI', field: 'grokKey', has: 'hasGrokKey', placeholder: 'xai-…', url: 'https://console.x.ai' },
+  { id: 'anthropic', name: 'Anthropic', field: 'apiKey', has: 'hasApiKey', placeholder: 'sk-ant-…', url: 'https://console.anthropic.com/settings/keys' },
+];
+const ProvIcon = ({ id }) => id === 'unsloth' ? <span className="prov-ic cmd"><CommandMarkSm /></span> : <span className="prov-ic">{{ openai: 'O', grok: 'x', anthropic: 'A' }[id]}</span>;
+function CommandMarkSm() { return <svg width="16" height="16" viewBox="0 0 100 100"><path d="M38 30V70M62 30V70M30 38H70M30 62H70M38 30A8 8 0 1 0 30 38M62 30A8 8 0 1 1 70 38M38 70A8 8 0 1 1 30 62M62 70A8 8 0 1 0 70 62" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" transform="translate(50 50) scale(1.12) translate(-50 -50)" /></svg>; }
+
+function ProvidersPanel({ settings, onChange, onLogin, info }) {
+  const [menu, setMenu] = useState(null);   // { id, anchor }
+  const [add, setAdd] = useState(null);     // anchor of the Add menu
+  const [keyFor, setKeyFor] = useState(null); // provider being added
+  const [key, setKey] = useState('');
+  const [own, setOwn] = useState(false);    // "Use your own Command Server"
+  const [busy, setBusy] = useState('');
+  const inUse = ['openai', 'grok', 'anthropic'].includes(settings.provider) ? settings.provider : 'unsloth';
+  const added = PROVIDERS.filter((p) => settings[p.has]);
+  const rows = [{ id: 'unsloth', name: 'Command', sub: 'Built-in provider', connected: !!settings.configured || inUse !== 'unsloth' }, ...added.map((p) => {
+    const got = settings.providerModels?.[p.id];
+    return { id: p.id, name: p.name, sub: got?.list?.length ? `${got.list.length} models · your API key` : 'Your API key', connected: true };
+  })];
+  const saveKey = async () => {
+    if (!key.trim()) return;
+    setBusy('save');
+    await onChange({ [keyFor.field]: key.trim(), provider: keyFor.id });
+    setBusy(''); setKey(''); setKeyFor(null);
+  };
+  return (
+    <div className="prov">
+      <div className="prov-head">
+        <h2>Model Providers &amp; Gateways</h2>
+        <p>Connect Command to a model provider or gateway. Command's own models need nothing set up. <button className="link" onClick={() => api.shell.openExternal(SITE)}>Learn more</button></p>
+      </div>
+      <div className="prov-list-h"><span>Provider &amp; Gateway</span><button className="btn light sm prov-add" onClick={(e) => setAdd(e.currentTarget)}>Add</button></div>
+      {rows.map((r) => (
+        <div key={r.id} className={'prov-row' + (inUse === r.id ? ' inuse' : '')}>
+          <ProvIcon id={r.id} />
+          <div className="txt"><div className="t">{r.name}{inUse === r.id && <span className="prov-tag">In use</span>}</div><div className="d">{r.sub}</div></div>
+          <span className={'prov-status' + (r.connected ? ' on' : '')}><i />{r.connected ? 'Connected' : 'Connecting…'}</span>
+          <button className="cx-ib" title="More" onClick={(e) => setMenu({ id: r.id, anchor: e.currentTarget })}><MoreHorizontal size={16} /></button>
+        </div>
+      ))}
+      {own && <div className="set-card" style={{ marginTop: 16 }}><KstrlServer settings={settings} onChange={onChange} onLogin={onLogin} models={info?.models || []} startOpen /></div>}
+
+      {menu && (
+        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={220} below align="right">
+          <div className="acct-menu">
+            {inUse !== menu.id && <button className="acct-item" onClick={() => { setMenu(null); onChange({ provider: menu.id }); }}><CircleCheck size={15} /><span>Use this provider</span></button>}
+            {menu.id === 'unsloth'
+              ? <button className="acct-item" onClick={() => { setMenu(null); setOwn((v) => !v); }}><Server size={15} /><span>{own ? 'Hide' : 'Use your own Command Server'}</span></button>
+              : <>
+                <button className="acct-item" disabled={!!busy} onClick={async () => { setMenu(null); setBusy('reload'); await api.models.refresh(menu.id); setBusy(''); }}><RefreshCw size={15} /><span>Reload models</span></button>
+                <button className="acct-item" onClick={() => { setMenu(null); setKeyFor(PROVIDERS.find((p) => p.id === menu.id)); }}><KeyRound size={15} /><span>Replace API key</span></button>
+                <div className="acct-sep" />
+                <button className="acct-item danger" onClick={async () => {
+                  const p = PROVIDERS.find((x) => x.id === menu.id); setMenu(null);
+                  if (await confirmAsk('Its models disappear from the model menu. You can add it again any time.', { title: `Remove ${p.name}?`, ok: 'Remove', danger: true }))
+                    onChange({ [p.field]: '', ...(inUse === p.id ? { provider: 'unsloth' } : {}) });
+                }}><Trash2 size={15} /><span>Remove</span></button>
+              </>}
+          </div>
+        </Popover>
+      )}
+      {add && (
+        <Popover anchor={add} onClose={() => setAdd(null)} width={240} below align="right">
+          <div className="acct-menu">
+            {PROVIDERS.map((p) => (
+              <button key={p.id} className="acct-item" onClick={() => { setAdd(null); setKey(''); setKeyFor(p); }}><ProvIcon id={p.id} /><span>{p.name}{settings[p.has] ? ' (added)' : ''}</span></button>
+            ))}
+            <div className="acct-sep" />
+            <button className="acct-item" onClick={() => { setAdd(null); setOwn(true); }}><Server size={15} /><span>Your own Command Server</span></button>
+          </div>
+        </Popover>
+      )}
+      {keyFor && (
+        <div className="ui-confirm-back" onMouseDown={(e) => e.target === e.currentTarget && setKeyFor(null)}>
+          <div className="ui-confirm">
+            <h3>Add {keyFor.name}</h3>
+            <p>Paste your {keyFor.name} API key. Get one at <button className="link" onClick={() => api.shell.openExternal(keyFor.url)}>{keyFor.url.replace('https://', '')}</button>. It's stored encrypted on this computer, and its models show up in the model menu.</p>
+            <input className="input" type="password" autoFocus placeholder={keyFor.placeholder} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveKey(); if (e.key === 'Escape') setKeyFor(null); }} style={{ marginBottom: 16 }} />
+            <div className="row"><button className="btn" onClick={() => setKeyFor(null)}>Cancel</button><button className="btn light" disabled={!key.trim() || !!busy} onClick={saveKey}>{busy === 'save' ? <Loader2 size={13} className="spin" /> : null} Add and use</button></div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -366,13 +456,13 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       { t: 'Context Window', d: 'When a chat gets too long, Command compacts it — trims old tool output and summarises earlier work — so every request fits. Auto uses the model server’s own limit; a smaller size saves usage', c: <Select value={String(settings.contextWindow ?? -1)} options={[['-1', 'Auto'], ['8000', '8k'], ['12000', '12k'], ['16000', '16k'], ['32000', '32k'], ['64000', '64k'], ['128000', '128k']]} onChange={(v) => set('contextWindow')(Number(v))} /> },
     ] },
 
-    { tab: 'models', title: 'Model Picker', rows: pickable.map((m) => {
+    { tab: 'models', title: null, custom: 'server', rows: [{ t: 'Model providers gateways AI provider Command Server OpenAI API key Grok xAI Anthropic models connection', d: '' }] },
+    { tab: 'models', title: 'Command models', rows: pickable.map((m) => {
       const I = TAG_ICON[m.tag] || Sparkles;
       const on = enabled.includes(m.id);
       return { t: m.name, d: m.description, icon: <I size={14} />, c: <Toggle on={on} onChange={(v) => { const next = v ? [...new Set([...enabled, m.id])] : enabled.filter((x) => x !== m.id); if (next.length) onChange({ enabledModels: next }); }} /> };
     }) },
     { tab: 'api', title: null, custom: 'api', rows: [{ t: 'API keys balance buy usage developers external apps', d: '' }] },
-    { tab: 'models', title: 'AI provider', custom: 'server', rows: [{ t: 'AI provider Command Server OpenAI API key Grok xAI Anthropic models connection', d: '' }] },
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
   ];
@@ -380,7 +470,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   const BOT_HIDE = new Set(['Command line', 'Code Intelligence']);
   // Another AI in use: its own models are picked in the chat box, so the Colossus list steps aside.
   const otherAI = settings.provider && settings.provider !== 'unsloth';
-  const shownSections = otherAI ? allSections.filter((x) => x.title !== 'Model Picker') : allSections;
+  const shownSections = otherAI ? allSections.filter((x) => x.title !== 'Command models') : allSections;
   const sections = BOT
     ? shownSections.filter((x) => x.tab !== 'intel' && !BOT_HIDE.has(x.title)).map((x) => ({ ...x, rows: (x.rows || []).filter((r) => !/^(Reopen last project|Default Mode)$/.test(r.t)).map((r) => ({ ...r, d: typeof r.d === 'string' ? r.d.replaceAll('Command', APP_NAME) : r.d })) }))
     : shownSections;
@@ -395,7 +485,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
 
   const renderCustom = (s) => {
     if (s.custom === 'api') return <ApiSettings settings={settings} onLogin={onLogin} />;
-    if (s.custom === 'server') return <ServerSettings info={info} settings={settings} onChange={onChange} onLogin={onLogin} />;
+    if (s.custom === 'server') return <ProvidersPanel info={info} settings={settings} onChange={onChange} onLogin={onLogin} />;
     if (s.custom === 'plan') return (
       <div className="plan-grid">
         <div className="set-card plan">
@@ -458,6 +548,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
   return (
     <div className="settings-page">
       <aside className="set-nav">
+        {onBack && <button className="set-back" onClick={onBack}><ArrowLeft size={15} /> Back to app</button>}
         <div className="set-search">
           <Search size={14} />
           <input placeholder="Search Settings" value={q} onChange={(e) => setQ(e.target.value)} />

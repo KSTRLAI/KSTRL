@@ -242,10 +242,10 @@ async function run(name, input) {
   switch (name) {
     case 'computer_screenshot': { const s = await screenshot(); return { text: `Screenshot ${s.width}×${s.height}.`, image: s }; }
     case 'computer_wait': await sleep(Math.max(0.2, Math.min(30, Number(input.seconds) || 1)) * 1000); return { text: 'Waited.' };
-    case 'computer_click': await click(input.x, input.y, input.button, input.clicks); break;
-    case 'computer_move': await move(input.x, input.y); break;
-    case 'computer_drag': await drag(input.from_x, input.from_y, input.to_x, input.to_y); break;
-    case 'computer_scroll': await scroll(input.x, input.y, input.direction, input.amount); break;
+    case 'computer_click': { const mine = screen.getCursorScreenPoint(); await glide(input.x, input.y, true); await click(input.x, input.y, input.button, input.clicks); await sleep(60); await restoreMouse(mine); break; }
+    case 'computer_move': await glide(input.x, input.y); await move(input.x, input.y); break; // hovering needs the real mouse to stay
+    case 'computer_drag': { const mine = screen.getCursorScreenPoint(); await glide(input.from_x, input.from_y); await drag(input.from_x, input.from_y, input.to_x, input.to_y); await glide(input.to_x, input.to_y); await restoreMouse(mine); break; }
+    case 'computer_scroll': { const mine = screen.getCursorScreenPoint(); await glide(input.x, input.y); await scroll(input.x, input.y, input.direction, input.amount); await restoreMouse(mine); break; }
     case 'computer_type': await type(input.text); break;
     case 'computer_key': await key(input.keys); break;
     case 'computer_open': { const m = await open(input.target); await sleep(1500); const s = await screenshot().catch(() => null); return { text: m, image: s || undefined }; }
@@ -270,6 +270,53 @@ function describe(name, i) {
     case 'computer_screenshot': return 'Take a screenshot';
     default: return name;
   }
+}
+
+// ---------- Command's own cursor ----------
+// A transparent, click-through window over the main screen shows Command's glass cursor gliding to each spot before it
+// acts, with a ripple on clicks. It's kept out of screenshots (content protection), so the model never sees it.
+// After a click, drag or scroll, the real mouse goes back to where the user left it, so it feels like a second mouse.
+let ghost = null;
+const CURSOR_SVG = `<svg width="34" height="34" viewBox="0 0 64 64"><defs><linearGradient id="f" x1=".15" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#f3f1f7"/><stop offset="1" stop-color="#d9d4e4"/></linearGradient><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c7b8ff"/><stop offset=".45" stop-color="#ff9ad5"/><stop offset=".75" stop-color="#ffd9a8"/><stop offset="1" stop-color="#a99bff"/></linearGradient><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#000" flood-opacity=".38"/></filter></defs><g filter="url(#s)"><path d="M13 7 L55 33 Q58 35 54.6 36.2 L36 39.5 Q34 40 33.2 41.8 L24.4 58 Q22.6 61 21.7 57.6 L11 10.6 Q10.4 6.4 13 7 Z" fill="url(#f)" stroke="url(#r)" stroke-width="3.2" stroke-linejoin="round"/><path d="M16.5 13.5 L23.8 45.5" stroke="#fff" stroke-opacity=".9" stroke-width="2" stroke-linecap="round"/></g></svg>`;
+function showGhost() {
+  if (ghost && !ghost.isDestroyed()) return;
+  const d = screen.getPrimaryDisplay();
+  ghost = new BrowserWindow({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, frame: false, transparent: true, backgroundColor: '#00000000',
+    resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, enableLargerThanScreen: true,
+    webPreferences: { contextIsolation: true, sandbox: true } });
+  ghost.setAlwaysOnTop(true, 'screen-saver');
+  ghost.setIgnoreMouseEvents(true);
+  try { ghost.setContentProtection(true); } catch {}
+  try { ghost.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+  const html = `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent;overflow:hidden}
+    #c{position:fixed;left:0;top:0;transform:translate(${Math.round(d.size.width / 2)}px,${Math.round(d.size.height / 2)}px);transition:transform .38s cubic-bezier(.22,.8,.24,1),opacity .2s;opacity:0;will-change:transform}
+    #c svg{position:absolute;left:-11px;top:-6px}
+    .rip{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid rgba(255,154,213,.9);animation:r .55s ease-out forwards;pointer-events:none}
+    @keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}</style>
+    <div id="c">${CURSOR_SVG}</div>
+    <script>const c=document.getElementById('c');function go(x,y,click){c.style.opacity=1;c.style.transform='translate('+x+'px,'+y+'px)';
+    if(click)setTimeout(()=>{const r=document.createElement('div');r.className='rip';r.style.left=x+'px';r.style.top=y+'px';document.body.appendChild(r);setTimeout(()=>r.remove(),600)},380)}</script>`;
+  ghost.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  ghost.once('ready-to-show', () => ghost?.showInactive());
+}
+function hideGhost() { if (ghost && !ghost.isDestroyed()) ghost.destroy(); ghost = null; }
+// Glide Command's cursor to a screenshot point (and ripple on a click), then give the animation a moment.
+async function glide(x, y, click = false) {
+  if (!ghost || ghost.isDestroyed() || !last) return;
+  const d = screen.getPrimaryDisplay();
+  const gx = Math.round((Number(x) / last.w) * d.size.width), gy = Math.round((Number(y) / last.h) * d.size.height);
+  await ghost.webContents.executeJavaScript(`go(${gx},${gy},${click ? 'true' : 'false'})`).catch(() => {});
+  await sleep(click ? 420 : 380);
+}
+// Put the real mouse back where the user left it.
+async function restoreMouse(p) {
+  if (!p) return;
+  try {
+    const sf = screen.getPrimaryDisplay().scaleFactor || 1;
+    if (process.platform === 'win32') await win({ op: 'move', x: Math.round(p.x * sf), y: Math.round(p.y * sf) });
+    else if (process.platform === 'darwin') await macMouse([[5, p.x, p.y]]);
+    else await xdo('mousemove', Math.round(p.x * sf), Math.round(p.y * sf));
+  } catch {}
 }
 
 // ---------- the "agent is using your computer" bar ----------
@@ -299,13 +346,13 @@ function startSession(agentName, onStop) {
   const html = `<!doctype html><meta charset="utf-8"><style>
     html,body{margin:0;background:transparent;font:13px system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden;-webkit-user-select:none}
     .b{display:flex;align-items:center;gap:10px;height:40px;margin:4px;padding:0 6px 0 14px;border-radius:12px;background:#1d1d1d;border:1px solid #333;color:#eee;-webkit-app-region:drag;box-shadow:0 8px 24px rgba(0,0,0,.45)}
-    .d{width:8px;height:8px;border-radius:50%;background:#3b82f6;box-shadow:0 0 0 0 rgba(59,130,246,.7);animation:p 1.6s infinite}
-    @keyframes p{70%{box-shadow:0 0 0 8px rgba(59,130,246,0)}100%{box-shadow:0 0 0 0 rgba(59,130,246,0)}}
+    .d{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 0 rgba(255,255,255,.7);animation:p 1.6s infinite}
+    @keyframes p{70%{box-shadow:0 0 0 8px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
     .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.k{color:#8a8a8a;font-size:11.5px}
     button{-webkit-app-region:no-drag;height:30px;padding:0 14px;border-radius:8px;border:0;background:#c0392b;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer}button:hover{background:#d64535}
     .a{display:none;margin:0 4px 4px;padding:10px 12px;border-radius:12px;background:#1d1d1d;border:1px solid #333;color:#eee}
     .a.on{display:block}.q{color:#9a9a9a;font-size:12px;margin-bottom:4px}.w{font-size:13.5px;line-height:1.4;max-height:58px;overflow:hidden;word-break:break-word}
-    .r{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}.r button{background:#2c2c2c;font-weight:500}.r button.y{background:linear-gradient(160deg,#3868f0,#1b4bd2 52%,#0c37a3)}
+    .r{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}.r button{background:#2c2c2c;font-weight:500}.r button.y{background:#f2f2f2;color:#111}
   </style><div class="b"><span class="d"></span><span class="t">${String(agentName).replace(/[<>&"]/g, '')} is using your computer</span><span class="k">${process.platform === 'darwin' ? '⌘⌥Esc' : 'Ctrl+Alt+Esc'}</span><button onclick="document.title='stop-'+Date.now()">Stop</button></div>
   <div class="a" id="a"><div class="q">Allow this action?</div><div class="w" id="w"></div><div class="r"><button onclick="answer('deny')">Deny</button><button class="y" onclick="answer('allow')">Allow</button></div></div>
   <script>let n=0;function ask(t){document.getElementById('w').textContent=t;document.getElementById('a').classList.add('on')}
@@ -319,6 +366,7 @@ function startSession(agentName, onStop) {
     if (m && pendingAsk) { const p = pendingAsk; pendingAsk = null; bar?.setSize(430, 48); p(m[1] === 'allow'); }
   });
   bar.once('ready-to-show', () => bar?.showInactive());
+  showGhost();
   try { globalShortcut.register('CommandOrControl+Alt+Escape', onStop); } catch {}
 }
 function endSession() {
@@ -326,6 +374,7 @@ function endSession() {
   try { globalShortcut.unregister('CommandOrControl+Alt+Escape'); } catch {}
   if (bar && !bar.isDestroyed()) bar.destroy();
   bar = null;
+  hideGhost();
   for (const w of hidden) if (!w.isDestroyed()) w.restore();
   hidden = [];
   last = null;

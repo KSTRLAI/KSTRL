@@ -271,6 +271,16 @@ Test with `sk_test_…` and Stripe's test card `4242 4242 4242 4242` first.
   - If macOS says it can't be opened, right-click the app → **Open** → **Open**.
   - If that doesn't work, go to **System Settings → Privacy & Security → Open Anyway**.
 
+### What's where (from 2.12)
+
+- **Sidebar:** the Command menu (Settings, model providers, Get MAX, updates, log out), the bell (finished chats and updates), search, then **New chat**, **Library** (every file Command made or changed), **Plugins**, **More** (agent team, Pilot, IDE window, Settings), **Projects** and **Recents**. A **Getting started** card sits at the bottom until it's done; your name, with the **Update** button when there's a new version, is below it.
+- **Top bar:** sidebar toggle, back and forward. Top right of the work area: the IDE window and **Get MAX**, which opens the plans page (Free and MAX; **See all plans** adds pay-as-you-go API).
+- **Composer:** *This computer* and *Choose project* above it; **Ask first / Approve for me** decides whether Command asks before running commands.
+- **Agent team** (More → Agent team): pixel characters you pick a body, face, colour and moves for; each agent has its own instructions, schedule and access.
+- **Pilot** (More → Pilot): Command uses your computer with its own glass cursor. Choose *Ask before each action* or *Work on its own until done*; stop it with the bar's Stop button or Ctrl+Alt+Esc (⌘⌥Esc on a Mac). After each click your own mouse goes back where you left it. On Linux it needs `xdotool`.
+- **Settings → Models → Model Providers & Gateways:** Command (built in) and any OpenAI, xAI or Anthropic key you add; *Add*, then the ··· menu to use, reload, replace or remove one.
+- **Logo:** `brand/command-logo.svg|png` (black), `brand/command-mark-white.*` and `brand/command-mark-black.*` (transparent).
+
 ### Using it
 
 - **Home:** the cog logo, a greeting with the username that changes with every new chat, and the composer.

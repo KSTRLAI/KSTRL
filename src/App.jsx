@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmAsk, ConfirmHost } from './components/ui.jsx';
-import { Code2, Settings2, Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, ArrowUpRight, Ellipsis, PanelRight, Plus, PanelBottom, MessageSquare } from 'lucide-react';
+import { Code2, Settings2, Files, Search, Bot, Settings as SettingsIcon, TerminalSquare, GitBranch, Sparkles, CircleCheck, CircleAlert, PanelLeft, ArrowLeft, ArrowRight, ArrowUpRight, Ellipsis, PanelRight, Plus, PanelBottom, MessageSquare, Crown } from 'lucide-react';
 import TitleBar from './components/TitleBar.jsx';
 import Explorer from './components/Explorer.jsx';
 import SearchPanel from './components/SearchPanel.jsx';
@@ -10,6 +10,8 @@ import ChatView, { Popover, MODES, nextMode } from './components/ChatView.jsx';
 import HomeSidebar, { SideFooter, Rail } from './components/HomeSidebar.jsx';
 import Palette from './components/Palette.jsx';
 import { DiffModal, InputDialog, AuthScreen, UsernameScreen } from './components/Modals.jsx';
+import { LibraryPage, MorePage, PlansPage } from './components/Pages.jsx';
+import PilotPage from './components/Pilot.jsx';
 import IdeWelcome from './components/IdeWelcome.jsx';
 import GitPanel from './components/GitPanel.jsx';
 import UpdateScreen from './components/UpdateScreen.jsx';
@@ -23,7 +25,6 @@ import { setAutocomplete } from './lib/autocomplete.js';
 import { useChats, chats as store, activeChat, getState as getChatState } from './lib/chatStore.js';
 import { BOT, APP_NAME, accessOf } from './lib/flavor.js';
 const useChatsSnapshot = getChatState;
-const NO_AUTOMATIONS = { automations: [] };
 
 // Short two-note chime (no audio files needed).
 function chime(attention) {
@@ -304,9 +305,9 @@ export default function App() {
     if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('automations'); }
     else toast(`${a.name} started its scheduled run`);
   }, [workspace, info, toast, updateSettings, ensureAgentProject]);
-  useAutomationScheduler(BOT ? settings : NO_AUTOMATIONS, runAutomation); // Agents live in Command Bot; in Command they're switched off (settings.automations is kept)
+  useAutomationScheduler(settings, runAutomation); // the personal agent team, in Command and Command Bot
   // Leaving the Agents page: the home chat shouldn't keep showing an agent's conversation.
-  useEffect(() => { if (homePage !== 'automations' && activeChat(getChatState())?.agentId) store.newChat(workspace?.root ?? null); }, [homePage]); // eslint-disable-line // only the home window runs automations
+  useEffect(() => { if (!['automations', 'pilot'].includes(homePage) && activeChat(getChatState())?.agentId) store.newChat(workspace?.root ?? null); }, [homePage]); // eslint-disable-line // only the home window runs automations
 
   const openCustomize = useCallback(() => { if (IDE) { api.windows.focusHome({ type: 'customize' }); return; } setSettingsOpen(null); setHomePage('customize'); }, []);
 
@@ -456,11 +457,10 @@ export default function App() {
   const upgradeVisible = settings.usageToday?.plan !== 'max';
   // The icon rail stays on screen in the home window, Settings included. Its sliders button is the one way into Settings.
   const leaveSettings = (fn) => (...a) => { setSettingsOpen(null); fn?.(...a); };
-  const rail = (
-    <Rail homePage={settingsOpen ? null : homePage} settingsOpen={!!settingsOpen} sideOpen={homeSide} onToggleSide={() => setHomeSide(true)}
-      onNewChat={leaveSettings(newChat)} onChats={leaveSettings(() => setHomePage('chat'))} onSearch={() => setPalette('files')} onCustomize={leaveSettings(openCustomize)}
-      onSettings={() => setSettingsOpen((v) => (v ? null : 'general'))} onAgents={leaveSettings(() => setHomePage('automations'))} />
-  );
+  // Pages reached from the sidebar (and the brand menu): Library, Plugins, More (agents, Pilot…), plans, model providers.
+  const go = (page) => () => { setSettingsOpen(null); setHomePage(page); };
+  const sideNav = { onLibrary: go('library'), onMore: go('more'), onPlans: go('plans'), onPilot: go('pilot'), onAgents: go('automations'), onProviders: () => setSettingsOpen('models') };
+  const hist = { back: store.canBack(chatState), fwd: store.canForward(chatState) };
 
   return (
     <div className={'app' + (IDE ? ' ide-window' : '') + (settings.reduceTransparency ? ' reduce-transparency' : '')}>
@@ -482,19 +482,22 @@ export default function App() {
           </>}
         />
       ) : (
-        <TitleBar title={!settingsOpen && homePage === 'chat' && activeChat(chatState).items.length > 0 ? activeChat(chatState).title : null} />
+        <TitleBar title={!settingsOpen && homePage === 'chat' && activeChat(chatState).items.length > 0 ? activeChat(chatState).title : null}
+          left={<>
+            <button className="icon-btn" title={`${homeSide ? 'Hide' : 'Show'} sidebar (Ctrl+B)`} onClick={() => setHomeSide((v) => !v)}><PanelLeft size={16} /></button>
+            <button className="icon-btn" title="Back" disabled={!hist.back} onClick={() => { setSettingsOpen(null); setHomePage('chat'); store.back(); }}><ArrowLeft size={16} /></button>
+            <button className="icon-btn" title="Forward" disabled={!hist.fwd} onClick={() => { setSettingsOpen(null); setHomePage('chat'); store.forward(); }}><ArrowRight size={16} /></button>
+          </>} />
       )}
 
       {settingsOpen ? (
         <div className="body">
-          {!IDE && rail}
           <SettingsPage info={info} settings={settings} onChange={updateSettings} onBack={() => setSettingsOpen(null)} initialTab={settingsOpen} commands={commands} onLogin={connectApi} onProjectRules={editProjectRules} onCustomize={openCustomize}
-            footer={<SideFooter settings={settings} workspace={workspace} onServer={connectApi} onOpenFolder={() => pickFolder()} onNewChat={newChat} update={update} onUpdate={() => { setUpdateDismissed(null); setUpdateTried(true); api.update.download(); }} onSettings={() => setSettingsOpen('general')} onLogin={connectApi} onToast={toast} onShortcuts={() => setSettingsOpen('keys')} onCheckUpdate={checkUpdate} onAgents={() => { setSettingsOpen(null); setHomePage('automations'); }} />} />
+            footer={<SideFooter settings={settings} workspace={workspace} onServer={connectApi} onOpenFolder={() => pickFolder()} onNewChat={newChat} update={update} onUpdate={() => { setUpdateDismissed(null); setUpdateTried(true); api.update.download(); }} onSettings={() => setSettingsOpen('general')} onLogin={connectApi} onToast={toast} onShortcuts={() => setSettingsOpen('keys')} onCheckUpdate={checkUpdate} {...sideNav} />} />
         </div>
       ) : isHome ? (
         <div className="body">
-          {rail}
-          {homeSide && !(BOT && homePage === 'automations') && ( /* Command Bot's Agents page has its own list */
+          {homeSide && ( /* the sidebar stays on every page: it's how you get around */
             <>
               <HomeSidebar
                 settings={settings}
@@ -520,13 +523,28 @@ export default function App() {
                 onSettingsChange={updateSettings}
                 onCloseProject={closeFolder}
                 onCollapse={() => setHomeSide(false)}
-                onAgents={() => setHomePage('automations')}
+                {...sideNav}
               />
               <div className={'resizer' + (dragHome ? ' dragging' : '')} onMouseDown={startHome} />
             </>
           )}
           <main className="home-main">
-            {homePage === 'automations'
+            {/* Top right of the work area: Get MAX (and the IDE window in Command). */}
+            {!['plans', 'automations'].includes(homePage) && (
+              <div className="cx-topright">
+                {!BOT && <button className="cx-ib" title="Open the IDE window (Ctrl+E)" onClick={() => goIde()}><PanelRight size={16} /></button>}
+                {settings.usageToday?.plan !== 'max' && <button className="cx-getmax" onClick={go('plans')}><Crown size={14} /> Get MAX</button>}
+              </div>
+            )}
+            {homePage === 'library'
+              ? <LibraryPage settings={settings} onOpenChat={(id) => { store.setActive(id); setHomePage('chat'); }} />
+              : homePage === 'more'
+              ? <MorePage onOpen={(p) => (p === 'settings' ? setSettingsOpen('general') : p === 'ide' ? goIde() : setHomePage(p))} />
+              : homePage === 'plans'
+              ? <PlansPage settings={settings} onUpgrade={() => setSettingsOpen('plan')} onApi={() => setSettingsOpen('api')} onBack={go('chat')} />
+              : homePage === 'pilot'
+              ? <PilotPage settings={settings} onChange={updateSettings} chatProps={chatProps} />
+              : homePage === 'automations'
               ? <AutomationsPage info={info} settings={settings} workspace={workspace} onChange={updateSettings} onRun={runAutomation} chatProps={chatProps} beforeSend={ensureAgentProject} onToast={toast} onPickFolder={() => pickFolder({ title: 'Choose a folder this agent can use', button: 'Use This Folder' })} />
               : homePage === 'customize'
               ? <Customize settings={settings} onChange={updateSettings} workspace={workspace} onProjectRules={editProjectRules} onToast={toast} onUseSkill={(sk) => { setHomePage('chat'); store.newChat(workspace?.root ?? null); setTimeout(() => homeChatRef.current?.setInput(`Use the ${sk.name} skill to `), 60); }} />

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { fmtKbd, mod } from '../lib/keys.js';
 import { SquarePen, Search, Blocks, Bot, ArrowUpCircle, Folder, FolderOpen, FolderPlus, ListFilter, MessageSquare, Loader2, X, Settings as SettingsIcon, Server, Check, ChevronRight, ChevronDown, Square, Sparkles } from 'lucide-react';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
-import { PanelLeft, MessagesSquare, Cable, Settings2 } from 'lucide-react';
+import { PanelLeft, MessagesSquare, Cable, Settings2, Bell, Library, LayoutGrid, Crown, Layers, CircleCheck, Circle as CircleIcon } from 'lucide-react';
 import { Popover } from './ChatView.jsx';
 import Avatar from './Avatar.jsx';
 import { BookOpen, Keyboard, TriangleAlert, MessageCircle, LogOut, UserPlus, LogIn, RefreshCw, Power, MoreHorizontal, Pencil, Trash2, FolderX, Plus } from 'lucide-react';
@@ -36,6 +36,8 @@ export default function HomeSidebar(props) {
   const [renaming, setRenaming] = useState(null); // root being renamed
   const [addMenu, setAddMenu] = useState(null);
   const [chatMenu, setChatMenu] = useState(null); // { id, anchor } — a conversation's ··· menu
+  const [appMenu, setAppMenu] = useState(null);   // the brand's menu (Settings, plans, updates…)
+  const [bell, setBell] = useState(null);         // notifications
   const [renamingChat, setRenamingChat] = useState(null);
   const names = settings.projectNames || {};
   const hidden = settings.hiddenProjects || [];
@@ -92,6 +94,12 @@ export default function HomeSidebar(props) {
     for (const c of shown) { const g = name(c); if (!out.length || out[out.length - 1].name !== g) out.push({ name: g, chats: [] }); out[out.length - 1].chats.push(c); }
     return out;
   }, [shown]); // eslint-disable-line
+  // Notifications: chats that finished while you were elsewhere, and a new version.
+  const seenAt = settings.notifSeenAt || 0;
+  const finished = s.chats.filter((c) => !c.agentId && c.items.length && !c.running && c.id !== current.id && (c.updatedAt || c.createdAt || 0) > Date.now() - 3 * 86400000)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 8);
+  const upd = props.update && props.update.version && ['available', 'downloading', 'ready'].includes(props.update.status) ? props.update : null;
+  const unseen = finished.filter((c) => (c.updatedAt || 0) > seenAt).length + (upd && (settings.notifUpdateSeen !== upd.version) ? 1 : 0);
   const openChatMenu = (c, anchor) => setChatMenu({ id: c.id, anchor });
   const recentRow = (c, nested) => (
     <div key={c.id} className={'kx-recent' + (nested ? ' nested' : '') + (c.id === current.id && homePage === 'chat' ? ' active' : '') + (chatMenu?.id === c.id ? ' menu-open' : '')}
@@ -120,30 +128,27 @@ export default function HomeSidebar(props) {
 
   return (
     <aside className="home-side kx-side" style={{ width }}>
-      <div className="kx-head">
-        <span className="kx-title">{APP_NAME}</span>
+      <div className="kx-head cx-head">
+        <button className={'cx-brand' + (appMenu ? ' open' : '')} title="Menu" onClick={(e) => setAppMenu(appMenu ? null : e.currentTarget)}>{APP_NAME} <ChevronDown size={14} /></button>
+        <span className="sp" />
+        <button className="cx-ib" title="Notifications" onClick={(e) => { setBell(bell ? null : e.currentTarget); props.onSettingsChange?.({ notifSeenAt: Date.now() }); }}>
+          <Bell size={16} />{unseen > 0 && <i className="cx-dot" />}
+        </button>
+        <button className={'cx-ib' + (filter !== null ? ' on' : '')} title="Search chats and projects" onClick={() => setFilter(filter === null ? '' : null)}><Search size={16} /></button>
       </div>
       <nav className="kx-nav">
         <button className={'kx-item' + (homePage === 'chat' && current.items.length === 0 ? ' active' : '')} title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><SquarePen size={15} /> New chat</button>
-        <button className={'kx-item' + (filter !== null ? ' active' : '')} title="Search chats and projects" onClick={() => setFilter(filter === null ? '' : null)}><Search size={15} /> Search</button>
+        <button className={'kx-item' + (homePage === 'library' ? ' active' : '')} onClick={props.onLibrary}><Library size={15} /> Library</button>
+        <button className={'kx-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Cable size={15} /> Plugins</button>
         {BOT && <button className={'kx-item' + (homePage === 'automations' ? ' active' : '')} onClick={onAutomations}><Bot size={15} /> Agents</button>}
-        <button className={'kx-item' + (homePage === 'customize' ? ' active' : '')} onClick={onCustomize}><Cable size={15} /> Plugins &amp; skills</button>
+        <button className={'kx-item' + (['more', 'automations', 'pilot'].includes(homePage) && !(BOT && homePage === 'automations') ? ' active' : '')} onClick={props.onMore}><LayoutGrid size={15} /> More</button>
       </nav>
       {filter !== null && <div style={{ padding: '2px 10px 6px' }}><input className="input" autoFocus placeholder="Search chats and projects" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter(null)} style={{ height: 28, fontSize: 12.5 }} /></div>}
 
       <div className="hs-list kx-list">
-        {groups.map((g) => (
-          <React.Fragment key={g.name}>
-            <div className="kx-label">{g.name}</div>
-            {g.chats.map((c) => recentRow(c, false))}
-          </React.Fragment>
-        ))}
-        {recents.length > 12 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : `Show ${recents.length - 12} more`}</button>}
-        {!recents.length && filter === null && <div className="hs-empty">Your chats show up here.</div>}
-        {!recents.length && filter && <div className="hs-empty">No chats match “{filter}”.</div>}
-
         {!BOT && <>
-        <div className="kx-label">Projects</div>
+        <div className="kx-label">Projects<button className="kx-label-add" title="Open a folder as a project" onClick={onOpenFolder}><Plus size={14} /></button></div>
+        {!projects.length && <div className="hs-empty">{filter ? `No projects match “${filter}”.` : 'No projects'}</div>}
         {projects.map((p) => {
           const isOpen = workspace?.root === p.root;
           const expanded = p.chats.length > 0 && (collapsed[p.root] === undefined ? isOpen : !collapsed[p.root]);
@@ -165,10 +170,12 @@ export default function HomeSidebar(props) {
             </React.Fragment>
           );
         })}
-        <button className="kx-project kx-ghost" onClick={onOpenFolder} title="Open a folder as a project">
-          <FolderPlus size={16} /><span className="name">Open a folder</span>
-        </button>
         </>}
+
+        <div className="kx-label">Recents</div>
+        {shown.map((c) => recentRow(c, false))}
+        {recents.length > 12 && <button className="kx-more" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show less' : `Show ${recents.length - 12} more`}</button>}
+        {!recents.length && <div className="hs-empty">{filter ? `No chats match “${filter}”.` : 'No chats'}</div>}
       </div>
 
       {menu && (
@@ -186,6 +193,29 @@ export default function HomeSidebar(props) {
                 {React.createElement(it[0], { size: 15 })}<span>{it[1]}</span>
               </button>
             ))}
+          </div>
+        </Popover>
+      )}
+      {appMenu && (
+        <Popover anchor={appMenu} onClose={() => setAppMenu(null)} width={250} below align="left">
+          <AppMenu {...props} onClose={() => setAppMenu(null)} />
+        </Popover>
+      )}
+      {bell && (
+        <Popover anchor={bell} onClose={() => { setBell(null); if (upd) props.onSettingsChange?.({ notifUpdateSeen: upd.version }); }} width={290} below align="left">
+          <div className="acct-menu cx-notifs">
+            <div className="cx-notifs-h">Notifications</div>
+            {upd && (
+              <button className="acct-item" onClick={() => { setBell(null); props.onUpdate?.(); }}>
+                <ArrowUpCircle size={16} /><span>{APP_NAME} {upd.version} is ready to install</span>
+              </button>
+            )}
+            {finished.map((c) => (
+              <button key={c.id} className="acct-item" onClick={() => { setBell(null); store.setActive(c.id); onChats(); }}>
+                <CircleCheck size={16} /><span className="cx-n-t">{c.title}</span><span className="cx-n-when">{ago(c.updatedAt || c.createdAt)}</span>
+              </button>
+            ))}
+            {!upd && !finished.length && <div className="hs-empty" style={{ padding: '10px 12px 12px' }}>Nothing new. Finished chats and updates show up here.</div>}
           </div>
         </Popover>
       )}
@@ -217,6 +247,44 @@ export default function HomeSidebar(props) {
   );
 }
 
+const ago = (t) => { const m = Math.round((Date.now() - (t || 0)) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
+
+// The app's menu: from the brand at the top of the sidebar and from your name at the bottom.
+export function AppMenu({ settings, onSettings, onCheckUpdate, onShortcuts, onLogin, onToast, onPlans, onProviders, onClose }) {
+  const who = settings.loggedIn ? (settings.username || settings.account?.email || settings.account?.name || 'API key') : '';
+  const max = settings.usageToday?.plan === 'max';
+  return (
+    <div className="acct-menu">
+      {settings.loggedIn && (
+        <div className="acct-head">
+          <Avatar size={30} name={who} />
+          <div style={{ minWidth: 0 }}><div className="nm">{who}</div>{settings.username && settings.account?.email && <div className="em">{settings.account.email}</div>}</div>
+          <span className={'pl' + (max ? ' max' : '')}>{max ? 'MAX' : 'Free'}</span>
+        </div>
+      )}
+      {settings.loggedIn && <div className="acct-sep" />}
+      {[
+        [Settings2, 'Settings', 'Ctrl+,', onSettings],
+        ...(onProviders ? [[Layers, 'Model providers', '', onProviders]] : []),
+        ...(onPlans && !max ? [[Crown, 'Get MAX', '', onPlans]] : []),
+        [RefreshCw, 'Check for Updates', '', () => onCheckUpdate?.()],
+        [Keyboard, 'Shortcuts', '', onShortcuts],
+        [BookOpen, 'Docs', '', () => window.kstrl.shell.openExternal(SITE)],
+        [TriangleAlert, 'Report Issue', '', () => window.kstrl.shell.openExternal(ISSUES)],
+        '-',
+        ...(settings.loggedIn ? [[LogOut, 'Log Out', '', async () => { await window.kstrl.auth.logout(); onToast?.('Logged out'); }]] : [[LogIn, 'Log In', '', () => onLogin('login')], [UserPlus, 'Sign Up', '', () => onLogin('signup')]]),
+        [Power, 'Quit', '', () => window.close()],
+      ].map((it, i) => it === '-' ? <div key={i} className="acct-sep" /> : (
+        <button key={it[1]} className="acct-item" onClick={() => { onClose?.(); it[3]?.(); }}>
+          {React.createElement(it[0], { size: 16 })}
+          <span>{it[1]}</span>
+          {it[2] && <span className="kbd">{fmtKbd(it[2])}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // The thin icon rail on the far left of the home view.
 export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide, onAgents }) {
   return (
@@ -235,24 +303,39 @@ export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onC
 }
 
 // Bottom of the sidebar (home and settings): Getting Started while it's unfinished, then the account row.
-export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewChat, update, onUpdate, onSettings, onLogin, onToast, onShortcuts, onCheckUpdate, onAgents }) {
+export function SideFooter(props) {
+  const { settings, workspace, onOpenFolder, onNewChat, update, onUpdate, onSettings, onAgents } = props;
   const [acct, setAcct] = useState(null);
-  const steps = [
-    { done: !!settings.configured, action: 'Log In', run: onServer, Icon: LogIn },
-    BOT ? { done: (settings.automations || []).length > 0, action: 'Make an Agent', run: onAgents || onNewChat, Icon: Bot }
-      : { done: !!workspace || (settings.recentFolders || []).length > 0, action: 'Open a Project', run: onOpenFolder, Icon: FolderOpen },
-    { done: !!settings.onboarded, action: 'Send Your First Message', run: onNewChat, Icon: SquarePen },
+  const steps = BOT ? [
+    { done: (settings.automations || []).length > 0, action: 'Make an agent', run: onAgents || onNewChat, Icon: Bot },
+    { done: !!settings.onboarded, action: 'Send your first message', run: onNewChat, Icon: SquarePen },
+    { done: !!settings.pilotTried, action: 'Try Pilot', run: props.onPilot || onNewChat, Icon: Layers },
+  ] : [
+    { done: !!workspace || (settings.recentFolders || []).length > 0, action: 'Open a project', run: onOpenFolder, Icon: FolderOpen },
+    { done: !!settings.onboarded, action: 'Send your first message', run: onNewChat, Icon: SquarePen },
+    { done: (settings.automations || []).length > 0, action: 'Meet your agent team', run: onAgents || onNewChat, Icon: Bot },
   ];
   const doneCount = steps.filter((x) => x.done).length;
-  const next = steps.find((x) => !x.done);
+  const started = doneCount < steps.length && !settings.gettingStartedHidden;
   const who = settings.loggedIn ? (settings.username || settings.account?.email || settings.account?.name || 'API key') : '';
   const u = settings.usageToday;
-  const showUsage = settings.loggedIn && u && (!settings.provider || settings.provider === 'unsloth');
-  // A new version: a blue button right next to the name. Update → downloading % → Restart.
+  const showUsage = !started && settings.loggedIn && u && (!settings.provider || settings.provider === 'unsloth');
+  // A new version: a button right next to the name. Update → downloading % → Restart.
   const upd = update && update.version && ['available', 'downloading', 'ready'].includes(update.status) ? update : null;
   const updLabel = !upd ? '' : upd.status === 'ready' ? 'Restart' : upd.status === 'downloading' ? `${Math.round(upd.percent || 0)}%` : 'Update';
   return (
     <>
+      {started && (
+        <div className="cx-start">
+          <div className="cx-start-h"><span>Getting started</span><span className="n">{doneCount} of {steps.length}</span></div>
+          <span className="cx-start-bar"><i style={{ width: `${(doneCount / steps.length) * 100}%` }} /></span>
+          {steps.map((x) => (
+            <button key={x.action} className={'cx-step' + (x.done ? ' done' : '')} disabled={x.done} onClick={x.run}>
+              {x.done ? <CircleCheck size={15} /> : <CircleIcon size={15} />}<span>{x.action}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {showUsage && (
         <button className="hs-usage" title={`${Math.round(u.percent)}% of today's ${u.planName || 'Free'} usage. Resets at midnight.`} onClick={onSettings}>
           <span className="lbl"><span>Today</span><span>{Math.round(u.percent)}%</span></span>
@@ -272,32 +355,7 @@ export function SideFooter({ settings, workspace, onServer, onOpenFolder, onNewC
       </div>
       {acct && (
         <Popover anchor={acct} onClose={() => setAcct(null)} width={250}>
-          <div className="acct-menu">
-            {settings.loggedIn && (
-              <div className="acct-head">
-                <Avatar size={30} name={who} />
-                <div style={{ minWidth: 0 }}><div className="nm">{who}</div>{settings.username && settings.account?.email && <div className="em">{settings.account.email}</div>}</div>
-                <span className={'pl' + (settings.usageToday?.plan === 'max' ? ' max' : '')}>{settings.usageToday?.plan === 'max' ? 'MAX' : 'Free'}</span>
-              </div>
-            )}
-            {settings.loggedIn && <div className="acct-sep" />}
-            {[
-              [Settings2, 'Settings', 'Ctrl+,', onSettings],
-              [RefreshCw, 'Check for Updates', '', () => onCheckUpdate?.()],
-              [Keyboard, 'Shortcuts', '', onShortcuts],
-              [BookOpen, 'Docs', '', () => window.kstrl.shell.openExternal(SITE)],
-              [TriangleAlert, 'Report Issue', '', () => window.kstrl.shell.openExternal(ISSUES)],
-              '-',
-              ...(settings.loggedIn ? [[LogOut, 'Log Out', '', async () => { await window.kstrl.auth.logout(); onToast?.('Logged out'); }]] : [[LogIn, 'Log In', '', () => onLogin('login')], [UserPlus, 'Sign Up', '', () => onLogin('signup')]]),
-              [Power, 'Quit', '', () => window.close()],
-            ].map((it, i) => it === '-' ? <div key={i} className="acct-sep" /> : (
-              <button key={it[1]} className="acct-item" onClick={() => { setAcct(null); it[3](); }}>
-                {React.createElement(it[0], { size: 16 })}
-                <span>{it[1]}</span>
-                {it[2] && <span className="kbd">{fmtKbd(it[2])}</span>}
-              </button>
-            ))}
-          </div>
+          <AppMenu {...props} onClose={() => setAcct(null)} />
         </Popover>
       )}
     </>

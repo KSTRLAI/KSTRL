@@ -5,11 +5,13 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot } from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot, Laptop, ShieldCheck, Hand } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
 import { ModelMenu, resolveModel, modelParts, runLabel } from './ModelPicker.jsx';
+import CommandMark from './CommandMark.jsx';
+import PilotCursor from './PilotCursor.jsx';
 import PluginIcon from './PluginIcon.jsx';
 import AgentAvatar from './AgentAvatar.jsx';
 
@@ -25,7 +27,7 @@ export const nextMode = (m) => MODES[(MODES.findIndex((x) => x.id === m) + 1) % 
 
 // The Command cog, animated, while Command is thinking (loops for as long as it takes).
 export function ThinkingDots({ label = 'Thinking' }) {
-  return <div className="thinking-dots" role="status"><video className="think-cog" src="./thinking.webm" autoPlay loop muted playsInline aria-hidden="true" />{label && <span className="lbl">{label}</span>}</div>;
+  return <div className="thinking-dots" role="status"><CommandMark size={18} spin className="think-cog" />{label && <span className="lbl">{label}</span>}</div>;
 }
 
 const TOOL_ICON = { list_files: FolderTree, read_file: FileCode2, search: Search, search_files: Search, codebase_search: ScanSearch, write_file: FilePlus2, edit_file: FilePen, run_command: TermIcon, web_search: Globe, fetch_url: Globe };
@@ -465,13 +467,18 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? (BOT ? 'Ask Command Bot anything…' : 'Ask Command to build, fix or explain…') : BOT ? 'Message Command Bot…' : { build: 'Ask Command to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Command… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Do anything' : BOT ? 'Message Command Bot…' : { build: 'Ask Command to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Command… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
       <div className="row">
         <button className="plus-btn" title="Add files or images" onClick={openAt('add')}><Plus size={17} /></button>
+        {!BOT && !agent && (
+          <button className="chip-btn approve" title={settings.autoRunCommands ? 'Command runs commands without asking' : 'Command asks before running commands'} onClick={openAt('approve')}>
+            {settings.autoRunCommands ? <ShieldCheck size={13} /> : <Hand size={13} />} {settings.autoRunCommands ? 'Approve for me' : 'Ask first'}
+          </button>
+        )}
         {!agent && !BOT && (!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
           <modeDef.I size={13} />
           {modeDef.name} <ChevronDown size={11} />
@@ -505,6 +512,30 @@ const ChatView = forwardRef(function ChatView(props, ref) {
 
   const popovers = (
     <>
+      {pop?.kind === 'approve' && (
+        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={280} below={hero}>
+          {[[false, Hand, 'Ask first', 'Command asks before it runs a command'], [true, ShieldCheck, 'Approve for me', 'Command runs commands without asking']].map(([on, I, t, d]) => (
+            <button key={t} className={'opt' + (!!settings.autoRunCommands === on ? ' sel' : '')} onClick={() => { onSettings({ autoRunCommands: on }); setPop(null); }}>
+              <I size={14} style={{ marginTop: 2 }} />
+              <div style={{ flex: 1 }}><div className="n">{t}</div><div className="d">{d}</div></div>
+              {!!settings.autoRunCommands === on && <Check size={14} />}
+            </button>
+          ))}
+        </Popover>
+      )}
+      {pop?.kind === 'project' && (
+        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={280} below={false}>
+          <div className="head label">Project</div>
+          {(settings.recentFolders || []).slice(0, 8).map((root) => (
+            <button key={root} className={'opt' + (workspace?.root === root ? ' sel' : '')} title={root} onClick={() => { setPop(null); props.onOpenRecent?.(root); }}>
+              <Folder size={14} style={{ marginTop: 2 }} />
+              <div style={{ flex: 1, minWidth: 0 }}><div className="n">{settings.projectNames?.[root] || root.split(/[\\/]/).pop()}</div><div className="d" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{root}</div></div>
+              {workspace?.root === root && <Check size={14} />}
+            </button>
+          ))}
+          <button className="opt" onClick={() => { setPop(null); props.onOpenFolder?.(); }}><FolderPlus size={14} style={{ marginTop: 2 }} /><div className="n">Open a folder…</div></button>
+        </Popover>
+      )}
       {pop?.kind === 'model' && (
         <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={260} align="right">
           <ModelMenu info={info} settings={settings} onSettings={onSettings} onClose={() => setPop(null)} onManage={() => props.onManageModels?.()} />
@@ -598,7 +629,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     return (
       <div className="home-center kx-home">
         <div className="kx-hero">
-          <img className="kx-logo" src="./kestrel-cog.svg" alt="" />
+          <img className="kx-logo" src="./command-mark.svg" alt="" />
           <h1>{greeting(chat.id, settings.username)}</h1>
         </div>
         <div className="kx-bottom">
@@ -606,6 +637,14 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           {slashList}
           {limitBanner}
           <div className="kx-composer">
+            {!BOT && (
+              <div className="kx-tray">
+                <span className="kx-tray-item" title="Command works with the files and terminal on this computer"><Laptop size={14} /> This computer</span>
+                <button className="kx-tray-item" title={workspace?.root || 'Choose the project folder Command works in'} onClick={openAt('project')}>
+                  {workspace ? <FolderOpen size={14} /> : <Folder size={14} />} {workspace ? (settings.projectNames?.[workspace.root] || workspace.name) : 'Choose project'} <ChevronDown size={12} />
+                </button>
+              </div>
+            )}
             {composer}
           </div>
           {/* Command connects by itself in the background; only another AI without its key needs a word here. */}
@@ -621,9 +660,9 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const messages = (
     <div className="messages" ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
       <div className={isHome ? 'thread' : ''}>
-        {chat.items.length === 0 && agent && (
+        {chat.items.length === 0 && agent && agent.id !== 'pilot' && ( /* Pilot's page has its own intro */
           <div className="agent-empty">
-            <AgentAvatar shape={agent.shape} color={agent.color} size={84} />
+            <AgentAvatar agent={agent} size={84} />
             <h2>{agent.name}</h2>
             <p>{agent.prompt ? 'Send a message, or let it do its task now.' : 'Tell it what to do, or give it standing instructions in the panel on the right.'}</p>
           </div>
@@ -649,7 +688,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ) : (
           <div className="msg" key={i}>
             <div className="msg-role kestrel">
-              {agent ? <><AgentAvatar shape={agent.shape} color={agent.color} size={18} /> {agent.name}</> : <><img src="./logo.png" alt="" /> Command</>} <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
+              {agent ? <>{agent.id === 'pilot' ? <PilotCursor size={18} /> : <AgentAvatar agent={agent} size={18} animate={false} />} {agent.name}</> : <><img src="./logo.png" alt="" /> Command</>} <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
             </div>
             {it.blocks.map((b, j) => {
               if (b.kind === 'thinking') {
