@@ -179,7 +179,7 @@ export default function HomeSidebar(props) {
               [Pencil, 'Rename', () => setRenaming(menu.root)],
               [Folder, navigator.platform.startsWith('Mac') ? 'Show in Finder' : 'Show in Explorer', () => window.kstrl.projects.reveal(menu.root)],
               '-',
-              [FolderX, 'Remove from Kestrel', () => removeProject(menu.root)],
+              [FolderX, 'Remove from Command', () => removeProject(menu.root)],
               [Trash2, 'Delete Folder…', () => trashProject(menu.root), true],
             ].map((it, i) => it === '-' ? <div key={i} className="acct-sep" /> : (
               <button key={it[1]} className={'acct-item' + (it[3] ? ' danger' : '')} onClick={() => { setMenu(null); it[2](); }}>
@@ -221,7 +221,7 @@ export default function HomeSidebar(props) {
 export function Rail({ homePage, settingsOpen, onNewChat, onChats, onSearch, onCustomize, onSettings, sideOpen, onToggleSide, onAgents }) {
   return (
     <nav className="kx-rail">
-      <button className="kx-rail-btn logo" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><img src="./kestrel-cog.svg" alt="Kestrel" /></button>
+      <button className="kx-rail-btn logo" title={`New chat (${fmtKbd('Ctrl+N')})`} onClick={onNewChat}><img src="./kestrel-cog.svg" alt="Command" /></button>
       <button className={'kx-rail-btn' + (homePage === 'chat' ? ' on' : '')} title={sideOpen ? 'Chats' : 'Show chats'} onClick={() => { if (!sideOpen) onToggleSide?.(); onChats(); }}><MessagesSquare size={18} /></button>
       {BOT
         ? <button className={'kx-rail-btn' + (homePage === 'automations' ? ' on' : '')} title="Agents" onClick={onAgents}><Bot size={18} /></button>

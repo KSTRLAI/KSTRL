@@ -40,7 +40,7 @@ function Stepper({ value, min, max, onChange, suffix = '' }) {
   );
 }
 
-// Settings → API: an account's own API keys for using Kestrel from other apps. Usage is bought up front; keys stop at zero.
+// Settings → API: an account's own API keys for using Command from other apps. Usage is bought up front; keys stop at zero.
 function ApiSettings({ settings, onLogin }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -70,7 +70,7 @@ function ApiSettings({ settings, onLogin }) {
 
   if (!signedIn) return (
     <div className="set-card"><div className="set-row">
-      <div className="set-txt stack"><div className="t">Kestrel API</div><div className="d">Use the Colossus models from your own apps and scripts with an API key. Log in to a Kestrel Code account to buy usage and create keys.</div></div>
+      <div className="set-txt stack"><div className="t">Command API</div><div className="d">Use the Colossus models from your own apps and scripts with an API key. Log in to a Command account to buy usage and create keys.</div></div>
       <button className="btn light" onClick={() => onLogin?.('login')}>Log In</button>
     </div></div>
   );
@@ -116,7 +116,7 @@ function ApiSettings({ settings, onLogin }) {
           <h3 className="set-sub">Use it</h3>
           <div className="set-card"><div className="set-row col">
             <div className="set-txt stack"><div className="d">OpenAI-compatible. Base URL <span className="mono">{base}</span> · models {apiModels.map((m, i) => <React.Fragment key={m}>{i ? ', ' : ''}<span className="mono">{m}</span></React.Fragment>)}</div>
-              {!d.public && <div className="d" style={{ color: 'var(--warn)' }}>This address only works on this network. Turn on Connect from anywhere in Kestrel Server to use your keys from other places.</div>}</div>
+              {!d.public && <div className="d" style={{ color: 'var(--warn)' }}>This address only works on this network. Turn on Connect from anywhere in Command Server to use your keys from other places.</div>}</div>
             <pre className="api-snippet">{`curl ${base}/chat/completions \\
   -H "Authorization: Bearer YOUR_KEY" \\
   -H "Content-Type: application/json" \\
@@ -159,8 +159,8 @@ function UpdateControl() {
   );
 }
 
-// Where the models run: Kestrel (connects by itself, nothing to set up), or another AI with your own key.
-const TABS = [['unsloth', 'Kestrel'], ['openai', 'OpenAI'], ['grok', 'xAI'], ['anthropic', 'Anthropic']];
+// Where the models run: Command (connects by itself, nothing to set up), or another AI with your own key.
+const TABS = [['unsloth', 'Command'], ['openai', 'OpenAI'], ['grok', 'xAI'], ['anthropic', 'Anthropic']];
 
 // The models another AI's key gives access to, loaded with their own names (they show in the chat box's model menu).
 function ProviderModels({ settings, provider }) {
@@ -211,8 +211,8 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
   const [finding, setFinding] = useState(false);
   const check = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
   useEffect(() => { if (settings.unslothURL || settings.usingBuiltinServer) check(); }, [settings.unslothURL]); // eslint-disable-line
-  const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'No Kestrel Server on this PC or network. Enter its address below.' }); };
-  // Back to the shared Kestrel Code server: forget the own address; Kestrel Code follows the shared server's published address.
+  const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'No Command Server on this PC or network. Enter its address below.' }); };
+  // Back to the shared Command server: forget the own address; Command follows the shared server's published address.
   const useShared = async () => { setUrl(''); setTest({ busy: true }); await onChange({ unslothURL: '' }); setTest(await api.server.test({})); };
   const save = async () => { setTest({ busy: true }); await onChange({ unslothURL: url.trim(), ...(key ? { unslothKey: key.trim() } : {}) }); setKey(''); setTest(await api.server.test({})); };
   const acct = settings.account;
@@ -220,17 +220,17 @@ function KstrlServer({ settings, onChange, onLogin, models }) {
   return (
     <>
       <div className="set-row">
-        <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
+        <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Command MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
         {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
       </div>
       <div className="set-row">
         <div className="set-txt stack"><div className="t">Connection</div><div className="d">{settings.configured ? <span className="status-ok"><CircleCheck size={13} /> Connected automatically</span> : <><Loader2 size={13} className="spin" /> Connecting…</>}</div></div>
       </div>
-      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use your own Kestrel Server'}</button></div>
+      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use your own Command Server'}</button></div>
       {adv && (
         <>
           <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Your own Kestrel Server</div><div className="d">Only if you run Kestrel Server yourself. Paste the internet address it shows under Connect from anywhere (https://….trycloudflare.com/v1), or any OpenAI-compatible server. One on this PC or your network is found by itself.</div></div>
+            <div className="set-txt stack"><div className="t">Your own Command Server</div><div className="d">Only if you run Command Server yourself. Paste the internet address it shows under Connect from anywhere (https://….trycloudflare.com/v1), or any OpenAI-compatible server. One on this PC or your network is found by itself.</div></div>
             {test?.error && <div className="set-error" style={{ fontSize: 12.5 }}>{test.error}</div>}
             <div style={{ display: 'flex', gap: 8 }}>{settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Go back to automatic</button>}<button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find one on this PC</button></div>
             <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
@@ -262,7 +262,7 @@ function ServerSettings({ info, settings, onChange, onLogin }) {
   return (
     <div className="set-card">
       <div className="set-row">
-        <div className="set-txt stack"><div className="t">AI provider</div><div className="d">Kestrel connects by itself. Or use another AI with your own API key, and pick its models in the chat box.</div></div>
+        <div className="set-txt stack"><div className="t">AI provider</div><div className="d">Command connects by itself. Or use another AI with your own API key, and pick its models in the chat box.</div></div>
         <div className="seg sm">{TABS.map(([id, label]) => <button key={id} className={provider === id ? 'on' : ''} onClick={() => onChange({ provider: id })}>{label}</button>)}</div>
       </div>
       {provider === 'unsloth' && <KstrlServer settings={settings} onChange={onChange} onLogin={onLogin} models={models} />}
@@ -292,7 +292,7 @@ function ServerSettings({ info, settings, onChange, onLogin }) {
 const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0));
 
 export default function SettingsPage({ info, settings, onChange, onBack, initialTab = 'general', commands = [], onLogin, onProjectRules, onCustomize, footer }) {
-  const [tab, setTab] = useState(initialTab === 'server' ? 'models' : initialTab === 'kestrel' ? 'agents' : initialTab);
+  const [tab, setTab] = useState(initialTab === 'server' ? 'models' : initialTab === 'cmdr' ? 'agents' : initialTab);
   const [q, setQ] = useState('');
   const models = info?.models || [];
   const set = (k) => (v) => onChange({ [k]: v });
@@ -311,25 +311,25 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       { t: 'Account', d: settings.loggedIn ? [settings.account?.email, settings.account?.name].filter(Boolean).join(' · ') || 'Connected with your API key' : settings.account?.expired ? 'Your login expired' : 'Not logged in', c: settings.loggedIn
         ? <button className="btn" onClick={() => api.auth.logout()}>Log Out</button>
         : <button className="btn light" onClick={() => onLogin?.()}>Log In</button> },
-      { t: 'Plan', d: settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Kestrel Free', c: <button className="btn" onClick={() => setTab('plan')}>Manage</button> },
-      { t: 'Upgrade to Kestrel MAX', d: '20× the daily usage of Free, Max effort on every model and early access to new models.', c: <button className="btn grad" onClick={() => api.shell.openExternal(SITE)}><ArrowUpCircle size={13} /> Upgrade</button> },
+      { t: 'Plan', d: settings.usageToday?.plan === 'max' ? 'Command MAX' : 'Command Free', c: <button className="btn" onClick={() => setTab('plan')}>Manage</button> },
+      { t: 'Upgrade to Command MAX', d: '20× the daily usage of Free, Max effort on every model and early access to new models.', c: <button className="btn grad" onClick={() => api.shell.openExternal(SITE)}><ArrowUpCircle size={13} /> Upgrade</button> },
     ] },
     { tab: 'general', title: 'Command line', rows: [
-      { t: 'Kestrel Terminal', d: 'After installing, open a new terminal in any project folder and type kestrel to work with Kestrel from the command line.', c: <CliControl /> },
+      { t: 'Command Terminal', d: 'After installing, open a new terminal in any project folder and type cmdr to work with Command from the command line.', c: <CliControl /> },
     ] },
     { tab: 'general', title: 'Startup', rows: [
       { t: 'Tips', d: 'Show rotating tips on the empty screen', c: <Toggle on={settings.showTips !== false} onChange={set('showTips')} /> },
-      { t: 'Reopen last project', d: 'Open the project you were last working on when Kestrel Code starts', c: <Toggle on={settings.reopenLastProject !== false} onChange={set('reopenLastProject')} /> },
+      { t: 'Reopen last project', d: 'Open the project you were last working on when Command starts', c: <Toggle on={settings.reopenLastProject !== false} onChange={set('reopenLastProject')} /> },
     ] },
     { tab: 'general', title: 'Notifications', rows: [
-      { t: 'System Notifications', d: 'Show a Windows notification when Kestrel finishes or needs approval while Kestrel Code is in the background', c: <Toggle on={settings.systemNotifications !== false} onChange={set('systemNotifications')} /> },
-      { t: 'Completion Sound', d: 'Play a sound when Kestrel finishes or needs attention', c: <Toggle on={!!settings.completionSound} onChange={set('completionSound')} /> },
-      { t: 'System Tray Icon', d: 'Show Kestrel Code in the system tray', c: <Toggle on={!!settings.trayIcon} onChange={set('trayIcon')} /> },
+      { t: 'System Notifications', d: 'Show a Windows notification when Command finishes or needs approval while Command is in the background', c: <Toggle on={settings.systemNotifications !== false} onChange={set('systemNotifications')} /> },
+      { t: 'Completion Sound', d: 'Play a sound when Command finishes or needs attention', c: <Toggle on={!!settings.completionSound} onChange={set('completionSound')} /> },
+      { t: 'System Tray Icon', d: 'Show Command in the system tray', c: <Toggle on={!!settings.trayIcon} onChange={set('trayIcon')} /> },
     ] },
     { tab: 'general', title: 'Updates', rows: [
-      { t: 'Send Crash Reports', d: 'When something breaks, send the error (no code or chats) to Kestrel Code so it can be fixed', c: <Toggle on={!!settings.crashReports} onChange={set('crashReports')} /> },
+      { t: 'Send Crash Reports', d: 'When something breaks, send the error (no code or chats) to Command so it can be fixed', c: <Toggle on={!!settings.crashReports} onChange={set('crashReports')} /> },
       { t: 'Logs', d: 'Error log for troubleshooting', c: <button className="btn" onClick={() => api.log.openFolder()}>Open Logs Folder</button> },
-      { t: 'Automatic Updates', d: 'Download new versions of Kestrel Code in the background and install them on restart', c: <Toggle on={settings.autoUpdate !== false} onChange={set('autoUpdate')} /> },
+      { t: 'Automatic Updates', d: 'Download new versions of Command in the background and install them on restart', c: <Toggle on={settings.autoUpdate !== false} onChange={set('autoUpdate')} /> },
       { t: `Version ${info?.version || ''}`, d: 'Check GitHub for a newer release', c: <UpdateControl /> },
     ] },
 
@@ -342,28 +342,28 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       { t: 'Word Wrap', d: 'Wrap long lines in the editor', c: <Toggle on={!!settings.wordWrap} onChange={set('wordWrap')} /> },
     ] },
 
-    { tab: 'plan', title: null, custom: 'plan', rows: [{ t: 'Plan Kestrel Free MAX upgrade', d: '' }] },
+    { tab: 'plan', title: null, custom: 'plan', rows: [{ t: 'Plan Command Free MAX upgrade', d: '' }] },
     { tab: 'plan', title: 'Today', custom: 'daily', rows: [{ t: 'Daily usage limit resets midnight credits', d: '' }] },
     { tab: 'plan', title: 'What uses more', custom: 'costs', rows: [{ t: 'Usage cost Build Plan Ask models', d: '' }] },
     { tab: 'plan', title: 'All-time usage on this PC', custom: 'usage', rows: [{ t: 'Usage requests tokens', d: '' }] },
 
     { tab: 'agents', title: 'Defaults', rows: [
       { t: 'Default Mode', d: 'Build edits files and runs commands; Plan brainstorms on Colossus 2.1; Ask only reads and answers', c: <Select value={settings.mode || 'build'} options={(info?.modes || []).map((m) => [m.id, m.name])} onChange={set('mode')} /> },
-      { t: 'Default Effort', d: 'How hard Kestrel works on each request', c: <Select value={settings.effort || 'normal'} options={(info?.efforts || []).map((e) => [e.id, e.name])} onChange={set('effort')} /> },
-      { t: 'Max Steps per Request', d: 'Kestrel stops after this many model turns in one request', c: <Stepper value={settings.maxSteps || 60} min={5} max={500} onChange={set('maxSteps')} /> },
+      { t: 'Default Effort', d: 'How hard Command works on each request', c: <Select value={settings.effort || 'normal'} options={(info?.efforts || []).map((e) => [e.id, e.name])} onChange={set('effort')} /> },
+      { t: 'Max Steps per Request', d: 'Command stops after this many model turns in one request', c: <Stepper value={settings.maxSteps || 60} min={5} max={500} onChange={set('maxSteps')} /> },
     ] },
     { tab: 'agents', title: 'Safety', rows: [
-      { t: 'Auto-run Commands', d: 'Let Kestrel run terminal commands without asking first. Off by default.', c: <Toggle on={!!settings.autoRunCommands} onChange={set('autoRunCommands')} /> },
+      { t: 'Auto-run Commands', d: 'Let Command run terminal commands without asking first. Off by default.', c: <Toggle on={!!settings.autoRunCommands} onChange={set('autoRunCommands')} /> },
       { t: 'Plugin Actions', d: 'When a plugin wants to change something (send an email, create a design, open an issue). Reading is always allowed.', c: <Select value={settings.pluginActions || 'ask'} options={[['ask', 'Ask each time'], ['allow', 'Always allow']]} onChange={set('pluginActions')} /> },
     ] },
     { tab: 'network', title: 'Web', rows: [
-      { t: 'Web Access', d: 'Let Kestrel search the web and read pages — docs, error messages, release notes', c: <Select value={settings.webAccess || 'ask'} options={[['ask', 'Ask each time'], ['allow', 'Always allow'], ['off', 'Off']]} onChange={set('webAccess')} /> },
+      { t: 'Web Access', d: 'Let Command search the web and read pages — docs, error messages, release notes', c: <Select value={settings.webAccess || 'ask'} options={[['ask', 'Ask each time'], ['allow', 'Always allow'], ['off', 'Off']]} onChange={set('webAccess')} /> },
     ] },
     { tab: 'intel', title: 'Editor', rows: [
       { t: 'Tab Autocomplete', d: 'Grey suggestions as you type, accepted with Tab. Uses Colossus 2.1 and a small amount of usage.', c: <Toggle on={settings.tabAutocomplete !== false} onChange={set('tabAutocomplete')} /> },
     ] },
     { tab: 'intel', title: 'Agent memory', rows: [
-      { t: 'Context Window', d: 'When a chat gets too long, Kestrel compacts it — trims old tool output and summarises earlier work — so every request fits. Auto uses the model server’s own limit; a smaller size saves usage', c: <Select value={String(settings.contextWindow ?? -1)} options={[['-1', 'Auto'], ['8000', '8k'], ['12000', '12k'], ['16000', '16k'], ['32000', '32k'], ['64000', '64k'], ['128000', '128k']]} onChange={(v) => set('contextWindow')(Number(v))} /> },
+      { t: 'Context Window', d: 'When a chat gets too long, Command compacts it — trims old tool output and summarises earlier work — so every request fits. Auto uses the model server’s own limit; a smaller size saves usage', c: <Select value={String(settings.contextWindow ?? -1)} options={[['-1', 'Auto'], ['8000', '8k'], ['12000', '12k'], ['16000', '16k'], ['32000', '32k'], ['64000', '64k'], ['128000', '128k']]} onChange={(v) => set('contextWindow')(Number(v))} /> },
     ] },
 
     { tab: 'models', title: 'Model Picker', rows: pickable.map((m) => {
@@ -372,17 +372,17 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       return { t: m.name, d: m.description, icon: <I size={14} />, c: <Toggle on={on} onChange={(v) => { const next = v ? [...new Set([...enabled, m.id])] : enabled.filter((x) => x !== m.id); if (next.length) onChange({ enabledModels: next }); }} /> };
     }) },
     { tab: 'api', title: null, custom: 'api', rows: [{ t: 'API keys balance buy usage developers external apps', d: '' }] },
-    { tab: 'models', title: 'AI provider', custom: 'server', rows: [{ t: 'AI provider Kestrel Server OpenAI API key Grok xAI Anthropic models connection', d: '' }] },
+    { tab: 'models', title: 'AI provider', custom: 'server', rows: [{ t: 'AI provider Command Server OpenAI API key Grok xAI Anthropic models connection', d: '' }] },
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
   ];
-  // Kestrel Bot has no code tools: no code intelligence, command line, projects or coding modes.
+  // Command Bot has no code tools: no code intelligence, command line, projects or coding modes.
   const BOT_HIDE = new Set(['Command line', 'Code Intelligence']);
   // Another AI in use: its own models are picked in the chat box, so the Colossus list steps aside.
   const otherAI = settings.provider && settings.provider !== 'unsloth';
   const shownSections = otherAI ? allSections.filter((x) => x.title !== 'Model Picker') : allSections;
   const sections = BOT
-    ? shownSections.filter((x) => x.tab !== 'intel' && !BOT_HIDE.has(x.title)).map((x) => ({ ...x, rows: (x.rows || []).filter((r) => !/^(Reopen last project|Default Mode)$/.test(r.t)).map((r) => ({ ...r, d: typeof r.d === 'string' ? r.d.replaceAll('Kestrel Code', APP_NAME) : r.d })) }))
+    ? shownSections.filter((x) => x.tab !== 'intel' && !BOT_HIDE.has(x.title)).map((x) => ({ ...x, rows: (x.rows || []).filter((r) => !/^(Reopen last project|Default Mode)$/.test(r.t)).map((r) => ({ ...r, d: typeof r.d === 'string' ? r.d.replaceAll('Command', APP_NAME) : r.d })) }))
     : shownSections;
 
   const query = q.trim().toLowerCase();
@@ -400,12 +400,12 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       <div className="plan-grid">
         <div className="set-card plan">
           <div className="label">Current plan</div>
-          <div className="plan-name">{settings.usageToday?.plan === 'max' ? 'Kestrel MAX' : 'Kestrel Free'}</div>
+          <div className="plan-name">{settings.usageToday?.plan === 'max' ? 'Command MAX' : 'Command Free'}</div>
           <div className="set-note">{settings.usageToday?.plan === 'max' ? '20× the daily usage of Free.' : `${fmt(info?.plans?.free?.daily || 0)} credits a day. Resets at midnight.`}</div>
         </div>
         <div className="gold-glass plan">
-          <div className="gt">Kestrel MAX</div>
-          <div className="gs">Everything Kestrel can do, at full effort.</div>
+          <div className="gt">Command MAX</div>
+          <div className="gs">Everything Command can do, at full effort.</div>
           <ul>{['20× the daily usage of Free', 'Max effort on every model', 'Early access to new models'].map((t) => <li key={t}><Check size={12} /> {t}</li>)}</ul>
           <button className="btn black" style={{ width: '100%' }} onClick={() => api.shell.openExternal(SITE)}><ArrowUpCircle size={13} /> Upgrade</button>
         </div>
@@ -503,7 +503,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
               <h2 className="set-title">Updates</h2>
               <div className="set-card">
                 <div className="set-row">
-                  <div className="set-txt stack"><div className="t">Kestrel Code {info?.version}</div><div className="d">Updates download in the background and install when you restart.</div></div>
+                  <div className="set-txt stack"><div className="t">Command {info?.version}</div><div className="d">Updates download in the background and install when you restart.</div></div>
                   <UpdateControl />
                 </div>
                 <div className="set-row">

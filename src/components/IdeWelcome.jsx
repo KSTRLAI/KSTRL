@@ -7,15 +7,15 @@ const base = (p) => p.split(/[\\/]/).pop();
 export default function IdeWelcome({ settings, workspace, onOpenFolder, onClone, onSsh, onOpenRecent, onUpgrade, onFiles, onChat, onTerminal }) {
   const max = settings.usageToday?.plan === 'max';
   const cards = workspace
-    ? [[FileSearch, 'Go to file', onFiles], [MessageSquarePlus, 'Ask Kestrel', onChat], [TerminalSquare, 'New terminal', onTerminal]]
+    ? [[FileSearch, 'Go to file', onFiles], [MessageSquarePlus, 'Ask Command', onChat], [TerminalSquare, 'New terminal', onTerminal]]
     : [[FolderOpen, 'Open project', onOpenFolder], [GitBranchPlus, 'Clone repo', onClone], [SquareTerminal, 'Connect via SSH', onSsh]];
   const recent = workspace ? [] : (settings.recentFolders || []).slice(0, 5);
   return (
     <div className="ide-welcome">
       <div className="ide-welcome-inner">
-        <div className="ide-brand"><img src="./logo.png" alt="" /><span className="wm">Kestrel Code</span></div>
+        <div className="ide-brand"><img src="./logo.png" alt="" /><span className="wm">Command</span></div>
         <div className="ide-plan">
-          {max ? 'Kestrel MAX' : <>Free Plan · <button onClick={onUpgrade}>Upgrade</button></>}
+          {max ? 'Command MAX' : <>Free Plan · <button onClick={onUpgrade}>Upgrade</button></>}
         </div>
         <div className="ide-cards">
           {cards.map(([I, t, run]) => (

@@ -70,7 +70,7 @@ api.chats.load(KIND).then((data) => {
   loaded = true;
 }).catch(() => { loaded = true; });
 
-// Earlier turns of a chat as plain text, so Kestrel keeps the conversation after a restart.
+// Earlier turns of a chat as plain text, so Command keeps the conversation after a restart.
 function transcript(chat) {
   const out = [];
   for (const it of chat.items) {

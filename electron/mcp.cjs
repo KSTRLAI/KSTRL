@@ -1,4 +1,4 @@
-// MCP client: plugins and custom MCP servers that give Kestrel extra tools (Canva, Gmail, GitHub, Notion…).
+// MCP client: plugins and custom MCP servers that give Command extra tools (Canva, Gmail, GitHub, Notion…).
 //
 // Transports: Streamable HTTP (JSON or SSE responses, Mcp-Session-Id) and stdio (newline-delimited JSON-RPC).
 // Auth: none, a bearer token / headers, a personal URL, or OAuth 2.1 — protected-resource and authorization-server
@@ -25,7 +25,7 @@ async function fetch(url, opts) {
 }
 // Built-in plugins that talk to a service's API directly instead of an MCP server.
 const NATIVE = { vercel: () => require('./vercel.cjs') };
-const CLIENT = { name: 'Kestrel Code', version: require('../package.json').version };
+const CLIENT = { name: 'Command', version: require('../package.json').version };
 let sendFn = () => {};
 const conns = new Map(); // id → { client, status, tools, error, at }
 
@@ -268,7 +268,7 @@ async function signIn(id, metaUrl) {
       if (q.pathname !== '/callback') { res.writeHead(404); res.end(); return; }
       const ok = q.searchParams.get('state') === state && q.searchParams.get('code');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(`<!doctype html><meta charset="utf-8"><title>Kestrel Code</title><body style="font-family:system-ui;background:#141414;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${ok ? `Connected to ${server.name}` : 'Sign-in didn’t finish'}</h2><p style="color:#999">${ok ? 'You can close this tab and go back to Kestrel Code.' : (q.searchParams.get('error_description') || q.searchParams.get('error') || 'Try again from Kestrel Code.')}</p></div></body>`);
+      res.end(`<!doctype html><meta charset="utf-8"><title>Command</title><body style="font-family:system-ui;background:#141414;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${ok ? `Connected to ${server.name}` : 'Sign-in didn’t finish'}</h2><p style="color:#999">${ok ? 'You can close this tab and go back to Command.' : (q.searchParams.get('error_description') || q.searchParams.get('error') || 'Try again from Command.')}</p></div></body>`);
       if (ok) resolveCode(q.searchParams.get('code'));
       else rejectCode(new Error(q.searchParams.get('error_description') || q.searchParams.get('error') || 'Sign-in was cancelled.'));
     });
@@ -281,7 +281,7 @@ async function signIn(id, metaUrl) {
         if (!as.registration_endpoint) throw new Error(`${hostOf(server.url)} doesn’t allow new apps to register, so it can’t be connected this way.`);
         const reg = await fetch(as.registration_endpoint, {
           method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, signal: AbortSignal.timeout(20000),
-          body: JSON.stringify({ client_name: 'Kestrel Code', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', ...(scopes.length ? { scope: scopes.join(' ') } : {}) }),
+          body: JSON.stringify({ client_name: 'Command', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', ...(scopes.length ? { scope: scopes.join(' ') } : {}) }),
         });
         const rj = await reg.json().catch(() => ({}));
         if (!reg.ok || !rj.client_id) throw new Error(`Couldn’t register with ${hostOf(server.url)}: ${rj.error_description || rj.error || reg.status}`);
@@ -425,7 +425,7 @@ function remove(id) {
   return status();
 }
 
-// Gmail's one-time setup: the user picks the Google OAuth client file (Desktop app) they downloaded; Kestrel saves it
+// Gmail's one-time setup: the user picks the Google OAuth client file (Desktop app) they downloaded; Command saves it
 // where the Gmail server looks (~/.gmail-mcp/gcp-oauth.keys.json) and runs its sign-in, which opens Google in the browser.
 async function gmailSetup(id) {
   const { dialog } = require('electron');

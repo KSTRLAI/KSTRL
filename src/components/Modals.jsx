@@ -27,7 +27,7 @@ export function DiffModal({ diff, onClose, onOpenFile }) {
     <div className="overlay center" onMouseDown={onClose}>
       <div className="diff-modal glass-strong" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2 className="mono">{diff.path} <span style={{ color: 'var(--text-3)' }}>— changes by Kestrel</span></h2>
+          <h2 className="mono">{diff.path} <span style={{ color: 'var(--text-3)' }}>— changes by Command</span></h2>
           <div style={{ display: 'flex', gap: 6 }}>
             <button className="btn" onClick={() => { onOpenFile(diff.path); onClose(); }}>Open file</button>
             <button className="icon-btn" onClick={onClose}><X size={16} /></button>
@@ -94,10 +94,10 @@ export function ConnectApiDialog({ settings, waiting: startWaiting, onClose, onC
   return (
     <div className="overlay center" onMouseDown={onClose}>
       <div className="input-dialog connect-dialog glass-strong" onMouseDown={(e) => e.stopPropagation()}>
-        <h3>Log in to Kestrel Code</h3>
+        <h3>Log in to Command</h3>
         <p>Use your kstrlsi account. If you're already logged in on the website, it only takes a click.</p>
         <button className="btn light login-btn" onClick={login}>{waiting ? <><Loader2 size={14} className="spin" /> Waiting for your browser…</> : <><LogIn size={14} /> Log in with kstrlsi</>}</button>
-        {waiting && <div className="login-wait">Finish in the browser window that just opened — Kestrel Code connects by itself. <button className="link" onClick={login}>Open it again</button></div>}
+        {waiting && <div className="login-wait">Finish in the browser window that just opened — Command connects by itself. <button className="link" onClick={login}>Open it again</button></div>}
         {!paste ? (
           <button className="link paste-toggle" onClick={() => setPaste(true)}>Or paste an API key instead</button>
         ) : (
@@ -119,7 +119,7 @@ export function ConnectApiDialog({ settings, waiting: startWaiting, onClose, onC
   );
 }
 
-// Kestrel Code's own Sign up / Log in screen (full window). Talks to the Kestrel API directly — no website needed.
+// Command's own Sign up / Log in screen (full window). Talks to the Command API directly — no website needed.
 // required: the app can't be used until someone logs in, so there's no way to close it.
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,19}$/;
 const USERNAME_HINT = '3 to 20 letters, numbers, dots, dashes or underscores.';
@@ -130,7 +130,7 @@ export function AuthScreen({ settings, initial = 'login', required = false, onCl
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [url, setUrl] = useState('');
-  const [needsUrl, setNeedsUrl] = useState(false); // shown only if the Kestrel Code server can't be reached
+  const [needsUrl, setNeedsUrl] = useState(false); // shown only if the Command server can't be reached
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [paste, setPaste] = useState(false);
@@ -176,7 +176,7 @@ export function AuthScreen({ settings, initial = 'login', required = false, onCl
     onDone?.(r.account, 'test');
     onClose();
   };
-  const urlField = needsUrl && <label className="af"><span>Server address <span className="opt-l">optional</span></span><input className="input mono" placeholder="Only for your own Kestrel Server" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Leave empty to use the Kestrel Code server, or enter your own Launch's address.</small></label>;
+  const urlField = needsUrl && <label className="af"><span>Server address <span className="opt-l">optional</span></span><input className="input mono" placeholder="Only for your own Command Server" value={url} onChange={(e) => setUrl(e.target.value)} /><small className="af-hint">Leave empty to use the Command server, or enter your own Launch's address.</small></label>;
 
   return (
     <div className="auth-screen">

@@ -1,4 +1,4 @@
-// Kestrel's own form controls, so no Windows/macOS menu or dialog ever shows up inside the app:
+// Command's own form controls, so no Windows/macOS menu or dialog ever shows up inside the app:
 // - Select: a dropdown (replaces <select>)
 // - confirmAsk(): a yes/no dialog (replaces window.confirm), shown by <ConfirmHost/> in App
 import React, { useEffect, useRef, useState } from 'react';
@@ -60,7 +60,7 @@ export function Select({ value, options, onChange, className = '', style, mono =
   );
 }
 
-// ---- confirmAsk: a yes/no question in Kestrel's own dialog ----
+// ---- confirmAsk: a yes/no question in Command's own dialog ----
 let showConfirm = null;
 export function confirmAsk(message, { title = 'Are you sure?', ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
   if (!showConfirm) return Promise.resolve(window.confirm(message)); // only before the app has mounted

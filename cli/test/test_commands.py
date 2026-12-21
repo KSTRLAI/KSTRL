@@ -74,8 +74,8 @@ o = send(b'3', 3); check('kestrel login → no account (no key needed)', 'withou
 def run(args, home):
     return subprocess.run(['node', CLI, *args], cwd=PROJ, env={**os.environ, 'HOME': home, 'KESTREL_URL': 'http://127.0.0.1:18765'}, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
 r = run(['logout'], h2); check('kestrel logout', 'Logged out' in r.stdout and 'key' not in json.load(open(h2 + '/.kestrel/config.json')), r.stdout + r.stderr)
-r = run(['--version'], h2); check('kestrel --version', 'Kestrel Code' in r.stdout, r.stdout)
-r = run(['--help'], h2); check('kestrel --help', 'kestrel -p' in r.stdout, r.stdout)
+r = run(['--version'], h2); check('kestrel --version', 'Command' in r.stdout, r.stdout)
+r = run(['--help'], h2); check('cmdr --help', 'cmdr -p' in r.stdout, r.stdout)
 open(PROJ + '/math.js', 'w').write('export const add = (a, b) => a - b;\n')
 r = run(['-p', 'fix', 'the', 'add', 'function'], home_with({'key': 'sk-test', 'url': 'http://127.0.0.1:18765'}))
 check('kestrel -p is read-only', 'a - b' in open(PROJ + '/math.js').read() and 'Read' in r.stdout, r.stdout + r.stderr)

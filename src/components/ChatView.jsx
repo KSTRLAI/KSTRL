@@ -23,7 +23,7 @@ export const MODES = [
 ];
 export const nextMode = (m) => MODES[(MODES.findIndex((x) => x.id === m) + 1) % MODES.length].id;
 
-// The Kestrel cog, animated, while Kestrel is thinking (loops for as long as it takes).
+// The Command cog, animated, while Command is thinking (loops for as long as it takes).
 export function ThinkingDots({ label = 'Thinking' }) {
   return <div className="thinking-dots" role="status"><video className="think-cog" src="./thinking.webm" autoPlay loop muted playsInline aria-hidden="true" />{label && <span className="lbl">{label}</span>}</div>;
 }
@@ -196,7 +196,7 @@ const TIPS = [
   ['⇧Tab', 'to plan a new idea before building it'],
   ['Ctrl+E', 'to open the IDE in its own window'],
   ['Ctrl+K', 'in the editor to rewrite the selected code'],
-  ['Ctrl+L', 'to send the editor selection to Kestrel'],
+  ['Ctrl+L', 'to send the editor selection to Command'],
   ['Ctrl+Shift+P', 'for every command and shortcut'],
   ['Customize', 'to connect plugins like Canva, GitHub and Notion'],
 ];
@@ -209,13 +209,13 @@ function Tip() {
 }
 
 const SUGGESTIONS = [
-  { I: Hammer, t: 'Build a prototype', d: 'Describe an app and Kestrel scaffolds it', prompt: 'Build a prototype of ', mode: 'build' },
+  { I: Hammer, t: 'Build a prototype', d: 'Describe an app and Command scaffolds it', prompt: 'Build a prototype of ', mode: 'build' },
   { I: ListChecks, t: 'Start with a plan', d: 'Brainstorm and agree on a plan before writing code', prompt: 'Help me plan: ', mode: 'plan' },
   { I: Bug, t: 'Debug an issue', d: 'Find root causes and fix tricky bugs', prompt: 'Help me debug this issue: ', mode: 'build' },
   { I: Compass, t: 'Explain this codebase', d: 'Get a tour of how the project fits together', prompt: 'Give me a tour of this codebase: the structure, the main modules and how they fit together.', mode: 'ask', send: true },
 ];
 
-// Kestrel Bot's starters: everyday help, not code.
+// Command Bot's starters: everyday help, not code.
 const BOT_SUGGESTIONS = [
   { I: Compass, t: 'Research something', prompt: 'Research this and give me a short summary with sources: ' },
   { I: ListChecks, t: 'Plan my week', prompt: 'Help me plan my week. Here’s what I need to get done: ' },
@@ -313,7 +313,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const send = async (override, modeOverride) => {
     const text = (override ?? input).trim();
     if (!text || chat.running || outOfUsage) return;
-    const mode = BOT ? 'ask' : modeOverride || modeDef.id; // Kestrel Bot chats have no modes
+    const mode = BOT ? 'ask' : modeOverride || modeDef.id; // Command Bot chats have no modes
     const ctx = context;
     setInput('');
     setContext([]);
@@ -327,7 +327,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       store.send({ text, title: agent.name, context: ctx, model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', activePath, project: agent.project || workspace?.root || null, agent: { name: agent.name, computer: agent.computer || 'off', instructions: agent.prompt || '', ...(BOT ? { access: accessOf(agent) } : {}) } });
       return;
     }
-    if (BOT) { // a plain Kestrel Bot chat: the web, nothing on this computer
+    if (BOT) { // a plain Command Bot chat: the web, nothing on this computer
       const { model, auto } = resolveModel(info, settings, { text, contextCount: ctx.length, mode });
       store.send({ text, context: ctx, model: model && { id: model.id, name: runLabel(info, settings, model, auto) }, effort, mode, project: null, access: CHAT_ACCESS });
       return;
@@ -437,7 +437,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       <CircleAlert size={15} />
       <div style={{ flex: 1 }}>
         <div className="t">You're out of usage for today</div>
-        <div className="d">Chat is back at {new Date(usage.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.{usage.plan !== 'max' && ' Kestrel MAX gives you 20× the daily usage.'}</div>
+        <div className="d">Chat is back at {new Date(usage.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.{usage.plan !== 'max' && ' Command MAX gives you 20× the daily usage.'}</div>
       </div>
       <button className="btn light" onClick={() => props.onUsage?.()}>{usage.plan !== 'max' ? 'Upgrade' : 'View usage'}</button>
     </div>
@@ -465,7 +465,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? (BOT ? 'Ask Kestrel Bot anything…' : 'Ask Kestrel to build, fix or explain…') : BOT ? 'Message Kestrel Bot…' : { build: 'Ask Kestrel to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Kestrel… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? (BOT ? 'Ask Command Bot anything…' : 'Ask Command to build, fix or explain…') : BOT ? 'Message Command Bot…' : { build: 'Ask Command to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Command… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
@@ -483,7 +483,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           const r = 6.5, c = 2 * Math.PI * r;
           return (
             <button className={'ctx-meter' + (pct >= 80 ? ' hot' : '')} disabled={chat.running || compacting} onClick={compactNow}
-              title={`Context: ${k(chat.context.used)} of ${k(chat.context.window)} tokens (${pct}%). Kestrel compacts automatically when it fills up — click to compact now.`}>
+              title={`Context: ${k(chat.context.used)} of ${k(chat.context.window)} tokens (${pct}%). Command compacts automatically when it fills up — click to compact now.`}>
               {compacting ? <Loader2 size={14} className="spin" /> : (
                 <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r={r} fill="none" stroke="#3a3a3a" strokeWidth="2" /><circle cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 8 8)" /></svg>
               )}
@@ -579,7 +579,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           <div className="head label">Environment</div>
           <button className="opt sel" onClick={() => setPop(null)}>
             <Monitor size={14} style={{ marginTop: 2, color: 'var(--accent)' }} />
-            <div style={{ flex: 1 }}><div className="n">This PC</div><div className="d">Kestrel edits files and runs commands locally{info?.platform === 'win32' ? ' in PowerShell' : ''}, inside the open project only.</div></div>
+            <div style={{ flex: 1 }}><div className="n">This PC</div><div className="d">Command edits files and runs commands locally{info?.platform === 'win32' ? ' in PowerShell' : ''}, inside the open project only.</div></div>
             <Check size={14} className="check" />
           </button>
         </Popover>
@@ -594,7 +594,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     const sugs = BOT ? BOT_SUGGESTIONS : [...pluginSugs, ...SUGGESTIONS].slice(0, 4);
     const srv = settings.server || {};
     const srvLabel = settings.provider && settings.provider !== 'unsloth' ? ({ anthropic: 'Anthropic API', openai: 'OpenAI API', grok: 'xAI API' }[settings.provider] || 'API')
-      : 'Kestrel';
+      : 'Command';
     return (
       <div className="home-center kx-home">
         <div className="kx-hero">
@@ -608,7 +608,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
           <div className="kx-composer">
             {composer}
           </div>
-          {/* Kestrel connects by itself in the background; only another AI without its key needs a word here. */}
+          {/* Command connects by itself in the background; only another AI without its key needs a word here. */}
           <div className="kx-foot">{settings.configured || settings.provider === 'unsloth' || !settings.provider ? null
             : <button className="link" onClick={() => props.onOpenSettings?.()}>Add an API key →</button>}</div>
         </div>
@@ -631,8 +631,8 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         {chat.items.length === 0 && !agent && (
           <div className="empty-chat">
             <img src="./logo.png" alt="" />
-            <h2>Kestrel</h2>
-            <p>{{ build: 'Build mode — Kestrel can read, edit and run code in your project.', plan: 'Plan mode — brainstorm and plan with Kestrel before anything is built.', ask: 'Ask mode — Kestrel reads your project and answers, without changing it.' }[mode]}</p>
+            <h2>Command</h2>
+            <p>{{ build: 'Build mode — Command can read, edit and run code in your project.', plan: 'Plan mode — brainstorm and plan with Command before anything is built.', ask: 'Ask mode — Command reads your project and answers, without changing it.' }[mode]}</p>
             <div className="suggestions">
               {SUGGESTIONS.map((x) => <button key={x.t} className="glass-soft" onClick={() => { if (x.mode !== mode) onSettings({ mode: x.mode }); if (x.send) send(x.prompt, x.mode); else { setInput(x.prompt); setTimeout(focus, 0); } }}>{x.t}</button>)}
             </div>
@@ -649,7 +649,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ) : (
           <div className="msg" key={i}>
             <div className="msg-role kestrel">
-              {agent ? <><AgentAvatar shape={agent.shape} color={agent.color} size={18} /> {agent.name}</> : <><img src="./logo.png" alt="" /> Kestrel</>} <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
+              {agent ? <><AgentAvatar shape={agent.shape} color={agent.color} size={18} /> {agent.name}</> : <><img src="./logo.png" alt="" /> Command</>} <span className="sub">· {it.model}{it.mode === 'plan' ? ' · plan' : it.mode === 'ask' ? ' · ask' : ''}</span>
             </div>
             {it.blocks.map((b, j) => {
               if (b.kind === 'thinking') {
@@ -694,7 +694,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
       {!isHome && (
         <div className="agent-head">
           <img src="./logo.png" alt="" style={{ width: 16, height: 16 }} />
-          <span className="label title" style={{ color: 'var(--text)' }}>{chat.items.length ? chat.title : 'Kestrel'}</span>
+          <span className="label title" style={{ color: 'var(--text)' }}>{chat.items.length ? chat.title : 'Command'}</span>
           <button className="icon-btn" title="New Chat" onClick={() => store.newChat(workspace?.root ?? null)}><Plus size={15} /></button>
           <button className="icon-btn" title="Chat History" onClick={() => setShowHistory((v) => !v)} style={showHistory ? { color: 'var(--accent)' } : null}><History size={14} /></button>
           <button className="icon-btn" title="Close Panel (Ctrl+Alt+B)" onClick={onClosePanel}><PanelRightClose size={15} /></button>

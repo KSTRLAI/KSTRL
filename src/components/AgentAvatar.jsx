@@ -1,6 +1,6 @@
 import React from 'react';
 
-// Agent avatars: a soft blob in one of 13 shapes and 11 colours, with the Kestrel cog's two square eyes.
+// Agent avatars: a soft blob in one of 13 shapes and 11 colours, with the Command cog's two square eyes.
 // Every shape is drawn here from a simple formula (polar curves, rounded polygons, a heart curve).
 
 export const AGENT_COLORS = ['#f2f2f2', '#a0693a', '#ef3b3b', '#f26a1b', '#f5a10f', '#1fbf6b', '#12b3a3', '#2f86f6', '#8b5cf6', '#f0399a', '#8a8a8a'];

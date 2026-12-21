@@ -1,13 +1,13 @@
-name: Build Kestrel Server
+name: Build Command Server
 
-# Builds Kestrel-Server.exe (the Kestrel server, formerly Launch) and publishes it as a pre-release tagged launch-v<version>
+# Builds Command-Server.exe (the Command server, formerly Launch) and publishes it as a pre-release tagged launch-v<version>
 # (the tag kept its old name so every installed copy keeps finding updates).
 # It's a pre-release on purpose: KSTRL's auto-updater follows the repo's "latest" release, which must stay a KSTRL version.
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'Publish a pre-release with Kestrel-Server.exe'
+        description: 'Publish a pre-release with Command-Server.exe'
         type: boolean
         default: true
   push:
@@ -32,10 +32,10 @@ jobs:
           python -c "import re,io; s=io.open('webui/index.html',encoding='utf-8').read(); io.open('ui-check.js','w',encoding='utf-8').write('\n'.join(re.findall(r'<script>([\s\S]*?)</script>', s)))"
           node --check ui-check.js
           rm ui-check.js
-      - name: Build Kestrel-Server.exe
+      - name: Build Command-Server.exe
         shell: bash
         working-directory: launch
-        run: pyinstaller --onefile --windowed --name Kestrel-Server --icon assets/icon.ico --add-data "launch;launch_src/launch" --add-data "assets/icon.ico;assets" --add-data "assets/icon.png;assets" --add-data "webui;webui" --hidden-import updater --hidden-import gui --hidden-import webui bootstrap.py -y
+        run: pyinstaller --onefile --windowed --name Command-Server --icon assets/icon.ico --add-data "launch;launch_src/launch" --add-data "assets/icon.ico;assets" --add-data "assets/icon.png;assets" --add-data "webui;webui" --hidden-import updater --hidden-import gui --hidden-import webui bootstrap.py -y
       - name: Check it runs
         shell: bash
         working-directory: launch
@@ -44,7 +44,7 @@ jobs:
           b=$(python -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('bootstrap.py').read()).group(1))")
           [ "$v" = "$b" ] || { echo "Version mismatch: launch/__init__.py=$v bootstrap.py=$b"; exit 1; }
           ls -la dist
-      - name: Build Kestrel-Server-Setup.exe (installer)
+      - name: Build Command-Server-Setup.exe (installer)
         shell: pwsh
         working-directory: launch
         run: |
@@ -56,10 +56,10 @@ jobs:
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Kestrel-Server
+          name: Command-Server
           path: |
-            launch/dist/Kestrel-Server.exe
-            launch/dist/Kestrel-Server-Setup.exe
+            launch/dist/Command-Server.exe
+            launch/dist/Command-Server-Setup.exe
       - name: Publish pre-release
         if: inputs.publish || startsWith(github.ref, 'refs/tags/launch-v')
         shell: bash
@@ -68,17 +68,16 @@ jobs:
         run: |
           v=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('launch/launch/__init__.py').read()).group(1))")
           tag="launch-v$v"
-          notes="Kestrel Server $v (formerly Launch): the server behind Kestrel Code, with the Kestrel engine. Download **Kestrel-Server-Setup.exe** to install it (Start menu + desktop shortcut, updates itself), or Kestrel-Server.exe to run it without installing. The first run sets up Python and PyTorch (about 2.5 GB with an NVIDIA GPU, 250 MB without). Launch.exe and Launch-Setup.exe are the same files under their old names, so copies installed as Launch update themselves."
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Kestrel Server $v" --notes "$notes" --prerelease --latest=false
-          # The same files under Launch's old names, for copies of Launch (0.9.x) looking for those when they update.
-          cp launch/dist/Kestrel-Server.exe launch/dist/Launch.exe
-          cp launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch-Setup.exe
-          gh release upload "$tag" launch/dist/Kestrel-Server.exe launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch.exe launch/dist/Launch-Setup.exe --clobber
-          # The update feed every Kestrel Server reads (a plain download, not the rate-limited GitHub API).
+          notes="Command Server $v (formerly Kestrel Server and Launch): the server behind Command, with the Command engine. Download **Command-Server-Setup.exe** to install it (Start menu + desktop shortcut, updates itself), or Command-Server.exe to run it without installing. The first run sets up Python and PyTorch (about 2.5 GB with an NVIDIA GPU, 250 MB without). Kestrel-Server*.exe and Launch*.exe are the same files under the earlier names, so older copies update themselves."
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Command Server $v" --notes "$notes" --prerelease --latest=false
+          # The same files under the earlier names (Kestrel Server 0.10.x, Launch 0.9.x), for copies that look for those when they update.
+          for old in Kestrel-Server Launch; do cp launch/dist/Command-Server.exe "launch/dist/$old.exe"; cp launch/dist/Command-Server-Setup.exe "launch/dist/$old-Setup.exe"; done
+          gh release upload "$tag" launch/dist/Command-Server.exe launch/dist/Command-Server-Setup.exe launch/dist/Kestrel-Server.exe launch/dist/Kestrel-Server-Setup.exe launch/dist/Launch.exe launch/dist/Launch-Setup.exe --clobber
+          # The update feed every Command Server reads (a plain download, not the rate-limited GitHub API).
           # Written last, after the files above are up, so no copy is ever pointed at files that aren't there yet.
           base="https://github.com/${GITHUB_REPOSITORY}/releases"
-          size=$(stat -c %s launch/dist/Kestrel-Server-Setup.exe 2>/dev/null || stat -f %z launch/dist/Kestrel-Server-Setup.exe)
-          printf '{"version":"%s","exe":"%s","setup":"%s","page":"%s","size":%s}\n' "$v" "$base/download/$tag/Kestrel-Server.exe" "$base/download/$tag/Kestrel-Server-Setup.exe" "$base/tag/$tag" "$size" > latest.json
+          size=$(stat -c %s launch/dist/Command-Server-Setup.exe 2>/dev/null || stat -f %z launch/dist/Command-Server-Setup.exe)
+          printf '{"version":"%s","exe":"%s","setup":"%s","page":"%s","size":%s}\n' "$v" "$base/download/$tag/Command-Server.exe" "$base/download/$tag/Command-Server-Setup.exe" "$base/tag/$tag" "$size" > latest.json
           cat latest.json
-          gh release view kestrel-server-latest >/dev/null 2>&1 || gh release create kestrel-server-latest --target "$GITHUB_SHA" --title "Kestrel Server update feed" --notes "Where Kestrel Server looks for updates (latest.json). Not an app release: download Kestrel Server from the newest launch-v release." --prerelease --latest=false
+          gh release view kestrel-server-latest >/dev/null 2>&1 || gh release create kestrel-server-latest --target "$GITHUB_SHA" --title "Command Server update feed" --notes "Where Command Server looks for updates (latest.json). Not an app release: download Command Server from the newest launch-v release." --prerelease --latest=false
           gh release upload kestrel-server-latest latest.json --clobber

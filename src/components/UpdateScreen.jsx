@@ -3,7 +3,7 @@ import { X, ExternalLink } from 'lucide-react';
 
 const api = window.kstrl;
 
-// Full-page update screen. The Kestrel cog animation plays on the logo's own blue; while the update
+// Full-page update screen. The Command cog animation plays on the logo's own blue; while the update
 // downloads and installs, the animation fills the page.
 export default function UpdateScreen({ update, onLater, onTried }) {
   const [restarting, setRestarting] = useState(false);
@@ -21,11 +21,11 @@ export default function UpdateScreen({ update, onLater, onTried }) {
   const restart = () => { setRestarting(true); setTimeout(() => api.update.install(), 900); };
 
   const title = restarting ? 'Restarting…'
-    : update.status === 'downloading' ? 'Updating Kestrel Code'
-    : update.status === 'ready' ? `Kestrel Code ${update.version} is ready`
+    : update.status === 'downloading' ? 'Updating Command'
+    : update.status === 'ready' ? `Command ${update.version} is ready`
     : update.status === 'error' ? 'The update didn’t work'
-    : `Kestrel Code ${update.version} is here`;
-  const sub = restarting ? 'Kestrel Code opens again in the new version in a moment.'
+    : `Command ${update.version} is here`;
+  const sub = restarting ? 'Command opens again in the new version in a moment.'
     : update.status === 'downloading' ? `Getting version ${update.version}. It restarts by itself when it’s done.`
     : update.status === 'ready' ? 'Restart to finish. Chats in progress will stop; everything else is kept.'
     : update.status === 'error' ? `${update.error || 'Something went wrong.'} You can download it from the releases page instead.`

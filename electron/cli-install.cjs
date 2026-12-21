@@ -1,10 +1,11 @@
-// Installs the `kestrel` terminal command (cli/kestrel.cjs).
+// Installs the `cmdr` terminal command (cli/kestrel.cjs), plus `kestrel`, its name before the rename to Command.
+// (Not `command`: that's built into macOS and Linux shells, which would always run the built-in instead.)
 //
-// Windows: Kestrel Code's own runtime is a windowed app and can't read keyboard input in a terminal, so the command runs
+// Windows: Command's own runtime is a windowed app and can't read keyboard input in a terminal, so the command runs
 // on real Node.js — the one already installed if there is one (18 or newer), otherwise a private copy downloaded once
-// from nodejs.org (checked against its published SHA-256) into %LOCALAPPDATA%\Kestrel\node.
-//   %LOCALAPPDATA%\Kestrel\bin\kestrel.cmd, with that folder added to the user's PATH.
-// macOS/Linux: runs on Kestrel Code's own runtime (ELECTRON_RUN_AS_NODE), which works in a terminal there.
+// from nodejs.org (checked against its published SHA-256) into %LOCALAPPDATA%\Kestrel\node (the folder keeps its name from before the rename).
+//   %LOCALAPPDATA%\Kestrel\bin\cmdr.cmd (and kestrel.cmd, the old name), with that folder added to the user's PATH.
+// macOS/Linux: runs on Command's own runtime (ELECTRON_RUN_AS_NODE), which works in a terminal there.
 //   ~/.local/bin/kestrel, with ~/.local/bin added to the shell profile if it isn't on PATH.
 const { app, net } = require('electron');
 const fs = require('node:fs');
@@ -17,16 +18,19 @@ const NODE_VERSION = '22.20.0';
 const script = () => (app.isPackaged
   ? path.join(process.resourcesPath, 'app.asar.unpacked', 'cli', 'kestrel.cjs')
   : path.join(__dirname, '..', 'cli', 'kestrel.cjs'));
-const kestrelDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Kestrel');
+const kestrelDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Kestrel'); // its name from before the rename to Command: existing installs stay found
 const binDir = () => (process.platform === 'win32' ? path.join(kestrelDir(), 'bin') : path.join(os.homedir(), '.local', 'bin'));
-const target = () => path.join(binDir(), process.platform === 'win32' ? 'kestrel.cmd' : 'kestrel');
+const NAMES = ['cmdr', 'kestrel'];
+const targetFor = (n) => path.join(binDir(), process.platform === 'win32' ? `${n}.cmd` : n);
+const target = () => targetFor('cmdr');
 const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => execFile(cmd, args, { windowsHide: true, timeout: 120000, ...opts }, (e, so) => (e ? reject(e) : resolve(String(so)))));
 
 function status() {
   const t = target();
   let body = '';
   try { body = fs.readFileSync(t, 'utf8'); } catch {}
-  // A Windows command from 2.7.0 ran on Kestrel Code's runtime, which can't read input there: needs reinstalling.
+  if (!body) { try { body = fs.readFileSync(targetFor('kestrel'), 'utf8'); } catch {} return { installed: false, path: t, stale: !!body }; } // only the old name: install cmdr too
+  // A Windows command from 2.7.0 ran on Command's runtime, which can't read input there: needs reinstalling.
   const broken = process.platform === 'win32' && /ELECTRON_RUN_AS_NODE/.test(body);
   return { installed: !!body && body.includes(script()) && !broken, path: t, stale: !!body && (!body.includes(script()) || broken) };
 }
@@ -79,7 +83,7 @@ async function install(onStep) {
   const ver = app.getVersion();
   if (process.platform === 'win32') {
     const node = (await systemNode()) || (await privateNode(onStep));
-    fs.writeFileSync(target(), [
+    for (const n of NAMES) fs.writeFileSync(targetFor(n), [
       '@echo off',
       'chcp 65001 >nul',
       'setlocal',
@@ -90,17 +94,19 @@ async function install(onStep) {
     // Add the folder to the user's PATH (registry, not setx — setx cuts long PATHs).
     const ps = `$d='${dir.replace(/'/g, "''")}'; $p=[Environment]::GetEnvironmentVariable('Path','User'); if (-not $p) { $p='' }; if (($p -split ';') -notcontains $d) { [Environment]::SetEnvironmentVariable('Path', ($p.TrimEnd(';') + ';' + $d).TrimStart(';'), 'User') }`;
     await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
-    return { ...status(), note: 'Open a new terminal and type kestrel.' };
+    return { ...status(), note: 'Open a new terminal and type cmdr.' };
   }
   const exe = process.execPath;
-  fs.writeFileSync(target(), `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 KESTREL_VERSION='${ver}' exec "${exe}" "${script()}" "$@"\n`, { mode: 0o755 });
-  fs.chmodSync(target(), 0o755);
-  let note = 'Open a new terminal and type kestrel.';
+  for (const n of NAMES) {
+    fs.writeFileSync(targetFor(n), `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 KESTREL_VERSION='${ver}' exec "${exe}" "${script()}" "$@"\n`, { mode: 0o755 });
+    fs.chmodSync(targetFor(n), 0o755);
+  }
+  let note = 'Open a new terminal and type cmdr.';
   if (!String(process.env.PATH || '').split(':').includes(dir)) {
     const profile = path.join(os.homedir(), process.platform === 'darwin' ? '.zprofile' : '.profile');
     let cur = ''; try { cur = fs.readFileSync(profile, 'utf8'); } catch {}
-    if (!cur.includes('.local/bin')) fs.appendFileSync(profile, '\n# Added by Kestrel Code for the kestrel command\nexport PATH="$HOME/.local/bin:$PATH"\n');
-    note = `Open a new terminal and type kestrel. (Added ~/.local/bin to your PATH in ${path.basename(profile)}.)`;
+    if (!cur.includes('.local/bin')) fs.appendFileSync(profile, '\n# Added by Command for the cmdr command\nexport PATH="$HOME/.local/bin:$PATH"\n');
+    note = `Open a new terminal and type cmdr. (Added ~/.local/bin to your PATH in ${path.basename(profile)}.)`;
   }
   return { ...status(), note };
 }

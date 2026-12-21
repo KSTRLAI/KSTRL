@@ -1,4 +1,4 @@
-"""launch — command line for the Kestrel Server runner.
+"""launch — command line for the Command Server runner.
 
   launch pull <hf-repo>              download a model from Hugging Face (GGUF repos: owner/name:Q4_K_M)
   launch import <file.gguf>          import a GGUF file
@@ -11,7 +11,7 @@
   launch keys plan <key|prefix|install_id> free|max
   launch keys revoke <key|prefix|install_id>
   launch keys ban <key|prefix|install_id>
-  launch users list                  accounts made from Kestrel Code's sign-up screen
+  launch users list                  accounts made from Command's sign-up screen
   launch users plan <email> free|max
   launch users ban <email>
   (add --json to list commands for machine-readable output)
@@ -64,7 +64,7 @@ def load_engine(a):
     from .hub import resolve
     path = resolve(a.model)
     t = time.time()
-    print(f"Loading {a.model} with the Kestrel engine…", flush=True)
+    print(f"Loading {a.model} with the Command engine…", flush=True)
     eng = Engine(path, device=a.device, max_ctx=a.ctx, name=a.model)
     m = eng.model
     print(f"Ready in {time.time() - t:.1f}s on {m.device} ({str(m.dtype).replace('torch.', '')}), {m.cfg.layers} layers, context {m.max_ctx}.", flush=True)
@@ -97,14 +97,14 @@ def cmd_serve(a):
         mgr.get(a.model)
     app = create_app(mgr, Store(), auth=not a.no_auth, admin_token=os.environ.get("LAUNCH_ADMIN_TOKEN"))
     if not a.no_auth:
-        print("Kestrel Code connects without a key (identified by its install); other apps need an API key (Authorization: Bearer …).")
-    if a.host in ("0.0.0.0", "::"):  # reachable on the network: let Kestrel Code find it by itself
+        print("Command connects without a key (identified by its install); other apps need an API key (Authorization: Bearer …).")
+    if a.host in ("0.0.0.0", "::"):  # reachable on the network: let Command find it by itself
         from . import __version__, beacon
         beacon.start(a.port, __version__)
-        print("Announcing on the local network so Kestrel Code finds this server.")
+        print("Announcing on the local network so Command finds this server.")
     if not a.model:
-        print("Models load on the first request (or from the Kestrel Server window).")
-    print(f"Kestrel Server API on http://{a.host}:{a.port}/v1", flush=True)
+        print("Models load on the first request (or from the Command Server window).")
+    print(f"Command Server API on http://{a.host}:{a.port}/v1", flush=True)
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 
 
@@ -114,7 +114,7 @@ def cmd_keys(a):
     if a.action == "create":
         key = s.create(plan=a.plan, name=a.name or "", email=a.email or "")
         print(key)
-        print("Save it now — Kestrel Server only stores a hash of manually created keys.", file=sys.stderr)
+        print("Save it now — Command Server only stores a hash of manually created keys.", file=sys.stderr)
         return
     if a.action == "list":
         if a.json:
@@ -164,7 +164,7 @@ def cmd_users(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="launch", description="Kestrel Server: local AI runner with the Kestrel engine.")
+    p = argparse.ArgumentParser(prog="launch", description="Command Server: local AI runner with the Command engine.")
     p.add_argument("--version", action="version", version=f"launch {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("pull", help="download a model from Hugging Face"); s.add_argument("repo"); s.add_argument("--token"); s.set_defaults(fn=cmd_pull)

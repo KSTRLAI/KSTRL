@@ -65,7 +65,7 @@ check('the API tab lists every Colossus model, Colossus 4 included', r.status_co
 rt = srv.request_route(True, {'x-kstrl-model': 'colossus-2.1', 'x-kstrl-mode': 'complete'}, {'model': 'colossus-3'})
 check('API keys are billed for the model they ask for, not a cheaper one in a header', rt['colossus'] == 'colossus-3' and rt['hdr_model'] is None and rt['mode'] is None, rt)
 rt = srv.request_route(False, {'x-kstrl-model': 'colossus-4', 'x-kstrl-mode': 'plan'}, {'model': ''})
-check('Kestrel Code still picks model and mode with its headers', rt['colossus'] == 'colossus-4' and rt['mode'] == 'plan', rt)
+check('Command still picks model and mode with its headers', rt['colossus'] == 'colossus-4' and rt['mode'] == 'plan', rt)
 check('Colossus 4 costs 6x', st.credits(1000, 0, 'colossus-4', None) == 6, st.credits(1000, 0, 'colossus-4', None))
 r = c.get('/v1/kstrl/api', headers={'Authorization': f'Bearer {apikey}'})
 check('an API key can\'t manage the account', r.status_code == 403, r.text)
@@ -86,7 +86,7 @@ check('a bad username is refused', r.status_code == 400, r.text)
 r = c.post('/v1/kstrl/account', headers={'X-Kestrel-Install': inst}, json={'name': 'someone'})
 check('a username needs an account', r.status_code in (401, 403), r.text)
 r = c.get('/v1/models', headers={'Authorization': 'Bearer sk-nope'})
-check('an unknown key says invalid_key (Kestrel Code only signs out on that)', r.status_code == 401 and r.json()['error']['code'] == 'invalid_key', r.text)
+check('an unknown key says invalid_key (Command only signs out on that)', r.status_code == 401 and r.json()['error']['code'] == 'invalid_key', r.text)
 
 # revoking deletes
 k = store.create(plan='free', name='temp')

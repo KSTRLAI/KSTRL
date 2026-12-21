@@ -1,8 +1,8 @@
-"""Lets Kestrel Code find this Kestrel Server on the local network without an address.
+"""Lets Command find this Command Server on the local network without an address.
 
-Kestrel Server broadcasts a small UDP message every few seconds on port 41234, and answers "who's there?" probes on port 41235
+Command Server broadcasts a small UDP message every few seconds on port 41234, and answers "who's there?" probes on port 41235
 straight away. The message only says where the API is: {"kestrel": "launch", "v": "<version>", "port": 8000, "name": "<PC>"}.
-Kestrel Code turns the sender's address and the port into http://<address>:<port>/v1.
+Command turns the sender's address and the port into http://<address>:<port>/v1.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def start(port: int, version: str) -> None:
         try:
             s.bind(("", PROBE_PORT))
         except OSError:
-            return  # another Kestrel Server on this PC already answers
+            return  # another Command Server on this PC already answers
         while True:
             try:
                 data, addr = s.recvfrom(512)

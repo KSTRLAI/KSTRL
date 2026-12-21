@@ -1,4 +1,4 @@
-// Kestrel agent: a streaming tool-use loop over either
+// Command agent: a streaming tool-use loop over either
 //  • an OpenAI-compatible server (Launch, Unsloth, vLLM… — /v1/chat/completions) or Grok (xAI), or
 //  • the Anthropic Messages API.
 // Every file/command action is confined to the open workspace.
@@ -80,8 +80,8 @@ const WEB_TOOLS = [
 ];
 
 const WEB_NAMES = ['web_search', 'fetch_url'];
-// Kestrel Code gets web tools only when the message asks for something from the web: smaller models otherwise search
-// for code they should just write. Kestrel Bot (a general assistant) always has them, as its access switches allow.
+// Command gets web tools only when the message asks for something from the web: smaller models otherwise search
+// for code they should just write. Command Bot (a general assistant) always has them, as its access switches allow.
 const WANTS_WEB = /https?:\/\/|\b(search(ing)? (the )?(web|internet|online)|web ?search|look (it |this |that )?up|google|online|on the (web|internet)|internet|website|web ?page|latest|newest|up[- ]to[- ]date|current (version|release)|docs\b|documentation|news|release notes|changelog|what'?s new|find (me )?(a |an |some )?(link|source|article|tutorial)s?)\b/i;
 const urlsIn = (text) => (String(text || '').match(/https?:\/\/[^\s<>"')\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, ''));
 const NUDGE = 'Stop researching: do not search the web or open pages again. Do what I asked now, from what you know: write the complete code (create the files with your tools if a project folder is open; otherwise put the full code in your reply, one fenced code block per file).';
@@ -114,7 +114,7 @@ const WRITE_TOOLS = [
   },
 ];
 
-// What a chat may reach. Kestrel Code: everything its mode allows. Kestrel Bot: what the user switched on —
+// What a chat may reach. Command: everything its mode allows. Command Bot: what the user switched on —
 // for an agent, its own switches; for a plain chat, just the web.
 //   access = { files: 'off' | 'read' | 'edit', terminal: 'off' | 'ask' | 'auto', web: 'off' | 'on' }
 const FILE_READ = new Set(['list_files', 'read_file', 'search_files', 'search', 'codebase_search']);
@@ -160,7 +160,7 @@ const EFFORT_HINT = {
   max: 'Effort: Max. Be exhaustive: investigate deeply, consider edge cases and verify thoroughly.',
 };
 
-// Kestrel Bot: a general assistant. It says what it can reach so it doesn't promise what it can't do.
+// Command Bot: a general assistant. It says what it can reach so it doesn't promise what it can't do.
 function botIntro(model, access, root, shell, persona) {
   const can = [];
   if (access?.files === 'edit') can.push(`read, create and edit files in the folder ${root || '(none chosen yet — ask the user to pick one in the agent\'s settings)'}`);
@@ -168,9 +168,9 @@ function botIntro(model, access, root, shell, persona) {
   if (access?.terminal && access.terminal !== 'off') can.push(`run commands in ${shell}${root ? ` in ${root}` : ''}${access.terminal === 'ask' ? ' (the user approves each one)' : ''}`);
   if (access?.web === 'on') can.push('search the web and read web pages');
   return [
-    `You are ${persona ? `"${persona.name}", an agent the user made in Kestrel Bot` : 'Kestrel Bot, a helpful, friendly AI assistant made by Kestrel'}. You are running the ${model.name} model; if asked which model you are, say ${model.name} by Kestrel.`,
+    `You are ${persona ? `"${persona.name}", an agent the user made in Command Bot` : 'Command Bot, a helpful, friendly AI assistant made by Command'}. You are running the ${model.name} model; if asked which model you are, say ${model.name} by Command.`,
     `Help with anything: questions, writing, research, planning, everyday tasks and code. Be direct and warm, and keep answers as short as the question allows. The OS is ${os.type()} ${os.release()}.`,
-    can.length ? `With your tools you can: ${can.join('; ')}. Use them when they help, and say what you did.` : 'You have no access to the user\'s computer in this chat. If a task needs it, say so: the user can create an agent in Kestrel Bot and switch on files, terminal, web or screen access for it.',
+    can.length ? `With your tools you can: ${can.join('; ')}. Use them when they help, and say what you did.` : 'You have no access to the user\'s computer in this chat. If a task needs it, say so: the user can create an agent in Command Bot and switch on files, terminal, web or screen access for it.',
     'Never enter passwords, payment details or other secrets, and don\'t buy, send, post or delete anything unless the user clearly asked for it.',
   ].join('\n\n');
 }
@@ -190,7 +190,7 @@ function systemPrompt(model, mode, effort, provider, plugins = [], computerUse =
     plugins.length ? `Plugins connected (their tools start with mcp__<plugin>__): ${plugins.join(', ')}. Use them when the user asks for something in those apps. Actions that change data ask the user first.` : '',
   ].filter(Boolean).join('\n\n');
   return [
-    `You are Kestrel, the AI coding agent built into Kestrel Code, an AI-native code editor. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Kestrel Code.`,
+    `You are Command, the AI coding agent built into Command, an AI-native code editor. You are running the ${model.name} model. If the user asks which model you are, say you are ${model.name} by Command.`,
     root
       ? `The user's project is open at: ${root}\nAll tool paths are relative to that folder. The OS is ${os.type()} ${os.release()} and commands run in ${shell}.`
       : 'No project folder is open, so you have no file tools. When the user asks for code, write it yourself in your reply as complete, working code in fenced code blocks (one block per file, with the file name above it), then mention they can open a folder to have you create the files.',
@@ -205,7 +205,7 @@ function systemPrompt(model, mode, effort, provider, plugins = [], computerUse =
     s.customInstructions ? `User's custom instructions:\n${s.customInstructions}` : '',
     projectRules(),
     skillList(s),
-    persona ? `You are "${persona.name}", an agent the user made in Kestrel Code. Introduce yourself by that name if asked.${persona.instructions ? `\nYour standing instructions from the user (follow them in every reply; a message saying "run" or "go" means do this task now):\n${persona.instructions}` : ''}` : '',
+    persona ? `You are "${persona.name}", an agent the user made in Command. Introduce yourself by that name if asked.${persona.instructions ? `\nYour standing instructions from the user (follow them in every reply; a message saying "run" or "go" means do this task now):\n${persona.instructions}` : ''}` : '',
     computerUse ? `You are the agent "${computerUse.name}" and you can use the user's computer with their permission: computer_screenshot shows the main screen and the other computer_ tools click, type, press keys, scroll and open apps, files and links. Work step by step: take a screenshot, act on what you see, and check the result in the screenshot that comes back after each action. Coordinates are pixels in the latest screenshot. Prefer keyboard shortcuts when they are reliable. Never enter passwords, payment details or other secrets, and don't buy, send or delete anything unless your instructions clearly ask for it — stop and say what you need instead. When you finish, summarize what you did.${computerUse.computer === 'ask' ? ' The user approves each action, so a declined action means: do something else or stop and ask.' : ''}` : '',
     plugins.length ? `Plugins connected (their tools start with mcp__<plugin>__): ${plugins.join(', ')}. Use them when the user asks for something in those apps. Actions that change data ask the user first.` : '',
   ].filter(Boolean).join('\n\n');
@@ -228,8 +228,8 @@ function LIMIT_MSG(short) {
   const t = new Date(u.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   if (short) return `Usage resets at ${t}.`;
   return u.plan === 'max'
-    ? `You've used all of today's Kestrel MAX usage. It resets at ${t}.`
-    : `You've used all of today's free usage. It resets at ${t} — or upgrade to Kestrel MAX for 20× more.`;
+    ? `You've used all of today's Command MAX usage. It resets at ${t}.`
+    : `You've used all of today's free usage. It resets at ${t} — or upgrade to Command MAX for 20× more.`;
 }
 
 // Rebuild a conversation from saved turns (after a restart the model context is gone).
@@ -446,7 +446,7 @@ class AgentManager {
     }
   }
 
-  // Is this server a Kestrel Server (it used to be called Launch)? Launch maps Colossus models to local ones itself (its Model map), so Kestrel Code sends the Colossus id.
+  // Is this server a Command Server (it used to be called Launch)? Launch maps Colossus models to local ones itself (its Model map), so Command sends the Colossus id.
   async isLaunch(url) {
     if (!this.launchCache) this.launchCache = new Map();
     if (this.launchCache.has(url)) return this.launchCache.get(url);
@@ -576,7 +576,7 @@ class AgentManager {
   async compactNow(chatId) {
     const chat = this.chats.get(chatId);
     if (!chat || !chat.messages.length) return { ok: false, error: 'Nothing to compact yet.' };
-    if (chat.controller) return { ok: false, error: 'Wait for Kestrel to finish, then compact.' };
+    if (chat.controller) return { ok: false, error: 'Wait for Command to finish, then compact.' };
     const s = settings.load();
     const unsloth = chat.provider === 'anthropic' ? null : settings.getOpenAI();
     const window = chat.window || await this.windowFor(chat.provider, unsloth, null, s.contextWindow) || 128000;
@@ -671,7 +671,7 @@ class AgentManager {
       client = new Anthropic({ apiKey, baseURL: s.baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 2 });
     } else {
       unsloth = settings.getOpenAI();
-      // Kestrel connects by itself: if it hasn't yet (just opened, network changed), wait for it quietly instead of failing.
+      // Command connects by itself: if it hasn't yet (just opened, network changed), wait for it quietly instead of failing.
       if (!settings.isConfigured() && !unsloth.openai && !unsloth.grok) {
         const locator = require('./locator.cjs');
         for (let i = 0; i < 10 && !settings.isConfigured(); i++) {
@@ -700,7 +700,7 @@ class AgentManager {
     try { plugTools = await mcp.toolsForAgent(mode); } catch {}
     // Agents with computer access get the computer_ tools.
     const computerUse = agentOpts && ['ask', 'session'].includes(agentOpts.computer) ? { name: String(agentOpts.name || 'Agent').slice(0, 60), computer: agentOpts.computer } : null;
-    // Kestrel Bot always decides by access switches: an agent's own, a plain chat's (web only by default).
+    // Command Bot always decides by access switches: an agent's own, a plain chat's (web only by default).
     const access = normalizeAccess(agentOpts?.access || chatAccess) || (BOT ? normalizeAccess({ web: 'on' }) : null);
     this.emptySearches?.delete(chatId); // empty web searches are counted per message
     if (!this.seenUrls) this.seenUrls = new Map();
@@ -708,7 +708,7 @@ class AgentManager {
     for (const u of [...urlsIn(text), ...history.flatMap((h) => urlsIn(typeof h.text === 'string' ? h.text : ''))]) this.seenUrls.get(chatId).add(u);
     let tools = toolsFor({ mode, webSetting: s.webAccess, access, plugTools, computerUse });
     if (!BOT && !WANTS_WEB.test(text)) tools = tools.filter((t) => !WEB_NAMES.includes(t.name));
-    // No project folder in Kestrel Code: file and command tools could only fail, so the model writes code in its reply instead.
+    // No project folder in Command: file and command tools could only fail, so the model writes code in its reply instead.
     if (!BOT && !ws.getRoot()) tools = tools.filter((t) => !['list_files', 'read_file', 'search_files', 'codebase_search', 'write_file', 'edit_file', 'run_command'].includes(t.name));
     let toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const plugByName = Object.fromEntries(plugTools.map((t) => [t.name, t]));
@@ -723,7 +723,7 @@ class AgentManager {
       ctx.window = chat.window = await this.windowFor(provider, unsloth, ctx.modelId, s.contextWindow);
       while (true) {
         const maxSteps = Math.max(5, Math.min(500, s.maxSteps || 60));
-        if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Kestrel stopped here. ' + LIMIT_MSG(true) }); break; }
+        if (turns > 0 && !settings.hasUsageLeft()) { this.emit(chatId, { type: 'error', runId, limit: true, message: 'You ran out of usage for today, so Command stopped here. ' + LIMIT_MSG(true) }); break; }
         if (++turns > maxSteps) { this.emit(chatId, { type: 'error', runId, message: `Stopped after ${maxSteps} steps. Send a follow-up to continue (limit is in Settings → Agents).` }); break; }
         this.emit(chatId, { type: 'turn_start', runId });
         await this.compact(chat, ctx);
@@ -769,7 +769,7 @@ class AgentManager {
           if (gone && await require('./locator.cjs').lost().catch(() => null)) {
             ctx.rehosted = true;
             ctx.unsloth = unsloth = settings.getOpenAI();
-            this.emit(chatId, { type: 'notice', runId, message: 'The Kestrel server moved — reconnecting…' });
+            this.emit(chatId, { type: 'notice', runId, message: 'The Command server moved — reconnecting…' });
             continue;
           }
           if (apiErr || retries++ >= 2) throw err;
@@ -781,7 +781,7 @@ class AgentManager {
         if (turn.stop === 'pause') continue;
         if (turn.stop === 'max_tokens') {
           if (provider === 'unsloth' && turn.calls.length) this.pushResults(chat, turn.calls.map((c) => ({ id: c.id, content: 'Output limit reached before this call was complete; it was not run.', isError: true })));
-          this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Kestrel to continue in smaller steps.' });
+          this.emit(chatId, { type: 'error', runId, message: 'The response hit the output limit mid tool call. Ask Command to continue in smaller steps.' });
           break;
         }
         if (turn.stop === 'end') {
@@ -856,7 +856,7 @@ class AgentManager {
     const model = settings.backendFor(modelId);
     if (!settings.hasUsageLeft()) throw new Error(LIMIT_MSG());
     const ctx = { model, mode: 'build' };
-    const system = 'You are the inline code editor inside Kestrel Code. Rewrite the selected code according to the instruction. Reply with ONLY the replacement code for the selection — no explanations and no Markdown fences. Preserve the surrounding indentation style.';
+    const system = 'You are the inline code editor inside Command. Rewrite the selected code according to the instruction. Reply with ONLY the replacement code for the selection — no explanations and no Markdown fences. Preserve the surrounding indentation style.';
     const user = `File: ${filePath || 'untitled'} (${language})\n\n<before_selection>\n${before}\n</before_selection>\n<selection>\n${code}\n</selection>\n<after_selection>\n${after}\n</after_selection>\n\nInstruction: ${instruction}`;
     let out;
     try {

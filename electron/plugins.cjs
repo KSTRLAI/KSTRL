@@ -1,8 +1,8 @@
-// Plugin catalog for Customize → Plugins. Each plugin is an MCP server Kestrel can connect to.
+// Plugin catalog for Customize → Plugins. Each plugin is an MCP server Command can connect to.
 //
 // kind 'http'  — a remote (or local) MCP server over Streamable HTTP.
-// kind 'stdio' — a local MCP server Kestrel starts itself (usually with npx; needs Node.js installed).
-// kind 'native' — built into Kestrel Code: talks to the service's own API (Vercel only lets approved apps use its MCP server).
+// kind 'stdio' — a local MCP server Command starts itself (usually with npx; needs Node.js installed).
+// kind 'native' — built into Command: talks to the service's own API (Vercel only lets approved apps use its MCP server).
 // auth 'oauth' — sign in through the browser (OAuth with dynamic client registration).
 // auth 'token' — paste an access token; it is sent as Authorization: Bearer.
 // auth 'url'   — paste your personal server URL (it carries its own secret).
@@ -66,7 +66,7 @@ const CATALOG = [
   },
   {
     id: 'context7', name: 'Context7', category: 'Developer', icon: 'context7', kind: 'http', url: 'https://mcp.context7.com/mcp', auth: 'none',
-    desc: 'Up-to-date documentation and examples for thousands of libraries, so Kestrel doesn’t guess at APIs.',
+    desc: 'Up-to-date documentation and examples for thousands of libraries, so Command doesn’t guess at APIs.',
     docs: 'https://github.com/upstash/context7',
   },
   {
@@ -77,7 +77,7 @@ const CATALOG = [
   },
   {
     id: 'playwright', name: 'Playwright', category: 'Developer', icon: 'playwright', kind: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'], auth: 'none',
-    desc: 'Let Kestrel open your app in a real browser, click through it and check that it works.',
+    desc: 'Let Command open your app in a real browser, click through it and check that it works.',
     setup: 'Runs on this PC and needs Node.js.',
     docs: 'https://github.com/microsoft/playwright-mcp',
     suggestion: { t: 'Test my app in a browser', d: 'Click through it and report what breaks', prompt: 'Start the app, open it in the browser and test the main flows. Tell me what is broken.' },

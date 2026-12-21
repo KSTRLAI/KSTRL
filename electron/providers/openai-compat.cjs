@@ -14,7 +14,7 @@ function normalizeBase(url) {
   return u;
 }
 
-let installId = null; // set by settings: Kestrel Code connects to Launch without a key, identified by its install
+let installId = null; // set by settings: Command connects to Launch without a key, identified by its install
 function setInstallId(id) { installId = id || null; }
 function headers(apiKey) {
   const h = { 'content-type': 'application/json', accept: 'text/event-stream, application/json' };
@@ -29,11 +29,11 @@ async function listModels({ baseURL, apiKey, signal }) {
   try { res = await fetch(`${base}/models`, { headers: headers(apiKey), signal }); }
   catch (e) { throw new ProviderError(0, `Could not reach ${base} (${e.cause?.code || e.message}).`); }
   if (res.status === 401 || res.status === 403) {
-    // Is it really a Kestrel Server answering? It has /health → {"ok": true, …}; another app on the same port won't know its keys.
+    // Is it really a Command Server answering? It has /health → {"ok": true, …}; another app on the same port won't know its keys.
     let launch = false;
     try { const h = await fetch(base.replace(/\/v1$/, '') + '/health', { signal: AbortSignal.timeout(4000) }); launch = h.ok && (await h.json()).ok === true; } catch {}
     throw new ProviderError(res.status, launch
-      ? `The Kestrel Server at ${base} doesn't accept this API key. Check you copied the whole key (it starts with sk-kestrel-), or create a new one on its API Keys page — it may have been revoked.`
+      ? `The Command Server at ${base} doesn't accept this API key. Check you copied the whole key (it starts with sk-kestrel-), or create a new one on its API Keys page — it may have been revoked.`
       : `The server at ${base} rejected this API key.`);
   }
   if (!res.ok) throw new ProviderError(res.status, `Server answered ${res.status}: ${(await res.text()).slice(0, 300)}`);

@@ -1,4 +1,4 @@
-// Web tools for Kestrel: search the web and read a page as text.
+// Web tools for Command: search the web and read a page as text.
 const dns = require('node:dns').promises;
 const net = require('node:net');
 
@@ -23,7 +23,7 @@ function htmlToText(html) {
     .trim();
 }
 
-// Don't let a page or prompt point Kestrel at this PC or the local network.
+// Don't let a page or prompt point Command at this PC or the local network.
 function privateIp(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split('.').map(Number);
@@ -67,7 +67,7 @@ async function fetchUrl(raw, { maxChars = 20000 } = {}) {
 }
 
 // Search: several sources, so one that blocks automated requests (DuckDuckGo often answers with a bot check
-// instead of results) doesn't leave Kestrel with nothing. Bing's RSS results come first: plain structured data.
+// instead of results) doesn't leave Command with nothing. Bing's RSS results come first: plain structured data.
 const SEARCH_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const BLOCKED = /anomaly-modal|captcha|unusual traffic|are you a robot|bots use duckduckgo/i;
 

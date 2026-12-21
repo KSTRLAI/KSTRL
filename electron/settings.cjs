@@ -27,10 +27,10 @@ const DEFAULTS = {
   // Anthropic API (optional alternative)
   apiKeyEnc: null,
   fastMode: false, // model menu → Enable fast mode: lightest effort for quicker replies
-  hostedURL: '', // the shared Kestrel Code server's current address, read from the address file Launch publishes (not secret)
+  hostedURL: '', // the shared Command server's current address, read from the address file Launch publishes (not secret)
   baseURL: '',
   backendOverrides: {},
-  // Kestrel
+  // Command
   model: 'colossus-3',
   effort: 'normal',
   mode: 'build', // build | plan | ask
@@ -59,7 +59,7 @@ const DEFAULTS = {
   completionSound: false,
   trayIcon: false,
   autoUpdate: true,
-  crashReports: false, // opt-in: send crash reports to the Kestrel API
+  crashReports: false, // opt-in: send crash reports to the Command API
   // Stats
   usage: {}, // { [colossusId]: { requests, inputTokens, outputTokens } }
   plan: 'free', // free | max (local fallback; a logged-in account's plan comes from the server)
@@ -192,7 +192,7 @@ function getApiKey() {
   return process.env.KSTRL_API_KEY || unseal(cache.apiKeyEnc) || process.env.ANTHROPIC_API_KEY || null;
 }
 
-// The Kestrel Code server (Launch, or any OpenAI-compatible server). In order: the user's own address,
+// The Command server (Launch, or any OpenAI-compatible server). In order: the user's own address,
 // the shared server's address that Launch publishes (see auth.cjs → hosted), the address built into the app.
 // The API key is always this install's or account's own — keys are never built in.
 function getUnsloth() {
@@ -206,7 +206,7 @@ function getUnsloth() {
   };
 }
 
-// The OpenAI-style backend Kestrel chats with: the user's OpenAI-compatible server, or Grok (xAI).
+// The OpenAI-style backend Command chats with: the user's OpenAI-compatible server, or Grok (xAI).
 const GROK_URL = 'https://api.x.ai/v1';
 const GROK_DEFAULT = 'grok-code-fast-1';
 function getOpenAIFor(provider) {

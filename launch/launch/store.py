@@ -58,13 +58,13 @@ class Store:
                 self.db.execute("ALTER TABLE keys ADD COLUMN user_id INTEGER")
             if "slot" not in cols:  # an account's two keys: "free" and "max" — only the one matching the plan works
                 self.db.execute("ALTER TABLE keys ADD COLUMN slot TEXT")
-            if "kind" not in cols:  # "app" (Kestrel Code) or "api" (a developer's own API key, paid from the account's balance)
+            if "kind" not in cols:  # "app" (Command) or "api" (a developer's own API key, paid from the account's balance)
                 self.db.execute("ALTER TABLE keys ADD COLUMN kind TEXT DEFAULT 'app'")
             ucols = [r[1] for r in self.db.execute("PRAGMA table_info(users)")]
             if "api_credits" not in ucols:  # prepaid usage for the account's API keys
                 self.db.execute("ALTER TABLE users ADD COLUMN api_credits REAL DEFAULT 0")
             self.db.executescript("""
-                -- Kestrel Code installs that connect without a key (identified by their install id)
+                -- Command installs that connect without a key (identified by their install id)
                 CREATE TABLE IF NOT EXISTS installs (id TEXT PRIMARY KEY, created_at REAL, created_ip TEXT, plan TEXT DEFAULT 'free', banned INTEGER DEFAULT 0);
                 -- Stripe Checkout sessions for API usage: credited once when paid
                 CREATE TABLE IF NOT EXISTS purchases (session TEXT PRIMARY KEY, user_id INTEGER, credits REAL, cents INTEGER,
@@ -78,7 +78,7 @@ class Store:
     def create(self, plan="free", name="", email="", install_id=None, ip=None, user_id=None, slot=None) -> str:
         key = "sk-kestrel-" + secrets.token_urlsafe(32)
         with self.lock:
-            # The full key is kept only where Kestrel Server must hand it out again: automatic (install) keys and an account's plan keys.
+            # The full key is kept only where Command Server must hand it out again: automatic (install) keys and an account's plan keys.
             keep = key if (install_id and not user_id) or slot else None
             self.db.execute("INSERT INTO keys (hash, prefix, install_id, plan, name, email, created_at, created_ip, secret, user_id, slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                             (hash_key(key), key[:18], None if user_id else install_id, plan, name, email, time.time(), ip, keep, user_id, slot))
@@ -114,7 +114,7 @@ class Store:
             r["usage_id"] = r["hash"]
         return r
 
-    # ---- accounts (email + password, for the Kestrel Code sign-up / log-in screen) ----
+    # ---- accounts (email + password, for the Command sign-up / log-in screen) ----
     @staticmethod
     def hash_pw(password: str, salt: bytes | None = None) -> str:
         salt = salt or secrets.token_bytes(16)

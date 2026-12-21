@@ -3,7 +3,7 @@ name: Build
 # Publish a release either way:
 #  • Actions tab → Build → Run workflow (publish = true), or
 #  • push a tag like v1.0.1 that matches package.json's version.
-# The release is tagged v<package.json version>. Installed copies of Kestrel Code pick it up
+# The release is tagged v<package.json version>. Installed copies of Command pick it up
 # automatically (they check GitHub Releases on launch and every 4h).
 #
 # Optional settings (repo → Settings → Secrets and variables → Actions):
@@ -40,8 +40,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --draft --target "$GITHUB_SHA" --title "Kestrel Code $v" --notes "Kestrel Code $v. Windows: Kestrel-Code-Setup.exe (installed copies update automatically). Mac: Kestrel-Code-mac-arm64.dmg (Apple Silicon) or Kestrel-Code-mac-x64.dmg (Intel)."
-      - name: Upload the Kestrel CLI and its one-line installers
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --draft --target "$GITHUB_SHA" --title "Command $v" --notes "Command $v. Windows: Command-Setup.exe (installed copies update automatically). Mac: Command-mac-arm64.dmg (Apple Silicon) or Command-mac-x64.dmg (Intel)."
+      - name: Upload the Command CLI and its one-line installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -90,11 +90,13 @@ jobs:
           npx electron-builder "${args[@]}"
           if [ -n "$RELEASE" ]; then
             v=$(node -p "require('./package.json').version")
-            gh release upload "v$v" release/Kestrel-Code-Setup.exe release/Kestrel-Code-Setup.exe.blockmap release/Kestrel-Code-Portable.exe release/latest.yml --clobber
+            gh release upload "v$v" release/Command-Setup.exe release/Command-Setup.exe.blockmap release/Command-Portable.exe release/latest.yml --clobber
+            # The installer under its name from before the rename to Command, so download links to Kestrel-Code-Setup.exe keep working.
+            cp release/Command-Setup.exe release/Kestrel-Code-Setup.exe && gh release upload "v$v" release/Kestrel-Code-Setup.exe --clobber
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Kestrel-Code-windows
+          name: Command-windows
           path: |
             release/*.exe
             release/latest.yml
@@ -128,10 +130,12 @@ jobs:
           if [ -n "$RELEASE" ]; then
             v=$(node -p "require('./package.json').version")
             ls release/*.dmg release/*.dmg.blockmap release/latest-mac.yml 2>/dev/null | xargs gh release upload "v$v" --clobber
+            # The disk images under their names from before the rename to Command, so old download links keep working.
+            for a in arm64 x64; do [ -f "release/Command-mac-$a.dmg" ] && cp "release/Command-mac-$a.dmg" "release/Kestrel-Code-mac-$a.dmg" && gh release upload "v$v" "release/Kestrel-Code-mac-$a.dmg" --clobber; done
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Kestrel-Code-mac
+          name: Command-mac
           path: |
             release/*.dmg
             release/latest-mac.yml

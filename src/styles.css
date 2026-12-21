@@ -857,7 +857,7 @@ textarea.input { border-radius: 14px; }
 .user-bubble { display: inline-block; max-width: 100%; }
 
 /* =====================================================================
-   v11 — Kestrel Code. Flat grays, no glass. Colour only in the logo and
+   v11 — Command. Flat grays, no glass. Colour only in the logo and
    the grainy blue key buttons (send, upgrade, update, sign in, toggles).
    ===================================================================== */
 :root {
@@ -1362,7 +1362,7 @@ body { background: var(--bg); }
 .api-snippet { margin: 0; padding: 12px 14px; border-radius: 10px; background: #121212; border: 1px solid #262626; color: #cfd9ff; font: 12.5px/1.55 var(--mono, ui-monospace, monospace); white-space: pre-wrap; word-break: break-all; user-select: text; }
 
 /* =====================================================================
-   v18 — Home redesign (Figma: "Kestrel Code — App UI"). Icon rail, quiet
+   v18 — Home redesign (Figma: "Command — App UI"). Icon rail, quiet
    sidebar with Recents + Projects, centered kestrel, composer with a
    server/project bar, white round send button.
    ===================================================================== */
@@ -1472,7 +1472,7 @@ body { background: var(--bg); }
 .kx-head + .hs-list .kx-label:first-child, .kx-head ~ .kx-list > .kx-label:first-child { padding-top: 8px; }
 .set-nav .set-search { margin-top: 14px; }
 
-/* Kestrel Bot: an agent's access switches */
+/* Command Bot: an agent's access switches */
 .ac-line .ac-k { display: inline-flex; align-items: center; gap: 7px; }
 .ac-line .ac-k svg { color: var(--kx-text-3, #6e6e6e); }
 .ac-warn { font-size: 12px; color: var(--warn, #e0a33a); padding: 6px 12px 10px; }
@@ -1641,7 +1641,7 @@ button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { tran
 /* The usage bar keeps the same width in the sidebar and in Settings (a button doesn't stretch by itself). */
 .hs-usage { width: calc(100% - 28px); max-width: 248px; box-sizing: border-box; align-self: stretch; }
 
-/* ---- Kestrel's own dropdowns, dialogs and conversation menu (no Windows/macOS controls) ---- */
+/* ---- Command's own dropdowns, dialogs and conversation menu (no Windows/macOS controls) ---- */
 .ui-select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; min-width: 150px; max-width: 320px; padding: 0 10px 0 12px;
   border-radius: 10px; border: 1px solid var(--sf-line-2, rgba(255,255,255,.11)); background: rgba(255,255,255,.035); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
   transition: border-color var(--sf-fast, .14s) ease, background-color var(--sf-fast, .14s) ease; }

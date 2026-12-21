@@ -1,7 +1,7 @@
-"""Which model the server runs: loads models on demand, one at a time, and maps Kestrel Code's Colossus models to local ones.
+"""Which model the server runs: loads models on demand, one at a time, and maps Command's Colossus models to local ones.
 
 The model map lives in ~/.launch/map.json: {"colossus-3": "Qwen/Qwen2.5-Coder-7B-Instruct", ...}. A request for a
-Colossus model (Kestrel Code sends X-KSTRL-Model) runs its mapped model; a request naming a downloaded model runs that one;
+Colossus model (Command sends X-KSTRL-Model) runs its mapped model; a request naming a downloaded model runs that one;
 anything else runs whatever is loaded, or the map's default.
 """
 from __future__ import annotations
@@ -77,7 +77,7 @@ class Manager:
             from .hub import resolve
             self.loading, self.error = model_id, None
             t = time.time()
-            print(f"Loading {model_id} with the Kestrel engine…", flush=True)
+            print(f"Loading {model_id} with the Command engine…", flush=True)
             try:
                 eng = Engine(resolve(model_id), device=self.device, max_ctx=self.ctx, name=model_id)
             except Exception as e:  # noqa: BLE001
