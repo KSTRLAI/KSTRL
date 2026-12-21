@@ -95,6 +95,16 @@ class Store:
             out[slot] = row["secret"] if row else self.create(plan=slot, name=u["name"], email=u["email"], ip=ip, user_id=user_id, slot=slot)
         return out
 
+    def account_key(self, user_id: int, ip: str | None = None) -> str:
+        """The account's own key: made when the account is, and it always follows the account's current plan
+        (Free or MAX), so it never has to be swapped. Kept (like plan keys) so every device can be handed it."""
+        row = self.db.execute("SELECT secret FROM keys WHERE user_id=? AND slot='account' AND revoked=0 AND secret IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+                              (user_id,)).fetchone()
+        if row:
+            return row["secret"]
+        u = self.db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        return self.create(plan=u["plan"] or "free", name=u["name"], email=u["email"], ip=ip, user_id=user_id, slot="account")
+
     def lookup(self, key: str):
         """The key row, with name/email/plan taken from its account when it belongs to one."""
         if not key:
@@ -109,7 +119,8 @@ class Store:
             r.update(email=r["u_email"], name=r["name"], usage_id=r["hash"])
         elif r["user_id"]:
             r.update(email=r["u_email"], name=r["u_name"], plan=r["u_plan"], usage_id=f"user:{r['user_id']}")
-            r["standby"] = bool(r.get("slot")) and r["slot"] != r["u_plan"]  # the other plan's key: not in use right now
+            # An old Free/MAX pair key whose plan isn't the account's now: not in use (the account key follows the plan instead).
+            r["standby"] = r.get("slot") in ("free", "max") and r["slot"] != r["u_plan"]
         else:
             r["usage_id"] = r["hash"]
         return r

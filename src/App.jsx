@@ -12,6 +12,7 @@ import Palette from './components/Palette.jsx';
 import { DiffModal, InputDialog, AuthScreen, UsernameScreen } from './components/Modals.jsx';
 import { LibraryPage, MorePage, PlansPage } from './components/Pages.jsx';
 import PilotPage from './components/Pilot.jsx';
+import SidePanel from './components/SidePanel.jsx';
 import IdeWelcome from './components/IdeWelcome.jsx';
 import GitPanel from './components/GitPanel.jsx';
 import UpdateScreen from './components/UpdateScreen.jsx';
@@ -77,7 +78,8 @@ export default function App() {
   const [agentOpen, setAgentOpen] = useState(true);
   const [palette, setPalette] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(null);
-  const [homePage, setHomePage] = useState('chat'); // chat | automations
+  const [homePage, setHomePage] = useState('chat'); // chat | library | more | plans | pilot | automations | customize
+  const [sidePanel, setSidePanel] = useState(false); // changes, code and websites of the current chat
   const [diff, setDiff] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [moreMenu, setMoreMenu] = useState(null);
@@ -532,7 +534,7 @@ export default function App() {
             {/* Top right of the work area: Get MAX (and the IDE window in Command). */}
             {!['plans', 'automations'].includes(homePage) && (
               <div className="cx-topright">
-                {!BOT && <button className="cx-ib" title="Open the IDE window (Ctrl+E)" onClick={() => goIde()}><PanelRight size={16} /></button>}
+                {homePage === 'chat' && <button className={'cx-ib' + (sidePanel ? ' on' : '')} title={`${sidePanel ? 'Hide' : 'Show'} changes, code and websites`} onClick={() => setSidePanel((v) => !v)}><PanelRight size={16} /></button>}
                 {settings.usageToday?.plan !== 'max' && <button className="cx-getmax" onClick={go('plans')}><Crown size={14} /> Get MAX</button>}
               </div>
             )}
@@ -550,6 +552,7 @@ export default function App() {
               ? <Customize settings={settings} onChange={updateSettings} workspace={workspace} onProjectRules={editProjectRules} onToast={toast} onUseSkill={(sk) => { setHomePage('chat'); store.newChat(workspace?.root ?? null); setTimeout(() => homeChatRef.current?.setInput(`Use the ${sk.name} skill to `), 60); }} />
               : <ChatView ref={homeChatRef} variant="home" {...chatProps} />}
           </main>
+          {sidePanel && homePage === 'chat' && <SidePanel onOpenDiff={setDiff} onOpenFile={(p) => goIde({ file: p })} onClose={() => setSidePanel(false)} />}
         </div>
       ) : (
         <div className="body">

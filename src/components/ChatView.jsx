@@ -50,7 +50,7 @@ async function imageItem(file) {
   return { kind: 'image', name: file.name && file.name !== 'image.png' ? file.name : 'Screenshot', mediaType: type, data: full.split(',')[1], thumb: draw(160, 'image/jpeg', 0.8), path: `image-${Date.now()}-${Math.random().toString(36).slice(2)}` };
 }
 
-function lineDiffStat(before, after) {
+export function lineDiffStat(before, after) {
   const a = before ? before.split('\n') : [];
   const b = after ? after.split('\n') : [];
   const counts = new Map();

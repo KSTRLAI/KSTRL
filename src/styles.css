@@ -1883,3 +1883,86 @@ button.kx-tray-item:hover { background: var(--sf-hover); color: var(--kx-text); 
 /* ---- settings: back to the app ---- */
 .set-back { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; margin: 2px 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--kx-text-2); font: inherit; font-size: 13.5px; cursor: pointer; align-self: flex-start; }
 .set-back:hover { background: var(--sf-hover); color: var(--kx-text); }
+
+/* ---- polish (2.12.1): brand with the logo, composer at the bottom, round window-button hover,
+   MAX card like a premium plan card, Get MAX as a soft gold pill ---- */
+.cx-brand { cursor: default; gap: 9px; padding: 0 4px; margin-left: -2px; }
+.cx-brand:hover { background: transparent; }
+.cx-brand-logo { width: 24px; height: 24px; border-radius: 6px; }
+
+/* New chat: the greeting in the middle, the message bar at the bottom (like a conversation). */
+.kx-home { justify-content: flex-start !important; }
+.kx-home .kx-hero { flex: 1 1 auto !important; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0 !important; padding-bottom: 20px; }
+.kx-home .kx-bottom { flex: 0 0 auto !important; margin-bottom: 18px !important; }
+
+/* Window buttons: a round hover. */
+.wc-btn { width: 32px !important; height: 32px !important; border-radius: 50% !important; }
+.wc { gap: 4px !important; }
+
+/* Get MAX: a soft gold pill, no hard outline. */
+.cx-getmax { border: 0 !important; background: rgba(217,178,79,.14) !important; color: #f3d27a !important; padding: 0 14px !important; }
+.cx-getmax svg { color: #f3d27a !important; }
+.cx-getmax:hover { background: rgba(217,178,79,.22) !important; box-shadow: none !important; }
+
+/* MAX card: a thin gold outline and a gold glow rising from the bottom, like a premium plan card. */
+.cx-plan.max { border: 1px solid rgba(232,196,110,.55) !important; background: linear-gradient(180deg, #1c1a16 0%, #201c13 38%, #2d2513 72%, #3a2e14 100%) !important;
+  box-shadow: 0 0 0 1px rgba(232,196,110,.08), 0 30px 80px -40px rgba(217,178,79,.45) !important; }
+.cx-plan.max .badge { color: #f3d27a; background: rgba(217,178,79,.16); border: 0; }
+.cx-plan .cta.gold { background: linear-gradient(180deg, #f0cd6e, #d9ae45) !important; color: #1a1305 !important; box-shadow: none !important; }
+.cx-plan .cta.gold:hover { filter: brightness(1.06); }
+
+/* ---- side panel: changes, code and websites of the current chat ---- */
+.side-panel { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; margin: 0 8px 8px 0; border-radius: 16px; background: var(--sf-panel); border: 1px solid var(--sf-line); overflow: hidden; animation: spIn .22s var(--sf-ease) both; }
+@keyframes spIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+.sp-head { display: flex; align-items: center; gap: 6px; padding: 10px 8px 8px 10px; border-bottom: 1px solid var(--sf-line); }
+.sp-tabs { flex: 1; display: flex; gap: 2px; }
+.sp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--kx-text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.sp-tabs button:hover { color: var(--kx-text); background: var(--sf-hover); }
+.sp-tabs button.on { color: var(--kx-text); background: var(--sf-active); font-weight: 500; }
+.sp-tabs .n { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--kx-text-2); }
+.sp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+.sp-row { display: grid; grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; padding: 8px 9px; border: 0; border-radius: 9px; background: transparent; color: var(--kx-text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sp-row:hover { background: var(--sf-hover); }
+.sp-row > svg:first-child, .sp-row .fav { color: var(--kx-text-3); width: 16px; height: 16px; border-radius: 3px; }
+.sp-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; max-width: 170px; }
+.sp-row .pth { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kx-text-3); font-size: 12px; }
+.sp-row .pth { flex-shrink: 1; min-width: 0; }
+.sp-row .nm { flex-shrink: 0; }
+.sp-row.site .nm { flex-shrink: 1; max-width: none; min-width: 0; }
+.sp-row.site .pth { flex: 0 1 auto; max-width: 90px; }
+.sp-row .st { font-size: 12px; color: var(--kx-text-3); font-variant-numeric: tabular-nums; }
+.sp-row .st .add { color: #4ade80; font-weight: 500; } .sp-row .st .del { color: #f87171; font-weight: 500; }
+.sp-row .go { color: var(--kx-text-3); }
+.sp-row.cmd, .sp-row.q { grid-template-columns: 18px minmax(0, 1fr); cursor: default; }
+.sp-row.cmd .nm { font-family: var(--mono); font-size: 12px; font-weight: 400; max-width: none; }
+.sp-row.cmd.bad .nm { color: #f87171; }
+.sp-row.q .nm { color: var(--kx-text-2); font-weight: 400; max-width: none; }
+.sp-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px 24px; color: var(--kx-text-3); font-size: 12.5px; text-align: center; line-height: 1.5; }
+
+/* ---- pixel characters (24×24): each brings its own moves ---- */
+.pb-float .pb-body { animation: pbFloat 3s ease-in-out infinite; }
+.pb-groove .pb-body { animation: pbGroove 1.1s ease-in-out infinite; }
+.pb-tilt .pb-body { animation: pbTilt 3.4s ease-in-out infinite; }
+.pb-roll .pb-body { animation: pbRoll 2.6s ease-in-out infinite; }
+.pbuddy .pb-tail { transform-box: fill-box; transform-origin: 0% 100%; }
+.pbuddy .pb-leaf { transform-box: fill-box; transform-origin: 50% 100%; }
+.pbuddy .pb-eyes { animation: pbBlink 4.2s infinite, pbLook 7s ease-in-out infinite; }
+.pb-whiskers .pb-tail, .pbuddy:not(.pb-) .pb-tail { animation: pbTail 1.4s ease-in-out infinite; }
+.pbuddy .pb-tail { animation: pbTail 1.4s ease-in-out infinite; }
+.pbuddy .pb-leaf { animation: pbLeaf 2.2s ease-in-out infinite; }
+.pbuddy .pb-light { animation: pbLight 1.8s ease-in-out infinite; }
+.pbuddy:not([class*="pb-"]) .pb-eyes, .pbuddy:not([class*="pb-"]) .pb-tail, .pbuddy:not([class*="pb-"]) .pb-leaf, .pbuddy:not([class*="pb-"]) .pb-light { animation: none; }
+@keyframes pbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.2px); } }
+@keyframes pbGroove { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-.6px); } }
+@keyframes pbTilt { 0%, 40%, 100% { transform: rotate(0); } 55% { transform: rotate(-9deg); } 70% { transform: rotate(6deg); } 85% { transform: rotate(0); } }
+@keyframes pbRoll { 0%, 100% { transform: translateX(-.6px); } 50% { transform: translateX(.6px); } }
+@keyframes pbTail { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+@keyframes pbLeaf { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes pbLight { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes pbLook { 0%, 30%, 100% { transform: translateX(0); } 38%, 50% { transform: translateX(-.8px); } 58%, 70% { transform: translateX(.8px); } 78% { transform: translateX(0); } }
+.ad-shapes.chars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+.ad-char { display: flex !important; flex-direction: column; align-items: center; gap: 4px; width: auto !important; height: auto !important; padding: 8px 4px 6px !important; border-radius: 12px !important; }
+.ad-char span { font-size: 11.5px; color: var(--kx-text-2); }
+.ad-char.on span { color: var(--kx-text); font-weight: 500; }
+.pl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(255,255,255,.08); color: var(--kx-text-2); vertical-align: 1px; }
+.pl-tag.max { color: #f3d27a; background: rgba(217,178,79,.16); }

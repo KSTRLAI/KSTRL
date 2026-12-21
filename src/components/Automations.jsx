@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Select, confirmAsk } from './ui.jsx';
-import AgentAvatar, { AGENT_SHAPES, AGENT_COLORS, AGENT_FACES, AGENT_ANIMS, defaultLook, lookOf } from './AgentAvatar.jsx';
+import AgentAvatar, { AGENT_CHARACTERS, CHARACTER_NAMES, AGENT_COLORS, defaultLook, lookOf } from './AgentAvatar.jsx';
 import ChatView from './ChatView.jsx';
 import { useChats, chats as store } from '../lib/chatStore.js';
 import { Plus, Play, Trash2, X, Search, Loader2, Sparkles, ChevronRight, RotateCcw, Folder, FileText, SquareTerminal, Globe, Monitor } from 'lucide-react';
@@ -96,31 +96,26 @@ function AccessCard({ agent, names, folders, onPatch, onPickFolder }) {
 export function AgentDialog({ initial, onSave, onCancel }) {
   const [name, setName] = useState(initial?.name || '');
   const start = initial ? lookOf(initial) : defaultLook(String(Date.now()));
-  const [shape, setShape] = useState(start.shape);
+  const [character, setCharacter] = useState(start.character);
   const [color, setColor] = useState(start.color);
-  const [face, setFace] = useState(start.face);
-  const [anim, setAnim] = useState(start.anim);
   const ref = useRef(null);
   useEffect(() => { ref.current?.focus(); const k = (e) => e.key === 'Escape' && onCancel(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onCancel]);
   const ok = name.trim().length > 0;
-  const save = () => ok && onSave({ name: name.trim().slice(0, 40), shape, color, face, anim });
+  const save = () => ok && onSave({ name: name.trim().slice(0, 40), character, color, shape: undefined, face: undefined, anim: undefined });
   return (
     <div className="ad-overlay" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="ad">
         <div className="ad-head"><span>{initial ? 'Edit agent' : 'Create new Agent'}</span><button className="icon-btn" onClick={onCancel}><X size={17} /></button></div>
         <div className="ad-body">
-          <div className="ad-preview"><AgentAvatar shape={shape} color={color} face={face} anim={anim} size={118} /></div>
+          <div className="ad-preview"><AgentAvatar character={character} color={color} size={124} /></div>
           <input ref={ref} className="ad-name" placeholder="Name your Agent" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
-          <div className="ad-shapes">
-            {AGENT_SHAPES.map((k) => <button key={k} className={'ad-shape' + (k === shape ? ' on' : '')} title={k} onClick={() => setShape(k)}><AgentAvatar shape={k} color={color} face={face} anim={anim} animate={false} size={40} /></button>)}
-          </div>
-          <div className="ad-label">Face</div>
-          <div className="ad-shapes faces">
-            {AGENT_FACES.map((k) => <button key={k} className={'ad-shape' + (k === face ? ' on' : '')} title={k} onClick={() => setFace(k)}><AgentAvatar shape={shape} color={color} face={k} anim={anim} animate={false} size={36} /></button>)}
-          </div>
-          <div className="ad-label">Moves</div>
-          <div className="ad-anims">
-            {AGENT_ANIMS.map((k) => <button key={k} className={'ad-anim' + (k === anim ? ' on' : '')} onClick={() => setAnim(k)}>{k[0].toUpperCase() + k.slice(1)}</button>)}
+          <div className="ad-shapes chars">
+            {AGENT_CHARACTERS.map((k) => (
+              <button key={k} className={'ad-shape ad-char' + (k === character ? ' on' : '')} title={CHARACTER_NAMES[k]} onClick={() => setCharacter(k)}>
+                <AgentAvatar character={k} color={color} size={44} animate={k === character} />
+                <span>{CHARACTER_NAMES[k]}</span>
+              </button>
+            ))}
           </div>
           <div className="ad-colors">
             {AGENT_COLORS.map((c) => <button key={c} className={'ad-color' + (c === color ? ' on' : '')} style={{ background: c }} title={c} onClick={() => setColor(c)} />)}
@@ -242,7 +237,7 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
           </>
         ) : (
           <div className="bc-none">
-            <div className="bc-avs">{['robot', 'cat', 'ghost', 'bean'].map((k, i) => <AgentAvatar key={k} shape={k} color={AGENT_COLORS[[1, 3, 5, 2][i]]} face={['dots', 'happy', 'wink', 'smile'][i]} anim={AGENT_ANIMS[i]} size={46} />)}</div>
+            <div className="bc-avs">{['bolt', 'whiskers', 'boo', 'sprout'].map((k, i) => <AgentAvatar key={k} character={k} color={AGENT_COLORS[[1, 3, 5, 2][i]]} size={46} />)}</div>
             <h2>Make your own agents</h2>
             <p>Give each one a job — in your projects, or on your computer when you allow it. Chat with them, or let them run on a schedule.</p>
             <button className="btn grad" onClick={() => setCreating(true)}><Plus size={14} /> New agent</button>

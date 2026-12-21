@@ -8,7 +8,7 @@ export default function CommandMark({ size = 24, spin = false, tile = false, cla
   return (
     <svg className={'cmark' + (spin ? ' spin' : '') + (tile ? ' tile' : '') + (className ? ' ' + className : '')} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
       {tile && <rect x="2" y="2" width="96" height="96" rx="22" fill="#000" />}
-      <g className="cmark-g"><path d={D} fill="none" stroke="currentColor" strokeWidth={tile ? 7 : 8.5} strokeLinecap="round" strokeLinejoin="round" transform="translate(50 50) scale(1.12) translate(-50 -50)" /></g>
+      <g className="cmark-g"><path d={D} fill="none" stroke="currentColor" strokeWidth={tile ? 7.2 : 8.5} strokeLinecap="round" strokeLinejoin="round" transform={`translate(50 50) scale(${tile ? 0.82 : 1.12}) translate(-50 -50)`} /></g>
     </svg>
   );
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import re
 import threading
@@ -41,7 +42,7 @@ def billing() -> dict:
         b = {}
     return {"open_access": b.get("open_access", True), "stripe_secret": (b.get("stripe_secret") or "").strip(),
             "pack_credits": float(b.get("pack_credits") or 100000), "pack_cents": int(b.get("pack_cents") or 500),
-            "currency": (b.get("currency") or "usd").lower()}
+            "currency": (b.get("currency") or "usd").lower(), "site_secret": (b.get("site_secret") or "").strip()}
 
 
 def stripe(method: str, path: str, secret: str, form: dict | None = None) -> dict:
@@ -209,8 +210,9 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         return len(recent) > limit
 
     def session(user, ip, install):
-        keys = store.user_keys(user["id"], ip)  # every account has a Free and a MAX key; Command gets the one for its plan
-        return {"key": keys[user["plan"] if user["plan"] in keys else "free"], "name": user["name"], "email": user["email"], "plan": user["plan"]}
+        # The account key: created with the account (on sign-up, or the first sign-in after this server update) and hooked
+        # to it, so its plan is always the account's plan.
+        return {"key": store.account_key(user["id"], ip), "name": user["name"], "email": user["email"], "plan": user["plan"]}
 
     async def read_auth(req: Request):
         try:
@@ -276,8 +278,8 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return {"name": row["name"] or "", "email": row["email"] or "", "plan": "api", "credits": round(store.api_credits(row["user_id"]), 1)}
         out = {"name": row["name"] or "", "email": row["email"] or "", "plan": row["plan"],
                "usage": {"used": round(store.used(row["usage_id"]), 1), "limit": store.limit(row), "resetsAt": next_reset_ms()}}
-        if row.get("standby") or (row.get("user_id") and not row.get("slot")):  # plan changed (or an old key): hand Command the right key
-            out["key"] = store.user_keys(row["user_id"], client_ip(req))[row["plan"] if row["plan"] in ("free", "max") else "free"]
+        if row.get("user_id") and row.get("slot") != "account":  # an older key (a Free/MAX pair key or a per-device one): hand over the account key
+            out["key"] = store.account_key(row["user_id"], client_ip(req))
         return out
 
     # Command sets the account's username here.
@@ -300,13 +302,37 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             store.db.commit()
         return {"ok": True, "name": name}
 
+    # ---- the Command website: it sells MAX, so it may set an account's plan (with the site secret from the window) ----
+    @app.post("/v1/kstrl/site/plan")
+    async def site_plan(req: Request):
+        secret = billing()["site_secret"]
+        given = req.headers.get("x-command-site-secret", "")
+        if not secret or not hmac.compare_digest(secret, given):
+            return err(403, "forbidden", "Wrong or missing site secret")
+        try:
+            body = await req.json()
+        except Exception:
+            body = {}
+        email, plan = str(body.get("email", "")).strip(), str(body.get("plan", ""))
+        if plan not in ("free", "max"):
+            return err(400, "bad_plan", "plan must be free or max")
+        u = store.user(email)
+        if not u:
+            return err(404, "no_account", "No account with that email")
+        with store.lock:
+            store.db.execute("UPDATE users SET plan=? WHERE id=?", (plan, u["id"]))
+            store.db.commit()
+        return {"ok": True, "email": u["email"], "plan": plan}
+
     # ---- the API: an account's own keys, paid for in advance ----
     def api_view(row):
         b = billing()
         credit_paid(row["user_id"])
         keys = [{"prefix": k["prefix"], "name": k["name"], "created": int(k["created_at"] * 1000), "used": round(k["used"], 1)} for k in store.api_keys(row["user_id"])]
         pub = public_address().get("public")
-        return {"credits": round(store.api_credits(row["user_id"]), 1), "keys": keys,
+        ak = store.account_key(row["user_id"])
+        plan = store.db.execute("SELECT plan FROM users WHERE id=?", (row["user_id"],)).fetchone()["plan"] or "free"
+        return {"credits": round(store.api_credits(row["user_id"]), 1), "keys": keys, "accountKey": {"key": ak, "prefix": ak[:18], "plan": plan},
                 "pack": {"credits": b["pack_credits"], "cents": b["pack_cents"], "currency": b["currency"]}, "canBuy": bool(b["stripe_secret"]),
                 "public": (pub.rstrip("/") + ("" if pub.rstrip("/").endswith("/v1") else "/v1")) if pub else None, "models": list(MODEL_WEIGHT)}
 
@@ -320,8 +346,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         row, e = require_account(req)
         if e:
             return e
-        if store.api_credits(row["user_id"]) <= 0:
-            return err(402, "no_credits", "Buy API usage first — keys only work while there's a balance.")
+        # A normal API key: created right away; requests with it draw API credits (and get 402 until there are some).
         try:
             body = await req.json()
         except Exception:

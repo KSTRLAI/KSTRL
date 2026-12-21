@@ -270,14 +270,52 @@ th { background: transparent; color: #8c8c8c; border-color: #242424; } td { bord
 .avatar { background: #cccccc; color: #555; }
 ::-webkit-scrollbar-thumb { background: #2c2c2c; background-clip: padding-box; border: 2px solid transparent; }
 .brand span { letter-spacing: 0 !important; font-weight: 650; font-size: 14.5px !important; }
+
+/* ===== Command look (0.11.1): one quiet surface, the page in a raised rounded panel, white primary buttons, no blue ===== */
+:root { --bg: #0e0e0f; --side: #0e0e0f; --panel: #171718; --raise: #1f1f21; --line: rgba(255,255,255,.065); --line-2: rgba(255,255,255,.11); --border: rgba(255,255,255,.11);
+  --text: #ececec; --text-2: #9a9a9f; --text-3: #6e6e73; --blue: #f2f2f3; --grad: #f2f2f3; }
+body { background: var(--bg); }
+.toolbar { height: 46px; padding: 0 10px 0 8px; border-bottom: 0; background: var(--bg); }
+.tb-left { width: 252px; gap: 2px; }
+.ib { width: 32px; height: 32px; border-radius: 9px; color: #9a9aa0; }
+.ib:hover { background: rgba(255,255,255,.055); color: var(--text); }
+.srv-pill { height: 30px; font-size: 12.5px; }
+.side { width: 260px; background: transparent; border-right: 0; }
+.side-brand { display: flex; align-items: center; gap: 9px; padding: 6px 16px 10px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.side-brand img { width: 24px; height: 24px; border-radius: 6px; }
+.nav { padding: 4px 8px 6px; gap: 1px; }
+.nav button { height: 34px; gap: 10px; padding: 0 10px; border-radius: 9px; font-size: 13.5px; color: var(--text); }
+.nav button svg.i { width: 16px; height: 16px; color: #9a9aa0; }
+.nav button:hover { background: rgba(255,255,255,.055); }
+.nav button.on { background: rgba(255,255,255,.085); }
+.nav .badge { height: 18px; min-width: 18px; font-size: 11px; }
+.sec-h { padding: 18px 18px 6px; font-size: 12px; color: var(--text-3); }
+.map button { border-radius: 9px; font-size: 13px; }
+.gs { margin: 12px 10px 10px; padding: 12px 12px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--raise); }
+.gs-h { font-size: 13.5px; margin-bottom: 8px; }
+.gs-h .n { font-size: 12px; }
+.gs-step { font-size: 13px; padding: 4px 2px; gap: 9px; }
+.gs-step .c { width: 10px; height: 10px; }
+.gs-step.done .c { background: #e4e4e7; border-color: #e4e4e7; }
+.gs .cta { height: 34px; margin-top: 10px; border-radius: 10px; font-size: 13px; }
+.side-foot { padding: 10px 14px 12px !important; border-top: 0 !important; }
+.side-foot .avatar { width: 26px; height: 26px; border-radius: 7px; }
+.side-foot .nm { font-size: 13.5px; }
+.main { margin: 0 8px 8px 0; border-radius: 16px; background: var(--panel) !important; border: 1px solid var(--line); overflow: auto; }
+.card { background: var(--raise) !important; border: 1px solid var(--line) !important; border-radius: 14px !important; }
+.grad, .btn.grad { background: #f2f2f3 !important; color: #0c0c0d !important; border: 1px solid transparent !important; box-shadow: none !important; filter: none !important; }
+.grad::before { display: none !important; }
+.grad:hover { background: #fff !important; }
+.toggle.on { background: #f2f2f3 !important; background-image: none !important; }
+.toggle.on::after { background: #0c0c0d !important; }
+.bar > div { background: linear-gradient(90deg, #a1a1aa, #fafafa) !important; background-image: linear-gradient(90deg, #a1a1aa, #fafafa) !important; }
+.input:focus { border-color: rgba(255,255,255,.35) !important; }
+.pop { border-radius: 14px !important; background: #1c1c1e !important; border: 1px solid var(--line-2) !important; }
+.uimenu { background: #1c1c1e; }
 </style>
 </head>
 <body>
 <div class="app">
-  <div class="titlebar">
-    <div class="brand"><img src="/icon.png" alt=""><span>Command Server</span></div>
-    <div class="menus" id="menus"><button data-menu="file">File</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button></div>
-  </div>
   <div class="toolbar">
     <div class="tb-left">
       <button class="ib" data-act="toggle-side" title="Toggle sidebar"></button>
@@ -390,13 +428,14 @@ function renderSide() {
   const steps = gsSteps(), done = steps.filter((s) => s.done).length, next = steps.find((s) => !s.done);
   const ring = `<svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="2"/><circle cx="10" cy="10" r="8" fill="none" stroke="#e5e5e5" stroke-width="2" stroke-dasharray="${(done / 3) * 50.3} 50.3" transform="rotate(-90 10 10)" stroke-linecap="round"/></svg>`;
   $('#side').innerHTML = `
+    <div class="side-brand"><img src="/icon.png" alt=""><span>Command Server</span></div>
     <nav class="nav">${NAV.map(([id, label, ic]) => `<button class="${page === id ? 'on' : ''}" data-go="${id}"${id === 'chat' ? ' data-act="newchat"' : ''}>${icon(ic)}${label}${id === 'models' && ms.length ? `<span class="badge">${ms.length}</span>` : ''}</button>`).join('')}</nav>
     <div class="sec-h">Model map <span title="Which local model answers each Colossus model in Command">${icon('map', 'sm')}</span></div>
     <div class="map">${slots.map((s) => `<button class="${m[s.id] ? 'on' : ''}" data-map="${s.id}" title="${m[s.id] ? esc(m[s.id]) : 'Not mapped — uses whatever model is loaded'}"><span class="dot"></span><span class="nm">${esc(s.name)}${m[s.id] ? `<span class="to">${esc(m[s.id])}</span>` : ''}</span><span class="w">${esc(s.weight)}</span></button>`).join('')}</div>
     ${next ? `<div class="gs"><div class="gs-h">Getting Started <span class="n">${done}/3 ${ring}</span></div>
       ${steps.map((s) => `<div class="gs-step ${s.done ? 'done' : ''}"><span class="c"></span>${s.t}</div>`).join('')}
       <button class="btn grad cta" data-act="gs">${icon(next.icon, 'sm')} ${next.cta}</button></div>` : '<div style="height:18px"></div>'}
-    <div class="side-foot"><div class="avatar">K</div><div class="nm">Command Server</div><button class="ib" data-go="settings" title="Settings">${icon('settings')}</button></div>`;
+    <div class="side-foot"><img class="avatar" src="/icon.png" alt=""><div class="nm">Command Server</div><button class="ib" data-go="settings" title="Settings">${icon('settings')}</button></div>`;
 }
 
 // ---------- pages ----------
@@ -541,6 +580,8 @@ function billingCard() {
       <input class="input w-sm mono" id="bill-price" value="${esc(((b.pack_cents || 500) / 100).toFixed(2))}" title="Price per pack"> <span class="muted">${esc((b.currency || 'usd').toUpperCase())}</span>
       <button class="btn sm" data-act="bill-pack">Save</button></div>
     <div class="row"><div class="txt"><div class="d">Now: ${esc(Number(b.pack_credits || 100000).toLocaleString())} credits for ${money(b.pack_cents || 500)}.</div></div></div>
+    <div class="row"><div class="txt"><div class="t">Website secret</div><div class="d">The Command website uses this to set an account's plan (Free or MAX) after a payment. Paste it into the website's secrets as COMMAND_SITE_SECRET. Make a new one if it ever leaks.</div></div>
+      <input class="input w-md mono" readonly value="${esc((b.site_secret || '').slice(0, 10))}••••••••"><button class="btn sm" data-act="site-copy">Copy</button><button class="btn sm" data-act="site-new">New</button></div>
   </div>`;
 }
 function pageSettings() {
@@ -576,7 +617,11 @@ const MENUS = {
   edit: () => [{ t: 'Copy API URL', run: () => copy(apiUrl()) }, { t: 'Create API key', run: () => { keyForm = true; go('keys'); } }, '-', { t: 'Settings', k: 'Ctrl+,', run: () => go('settings') }],
   view: () => [{ t: sideHidden ? 'Show sidebar' : 'Hide sidebar', k: 'Ctrl+B', run: () => { sideHidden = !sideHidden; render(); } }, '-', ...NAV.map(([id, l]) => ({ t: l, run: () => go(id) })), { t: 'Settings', run: () => go('settings') }, '-', { t: 'Reload', k: 'Ctrl+R', run: () => location.reload() }],
   help: () => [{ t: 'Check for updates', run: checkUpdate }, { t: 'Command Server on GitHub', run: () => act(() => api('open', { what: 'https://github.com/KSTRLAI/KSTRL/releases' })) }, '-', { t: `About Command Server ${S.version}`, run: () => toast(`Command Server ${S.version} · Command engine · ${S.setup.hw || ''}`) }],
-  more: () => [{ t: 'Copy API URL', run: () => copy(apiUrl()) }, { t: S.server.running ? 'Restart server' : 'Start server', run: () => act(() => api(S.server.running ? 'server/restart' : 'server/start', {})) }, ...(S.server.engine?.loaded ? [{ t: 'Unload model', run: () => act(() => api('model/unload', {})) }] : []), '-', { t: 'Check for updates', run: checkUpdate }, { t: 'Settings', run: () => go('settings') }],
+  more: () => [{ t: 'New chat', k: 'Ctrl+N', run: () => { chat = []; go('chat'); } }, { t: 'Copy API URL', run: () => copy(apiUrl()) }, { t: 'Create API key', run: () => { keyForm = true; go('keys'); } },
+    '-', { t: S.server.running ? 'Restart server' : 'Start server', run: () => act(() => api(S.server.running ? 'server/restart' : 'server/start', {})) }, ...(S.server.engine?.loaded ? [{ t: 'Unload model', run: () => act(() => api('model/unload', {})) }] : []),
+    '-', { t: 'Download models…', run: () => go('discover') }, { t: 'Add model from folder…', run: addFolder }, { t: 'Open models folder', run: () => act(() => api('open', { what: 'models' })) }, { t: 'Open Command Server folder', run: () => act(() => api('open', { what: 'base' })) },
+    '-', { t: sideHidden ? 'Show sidebar' : 'Hide sidebar', k: 'Ctrl+B', run: () => { sideHidden = !sideHidden; render(); } }, { t: 'Settings', k: 'Ctrl+,', run: () => go('settings') }, { t: 'Check for updates', run: checkUpdate },
+    { t: 'Command Server on GitHub', run: () => act(() => api('open', { what: 'https://github.com/KSTRLAI/KSTRL/releases' })) }, { t: `About Command Server ${S.version}`, run: () => toast(`Command Server ${S.version} · Command engine · ${S.setup.hw || ''}`) }],
 };
 function mapMenu(anchor, slot) {
   const ms = Array.isArray(lists.models) ? lists.models : [], cur = mapData?.map?.[slot];
@@ -762,6 +807,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'tunnel-toggle') { const on = !S.cfg.tunnel_on; await act(() => api('tunnel', { on, tunnel_mode: draft.tunnel_mode || S.cfg.tunnel_mode || 'quick' })); poll(); }
   else if (a === 'bill-open') { await act(() => api('billing', { open_access: !(S.billing?.open_access !== false) })); poll(); }
   else if (a === 'bill-sk') { const v = $('#bill-sk')?.value.trim() || ''; if (!v) return; await act(() => api('billing', { stripe_secret: v }), 'Saved'); if ($('#bill-sk')) $('#bill-sk').value = ''; poll(); }
+  else if (a === 'site-copy') { try { await navigator.clipboard.writeText(S.billing?.site_secret || ''); toast('Copied the website secret'); } catch { toast('Couldn’t copy', true); } }
+  else if (a === 'site-new') { if (await askConfirm('Make a new website secret?', 'The website stops being able to set plans until you paste the new one into its secrets.', 'Make new')) { await act(() => api('billing', { new_site_secret: true })); poll(); } }
   else if (a === 'bill-pack') { const cr = parseInt($('#bill-credits')?.value || '0', 10), pr = Math.round(parseFloat($('#bill-price')?.value || '0') * 100); await act(() => api('billing', { pack_credits: cr, pack_cents: pr }), 'Saved'); poll(); }
   else if (a === 'upd-auto') { await act(() => api('update/auto', { on: S.cfg.auto_update === false })); poll(); }
   else if (a === 'share-toggle') { await act(() => api('share', { on: !S.cfg.share_on })); poll(); }

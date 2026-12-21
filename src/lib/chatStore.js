@@ -232,7 +232,7 @@ api.agent.onEvent((ev) => {
       patchTool(chatId, ev.toolId, (b) => ({ ...b, live: ((b.live || '') + ev.data).slice(-40000) }));
       break;
     case 'tool_end':
-      patchTool(chatId, ev.toolId, (b) => ({ ...b, status: ev.ok ? 'ok' : 'err', summary: ev.summary, diff: ev.diff, output: ev.output, approval: null }));
+      patchTool(chatId, ev.toolId, (b) => ({ ...b, status: ev.ok ? 'ok' : 'err', summary: ev.summary, diff: ev.diff, output: ev.output, links: ev.links, approval: null }));
       break;
     case 'compact':
       upd((it) => ({ ...it, blocks: [...it.blocks, { kind: 'notice', compact: true, text: ev.message }] }));

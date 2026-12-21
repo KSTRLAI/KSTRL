@@ -66,7 +66,7 @@ export function LibraryPage({ settings, onOpenChat }) {
 // ---- More: the rest of Command ----
 export function MorePage({ onOpen }) {
   const cards = [
-    { id: 'automations', title: 'Agent team', d: 'Your own agents: each has a face, a job and its own way of working. Run them now or on a schedule.', art: <div className="cx-card-buddies"><PixelBuddy seed="a" size={40} /><PixelBuddy seed="b" size={40} /><PixelBuddy seed="c" size={40} /></div> },
+    { id: 'automations', title: 'Agent team', d: 'Your own agents: each has a face, a job and its own way of working. Run them now or on a schedule.', art: <div className="cx-card-buddies"><PixelBuddy look={{ character: 'bolt', color: '#ff8fab' }} size={44} /><PixelBuddy look={{ character: 'whiskers', color: '#ffd166' }} size={44} /><PixelBuddy look={{ character: 'boo', color: '#b392f0' }} size={44} /></div> },
     { id: 'pilot', title: 'Pilot', d: `Let ${APP_NAME} use your computer with its own cursor: it clicks, types and opens apps while you watch.`, art: <PilotCursor size={46} /> },
     { id: 'customize', title: 'Plugins', d: 'Connect GitHub, Notion, Linear, Figma and more, and add skills.', icon: Cable },
     ...(BOT ? [] : [{ id: 'ide', title: 'IDE window', d: 'The full editor: files, tabs, terminal and git, with Command beside your code.', icon: PanelRight }]),

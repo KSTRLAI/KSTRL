@@ -129,7 +129,7 @@ export default function HomeSidebar(props) {
   return (
     <aside className="home-side kx-side" style={{ width }}>
       <div className="kx-head cx-head">
-        <button className={'cx-brand' + (appMenu ? ' open' : '')} title="Menu" onClick={(e) => setAppMenu(appMenu ? null : e.currentTarget)}>{APP_NAME} <ChevronDown size={14} /></button>
+        <span className="cx-brand"><img className="cx-brand-logo" src="./icon.png" alt="" />{APP_NAME}</span>
         <span className="sp" />
         <button className="cx-ib" title="Notifications" onClick={(e) => { setBell(bell ? null : e.currentTarget); props.onSettingsChange?.({ notifSeenAt: Date.now() }); }}>
           <Bell size={16} />{unseen > 0 && <i className="cx-dot" />}

@@ -77,7 +77,7 @@ function ApiSettings({ settings, onLogin }) {
   );
   return (
     <>
-      <div className="set-note" style={{ marginBottom: 14 }}>Use the Colossus models from your own apps with an API key. Buy usage first — keys draw from your balance and stop when it runs out.</div>
+      <div className="set-note" style={{ marginBottom: 14 }}>Use the Colossus models from your own apps and scripts. Your account key uses your plan's daily usage; API keys you create draw from your API balance.</div>
       {err && <div className="set-card"><div className="set-row"><span className="set-error">{err}</span></div></div>}
       <div className="set-card">
         <div className="set-row">
@@ -91,6 +91,16 @@ function ApiSettings({ settings, onLogin }) {
           ) : d && <span className="set-note">Buying usage isn’t set up on this server yet.</span>}
         </div>
       </div>
+      {d?.accountKey && (<>
+        <h3 className="set-sub">Account key</h3>
+        <div className="set-card">
+          <div className="set-row">
+            <div className="set-txt stack"><div className="t">Your account key <span className={'pl-tag' + (d.accountKey.plan === 'max' ? ' max' : '')}>{d.accountKey.plan === 'max' ? 'MAX' : 'Free'}</span></div>
+              <div className="d"><span className="mono">{d.accountKey.prefix}…</span> · made with your account and follows your plan, so it never needs changing</div></div>
+            <button className="btn" onClick={() => copy(d.accountKey.key)}>{copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}</button>
+          </div>
+        </div>
+      </>)}
       <h3 className="set-sub">API keys</h3>
       <div className="set-card">
         {fresh && (
@@ -101,16 +111,16 @@ function ApiSettings({ settings, onLogin }) {
         )}
         <div className="set-row">
           <input className="input" placeholder="Key name, e.g. My website" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} />
-          <button className="btn light" disabled={!d || d.credits <= 0 || !!busy} title={d && d.credits <= 0 ? 'Buy usage first' : ''} onClick={() => run('create', async () => { const r = await api.kapi.create(name.trim()); setFresh(r.key); setName(''); setD(r); })}><Plus size={13} /> Create key</button>
+          <button className="btn light" disabled={!d || !!busy} onClick={() => run('create', async () => { const r = await api.kapi.create(name.trim()); setFresh(r.key); setName(''); setD(r); })}><Plus size={13} /> Create key</button>
         </div>
-        {d && d.credits <= 0 && <div className="set-row"><div className="set-txt"><div className="d">Buy usage to create keys.</div></div></div>}
+        {d && d.credits <= 0 && <div className="set-row"><div className="set-txt"><div className="d">Keys answer once your API balance has credits; until then they get a “no credits” error.</div></div></div>}
         {(d?.keys || []).map((x) => (
           <div className="set-row" key={x.prefix}>
             <div className="set-txt stack"><div className="t">{x.name}</div><div className="d"><span className="mono">{x.prefix}…</span> · made {new Date(x.created).toLocaleDateString()} · {k(x.used)} credits used</div></div>
             <button className="btn ghost danger" disabled={!!busy} onClick={async () => { if (await confirmAsk('Apps using it stop working.', { title: `Delete the key “${x.name}”?`, ok: 'Delete', danger: true })) run('del', async () => setD(await api.kapi.remove(x.prefix))); }}><Trash2 size={13} /> Delete</button>
           </div>
         ))}
-        {d && !d.keys.length && d.credits > 0 && !fresh && <div className="set-row"><div className="set-txt"><div className="d">No keys yet.</div></div></div>}
+        {d && !d.keys.length && !fresh && <div className="set-row"><div className="set-txt"><div className="d">No keys yet.</div></div></div>}
       </div>
       {base && (
         <>

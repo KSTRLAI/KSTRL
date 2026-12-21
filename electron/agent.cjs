@@ -397,7 +397,7 @@ class AgentManager {
             return { text: n >= 2 ? 'No results again. Stop searching the web and answer from what you know (write the code yourself).' : 'No results. Don\'t repeat the search with small changes; if you know the answer, go ahead without it.', summary: '0 results' };
           }
           for (const x of results) this.seenUrls?.get(chatId)?.add(x.url);
-          return { text: results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}`).join('\n'), summary: `${results.length} results` };
+          return { text: results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}`).join('\n'), summary: `${results.length} results`, links: results.map(({ title, url }) => ({ title, url })) };
         }
         const seen = this.seenUrls?.get(chatId);
         const want = String(input.url || '').trim();
@@ -405,7 +405,7 @@ class AgentManager {
           return { text: 'Not opened: only open links from your search results or the user\'s message. Don\'t guess web addresses. If you already know enough, continue without it.', summary: 'not a known link' };
         }
         const page = await web.fetchUrl(input.url);
-        return { text: `${page.title ? page.title + '\n' : ''}${page.url}\n\n${page.text}`, summary: page.title || 'fetched' };
+        return { text: `${page.title ? page.title + '\n' : ''}${page.url}\n\n${page.text}`, summary: page.title || 'fetched', links: [{ title: page.title || page.url, url: page.url }] };
       }
       case 'search_files':
       case 'search': { // 'search' was its name before 2.11.3
@@ -823,7 +823,7 @@ class AgentManager {
                 ? await this.execComputer(chatId, call.id, call.name, call.input || {}, ctx)
                 : await this.execTool(chatId, runId, call.name, call.input, call.id, controller.signal, access);
             results.push({ id: call.id, content: r.text, ...(r.image ? { image: r.image } : {}) });
-            this.emit(chatId, { type: 'tool_end', runId, toolId: call.id, ok: !r.declined, summary: r.summary, diff: r.diff, output: call.name === 'run_command' ? r.text : undefined });
+            this.emit(chatId, { type: 'tool_end', runId, toolId: call.id, ok: !r.declined, summary: r.summary, diff: r.diff, output: call.name === 'run_command' ? r.text : undefined, links: r.links });
           } catch (e) {
             results.push({ id: call.id, content: cleanMsg(e), isError: true });
             this.emit(chatId, { type: 'tool_end', runId, toolId: call.id, ok: false, summary: cleanMsg(e) });

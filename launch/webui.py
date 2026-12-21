@@ -779,7 +779,11 @@ def state():
     s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token", "tunnel_token", "gh_token")}
     s["cfg"]["has_gh_token"] = bool(cfg().get("gh_token"))
     b = billing_cfg()
-    s["billing"] = {"open_access": b.get("open_access", True) is not False, "has_stripe": bool(b.get("stripe_secret")),
+    if not b.get("site_secret"):  # the Command website's secret for setting plans: made once, shown in Settings
+        import secrets as _secrets
+        save_billing(site_secret="cws_" + _secrets.token_urlsafe(32))
+        b = billing_cfg()
+    s["billing"] = {"open_access": b.get("open_access", True) is not False, "has_stripe": bool(b.get("stripe_secret")), "site_secret": b.get("site_secret", ""),
                     "pack_credits": int(b.get("pack_credits") or 100000), "pack_cents": int(b.get("pack_cents") or 500), "currency": b.get("currency") or "usd"}
     s["cfg"]["has_tunnel_token"] = bool(cfg().get("tunnel_token"))
     s["cfg"]["has_hf_token"] = bool(cfg().get("hf_token"))
@@ -923,6 +927,9 @@ class Handler(BaseHTTPRequestHandler):
                     if sk and not sk.startswith(("sk_live_", "sk_test_", "rk_live_", "rk_test_")):
                         raise ApiError("That doesn't look like a Stripe secret key (sk_live_… or sk_test_…).")
                     kw["stripe_secret"] = sk
+                if body.get("new_site_secret"):
+                    import secrets as _secrets
+                    kw["site_secret"] = "cws_" + _secrets.token_urlsafe(32)
                 if body.get("pack_credits"):
                     kw["pack_credits"] = max(1000, min(100_000_000, int(body["pack_credits"])))
                 if body.get("pack_cents"):
