@@ -1,5 +1,5 @@
 // Another AI's API (OpenAI, xAI or Anthropic): load its models with their own names, so the model picker
-// lists them ("GPT-5", "Grok 4", "Claude Opus 5.5") instead of the Colossus names.
+// lists them by their own names instead of the Colossus names. Only the newest few of each are kept.
 // Stored in settings.providerModels[provider] = { list: [{ id, name }], default, at }.
 // The picked one is settings.providerModel[provider]; settings.backendFor sends it to the provider.
 const settings = require('./settings.cjs');
@@ -19,8 +19,12 @@ function prettyGrok(id) {
 
 // OpenAI lists every model it has (images, audio, embeddings…): keep the ones that chat.
 const OPENAI_CHAT = (m) => /^(gpt-|o\d|chatgpt)/.test(m) && !/audio|realtime|image|search|transcribe|tts|embedding|instruct|moderation|-\d{4}-\d{2}-\d{2}$/.test(m);
-const OPENAI_RANK = [/^gpt-5(\.\d+)?$/, /^gpt-5/, /^o\d$/, /^gpt-4\.1$/, /^gpt-4o$/, /^o\d/, /^gpt-4/, /./];
-const rankOf = (m) => OPENAI_RANK.findIndex((r) => r.test(m));
+const GROK_CHAT = (m) => !/image|imagine|vision-beta|embed/.test(m);
+
+// Only a provider's newest few models: what most people pick, and a short model menu.
+const NEWEST = 5;
+// Newest first: by the date the API gives; without one, by the version number in the name.
+const newest = (list) => [...list].sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, undefined, { numeric: true })).slice(0, NEWEST);
 
 async function fetchList(provider, signal) {
   if (provider === 'anthropic') {
@@ -28,26 +32,24 @@ async function fetchList(provider, signal) {
     if (!key) return null;
     const Anthropic = require('@anthropic-ai/sdk').default;
     const client = new Anthropic({ apiKey: key, baseURL: settings.load().baseURL || process.env.KSTRL_BASE_URL || undefined, maxRetries: 1 });
-    const list = [];
-    for await (const m of client.models.list({ limit: 100 }, { signal })) list.push({ id: m.id, name: m.display_name || m.id });
-    const pref = ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5'];
-    return { list, default: pref.find((id) => list.some((m) => m.id === id)) || list[0]?.id || null };
+    const all = [];
+    for await (const m of client.models.list({ limit: 100 }, { signal })) all.push({ id: m.id, name: m.display_name || m.id, created: Date.parse(m.created_at || '') / 1000 || 0 });
+    const list = newest(all).map(({ id, name }) => ({ id, name }));
+    return { list, default: list[0]?.id || null };
   }
   const o = settings.getOpenAIFor(provider);
   if (!o.key) return null;
-  let ids;
-  try { ids = await oai.listModels({ baseURL: o.url, apiKey: o.key, signal }); }
+  let models;
+  try { models = await oai.listModels({ baseURL: o.url, apiKey: o.key, signal, withDates: true }); }
   catch (e) {
     if (e instanceof oai.ProviderError && (e.status === 401 || e.status === 403)) throw new Error(`${provider === 'grok' ? 'xAI' : 'OpenAI'} didn't accept this API key.`);
     throw e;
   }
-  if (provider === 'openai') {
-    const chat = ids.filter(OPENAI_CHAT).sort((a, b) => rankOf(a) - rankOf(b) || b.localeCompare(a));
-    return { list: chat.map((id) => ({ id, name: prettyOpenAI(id) })), default: chat[0] || null };
-  }
-  const chat = ids.filter((m) => !/image|vision-beta|embed/.test(m)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  const def = settings.publicView().grokDefault;
-  return { list: chat.map((id) => ({ id, name: prettyGrok(id) })), default: chat.includes(def) ? def : chat[0] || null };
+  const keep = newest(models.filter((m) => (provider === 'openai' ? OPENAI_CHAT : GROK_CHAT)(m.id)));
+  const pretty = provider === 'openai' ? prettyOpenAI : prettyGrok;
+  const list = keep.map((m) => ({ id: m.id, name: pretty(m.id) }));
+  const def = provider === 'grok' ? settings.publicView().grokDefault : null;
+  return { list, default: list.some((m) => m.id === def) ? def : list[0]?.id || null };
 }
 
 let notify = () => {};

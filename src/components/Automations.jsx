@@ -294,9 +294,6 @@ export default function AutomationsPage({ info, settings, workspace, onChange, o
               <div className="pf-h"><span>Standing instructions</span></div>
               <textarea key={sel.id} className="input pf-instr" rows={9} defaultValue={sel.prompt || ''} placeholder={'What is this agent for? It follows these in every chat, and does them when you press Run or on its schedule.\n\ne.g. Every morning, check my project for outdated packages, update the safe ones, run the tests and tell me what changed.'} onBlur={(e) => e.target.value.trim() !== (sel.prompt || '') && patch({ prompt: e.target.value.trim() })} />
               <div className="pf-card">
-                <div className="pf-line"><span>Model</span>
-                  <Select className="pf-select" value={sel.model || 'auto'} onChange={(v) => patch({ model: v })} options={[['auto', 'Same as chat'], ...(info?.models || []).filter((m) => !m.hidden).map((m) => [m.id, m.name])]} />
-                </div>
                 <div className="pf-line"><span>Name and look</span><button className="link" onClick={() => setEditingLook(true)}>Edit</button></div>
               </div>
               <div className="pf-links">

@@ -35,7 +35,7 @@ jobs:
       - name: Build Command-Server.exe
         shell: bash
         working-directory: launch
-        run: pyinstaller --onefile --windowed --name Command-Server --icon assets/icon.ico --add-data "launch;launch_src/launch" --add-data "assets/icon.ico;assets" --add-data "assets/icon.png;assets" --add-data "webui;webui" --hidden-import updater --hidden-import gui --hidden-import webui bootstrap.py -y
+        run: pyinstaller --onefile --windowed --name Command-Server --icon assets/icon.ico --add-data "launch;launch_src/launch" --add-data "assets/icon.ico;assets" --add-data "assets/icon.png;assets" --add-data "assets/mark.png;assets" --add-data "webui;webui" --hidden-import updater --hidden-import gui --hidden-import webui bootstrap.py -y
       - name: Check it runs
         shell: bash
         working-directory: launch

@@ -300,7 +300,7 @@ export default function App() {
     const list = (s.automations || []).map((x) => (x.id === a.id ? { ...x, lastRun: Date.now(), ran: true } : x));
     updateSettings({ automations: list, ...(why === 'manual' ? { lastAgentId: a.id } : {}) });
     store.agentChat(a);
-    const eff = { ...s, model: a.model && a.model !== 'auto' ? a.model : s.model, mode: 'build' };
+    const eff = { ...s, mode: 'build' }; // agents always use the chat's model
     const { model, auto } = resolveModel(info, eff, { text: a.prompt, mode: 'build' });
     const effort = (info?.efforts || []).find((e) => e.id === s.effort);
     store.send({ text: why === 'schedule' ? 'Scheduled run: do your task now.' : 'Do your task now.', title: a.name, context: [], model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', project: a.project || workspace?.root || null, agent: { name: a.name, computer: a.computer || 'off', instructions: a.prompt, ...(BOT ? { access: accessOf(a) } : {}) } });

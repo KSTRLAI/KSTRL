@@ -129,7 +129,7 @@ export default function HomeSidebar(props) {
   return (
     <aside className="home-side kx-side" style={{ width }}>
       <div className="kx-head cx-head">
-        <span className="cx-brand"><img className="cx-brand-logo" src="./icon.png" alt="" />{APP_NAME}</span>
+        <span className="cx-brand"><img className="cx-brand-logo" src="./command-mark.svg" alt="" />{APP_NAME}</span>
         <span className="sp" />
         <button className="cx-ib" title="Notifications" onClick={(e) => { setBell(bell ? null : e.currentTarget); props.onSettingsChange?.({ notifSeenAt: Date.now() }); }}>
           <Bell size={16} />{unseen > 0 && <i className="cx-dot" />}
@@ -352,6 +352,7 @@ export function SideFooter(props) {
             {upd.status === 'downloading' ? <Loader2 size={12} className="spin" /> : <ArrowUpCircle size={13} />}{updLabel}
           </button>
         )}
+        <button className="hs-gear" title="Settings" onClick={onSettings}><SettingsIcon size={16} /></button>
       </div>
       {acct && (
         <Popover anchor={acct} onClose={() => setAcct(null)} width={250}>

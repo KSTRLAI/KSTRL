@@ -3,7 +3,7 @@ import { Select as UiSelect, confirmAsk } from './ui.jsx';
 import { fmtKbd, mod } from '../lib/keys.js';
 import {
   ArrowLeft, Search, Settings as Gear, Palette, CreditCard, Bot, Boxes, Keyboard, Info, BookOpen, ArrowUpRight, ExternalLink,
-  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2, Copy, MoreHorizontal, RefreshCw } from 'lucide-react';
+  Server, Cloud, PlugZap, Loader2, CircleCheck, KeyRound, Check, Minus, Plus, Zap, Code2, Brain, Sparkles, ArrowUpCircle, RotateCcw, Globe, Braces, X, Blocks, Terminal, Trash2, Copy, MoreHorizontal, RefreshCw, Circle } from 'lucide-react';
 import { Popover } from './ChatView.jsx';
 import { BOT, APP_NAME } from '../lib/flavor.js';
 
@@ -16,7 +16,7 @@ const NAV = [
   { id: 'plan', label: 'Plan & Usage', I: CreditCard },
   { id: 'api', label: 'API', I: KeyRound },
   { id: 'agents', label: 'Agents', I: Bot },
-  { id: 'models', label: 'Models', I: Boxes },
+  { id: 'models', label: 'Model Providers', I: Boxes },
   { id: 'network', label: 'Browser & Network', I: Globe },
   { id: 'intel', label: 'Code Intelligence', I: Braces },
   { id: 'keys', label: 'Keyboard Shortcuts', I: Keyboard },
@@ -170,163 +170,93 @@ function UpdateControl() {
   );
 }
 
-// Where the models run: Command (connects by itself, nothing to set up), or another AI with your own key.
-const TABS = [['unsloth', 'Command'], ['openai', 'OpenAI'], ['grok', 'xAI'], ['anthropic', 'Anthropic']];
-
-// The models another AI's key gives access to, loaded with their own names (they show in the chat box's model menu).
-function ProviderModels({ settings, provider }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const got = settings.providerModels?.[provider];
-  const reload = async () => { setBusy(true); setErr(''); const r = await api.models.refresh(provider); setBusy(false); if (!r?.ok) setErr(r?.error || 'Couldn’t load the models'); };
-  useEffect(() => { if (!got) reload(); }, [provider]); // eslint-disable-line
-  const names = (got?.list || []).map((m) => m.name);
-  return (
-    <div className="set-row">
-      <div className="set-txt stack">
-        <div className="t">Models</div>
-        <div className="d">{busy ? <><Loader2 size={13} className="spin" /> Loading models…</> : err ? <span className="set-error">{err}</span>
-          : names.length ? <>{names.slice(0, 6).join(', ')}{names.length > 6 ? ` and ${names.length - 6} more` : ''}. Pick one from the model menu in the chat box.</> : 'None loaded yet.'}</div>
-      </div>
-      <button className="btn" disabled={busy} onClick={reload}>Reload</button>
-    </div>
-  );
-}
-
-function KeyProvider({ settings, onChange, field, hasKey, label, placeholder, getUrl }) {
-  const [k, setK] = useState('');
-  const [test, setTest] = useState(null);
-  const run = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
-  useEffect(() => { if (hasKey) run(); }, [hasKey]); // eslint-disable-line
-  return (
-    <>
-      <div className="set-row col">
-        <div className="set-txt stack"><div className="t">{label}</div><div className="d">{hasKey ? <span className="status-ok"><CircleCheck size={13} /> Saved on this PC (encrypted)</span> : <>Get one at <button className="link" onClick={() => api.shell.openExternal(getUrl)}>{getUrl.replace('https://', '')}</button>. Stored encrypted on this PC.</>}</div></div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input className="input" type="password" placeholder={hasKey ? '•••••••••••• (paste to replace)' : placeholder} value={k} onChange={(e) => setK(e.target.value)} />
-          <button className="btn light" disabled={!k.trim()} onClick={async () => { await onChange({ [field]: k.trim() }); setK(''); run(); }}><KeyRound size={13} /> Save</button>
-          {hasKey && <button className="btn" onClick={() => { onChange({ [field]: '' }); setTest(null); }}>Remove</button>}
-        </div>
-      </div>
-      {hasKey && <div className="set-row"><div className="set-txt">{test?.busy ? <div className="d"><Loader2 size={13} className="spin" /> Checking…</div> : test?.ok ? <span className="status-ok"><CircleCheck size={13} /> Connected</span> : test ? <span className="set-error">{test.error}</span> : null}</div></div>}
-      {hasKey && <ProviderModels settings={settings} provider={settings.provider} />}
-    </>
-  );
-}
-
-function KstrlServer({ settings, onChange, onLogin, models, startOpen = false }) {
-  const [test, setTest] = useState(null);
-  const [adv, setAdv] = useState(startOpen);
-  const [url, setUrl] = useState(settings.unslothURL || '');
-  const [key, setKey] = useState('');
-  const [finding, setFinding] = useState(false);
-  const check = async () => { setTest({ busy: true }); setTest(await api.server.test({})); };
-  useEffect(() => { if (settings.unslothURL || settings.usingBuiltinServer) check(); }, [settings.unslothURL]); // eslint-disable-line
-  const find = async () => { setFinding(true); const r = await api.auth.findLaunch(); setFinding(false); if (r?.url) { setUrl(r.url); check(); } else setTest({ error: 'No Command Server on this PC or network. Enter its address below.' }); };
-  // Back to the shared Command server: forget the own address; Command follows the shared server's published address.
-  const useShared = async () => { setUrl(''); setTest({ busy: true }); await onChange({ unslothURL: '' }); setTest(await api.server.test({})); };
-  const save = async () => { setTest({ busy: true }); await onChange({ unslothURL: url.trim(), ...(key ? { unslothKey: key.trim() } : {}) }); setKey(''); setTest(await api.server.test({})); };
-  const acct = settings.account;
-  const serverModels = test?.ok ? test.models : [];
-  return (
-    <>
-      <div className="set-row">
-        <div className="set-txt stack"><div className="t">Account</div><div className="d">{settings.loggedIn ? [acct?.email || acct?.name || 'Connected with an API key', settings.usageToday?.plan === 'max' ? 'Command MAX' : 'Free'].join(' · ') : 'Sign up or log in — nothing to install or set up.'}</div></div>
-        {!settings.loggedIn && <button className="btn light" onClick={() => onLogin?.()}>Sign up / Log in</button>}
-      </div>
-      <div className="set-row">
-        <div className="set-txt stack"><div className="t">Connection</div><div className="d">{settings.configured ? <span className="status-ok"><CircleCheck size={13} /> Connected automatically</span> : <><Loader2 size={13} className="spin" /> Connecting…</>}</div></div>
-      </div>
-      <div className="set-row"><button className="link" onClick={() => setAdv(!adv)}>{adv ? 'Hide' : 'Use your own Command Server'}</button></div>
-      {adv && (
-        <>
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Your own Command Server</div><div className="d">Only if you run Command Server yourself. Paste the internet address it shows under Connect from anywhere (https://….trycloudflare.com/v1), or any OpenAI-compatible server. One on this PC or your network is found by itself.</div></div>
-            {test?.error && <div className="set-error" style={{ fontSize: 12.5 }}>{test.error}</div>}
-            <div style={{ display: 'flex', gap: 8 }}>{settings.unslothURL && settings.provider === 'unsloth' && <button className="btn" onClick={useShared}>Go back to automatic</button>}<button className="btn" disabled={finding} onClick={find}>{finding ? <Loader2 size={13} className="spin" /> : <PlugZap size={13} />} Find one on this PC</button></div>
-            <input className="input mono" placeholder="https://… or http://127.0.0.1:8000" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
-          </div>
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">API key <span className="opt-l">optional</span></div><div className="d">Only for your own server.</div></div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" type="password" placeholder={settings.hasUnslothKey ? '•••••••••••• (saved — paste to replace)' : 'sk-kestrel-…'} value={key} onChange={(e) => setKey(e.target.value)} />
-              <button className="btn light" disabled={!url.trim() || test?.busy} onClick={save}>Save &amp; connect</button>
-            </div>
-          </div>
-          {test?.ok && !test.launch && models.map((m) => (
-            <div key={m.id} className="set-row">
-              <div className="set-txt stack"><div className="t">{m.name}</div><div className="d">Server model</div></div>
-              <UiSelect className="set-select" mono value={settings.unslothModels?.[m.id] || ''} onChange={(v) => onChange({ unslothModels: { ...settings.unslothModels, [m.id]: v || undefined } })}
-                options={[['', `Server default${serverModels[0] ? ` (${serverModels[0]})` : ''}`], ...serverModels.map((x) => [x, x])]} />
-            </div>
-          ))}
-        </>
-      )}
-    </>
-  );
-}
-
-// Model Providers & Gateways: Command (built in, connects by itself) and other AIs with your own key.
+// Model Providers: add your own provider with an API key. Command's own models need nothing here.
+// Each provider shows its newest models (providerModels.cjs keeps the newest few); click one to use it.
 const PROVIDERS = [
   { id: 'openai', name: 'OpenAI', field: 'openaiKey', has: 'hasOpenaiKey', placeholder: 'sk-…', url: 'https://platform.openai.com/api-keys' },
   { id: 'grok', name: 'xAI', field: 'grokKey', has: 'hasGrokKey', placeholder: 'xai-…', url: 'https://console.x.ai' },
   { id: 'anthropic', name: 'Anthropic', field: 'apiKey', has: 'hasApiKey', placeholder: 'sk-ant-…', url: 'https://console.anthropic.com/settings/keys' },
 ];
-const ProvIcon = ({ id }) => id === 'unsloth' ? <span className="prov-ic cmd"><CommandMarkSm /></span> : <span className="prov-ic">{{ openai: 'O', grok: 'x', anthropic: 'A' }[id]}</span>;
-function CommandMarkSm() { return <svg width="16" height="16" viewBox="0 0 100 100"><path d="M38 30V70M62 30V70M30 38H70M30 62H70M38 30A8 8 0 1 0 30 38M62 30A8 8 0 1 1 70 38M38 70A8 8 0 1 1 30 62M62 70A8 8 0 1 0 70 62" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" transform="translate(50 50) scale(1.12) translate(-50 -50)" /></svg>; }
+const ProvIcon = ({ id }) => <span className="prov-ic">{{ openai: 'O', grok: 'x', anthropic: 'A' }[id]}</span>;
 
-function ProvidersPanel({ settings, onChange, onLogin, info }) {
+function ProvidersPanel({ settings, onChange }) {
   const [menu, setMenu] = useState(null);   // { id, anchor }
   const [add, setAdd] = useState(null);     // anchor of the Add menu
   const [keyFor, setKeyFor] = useState(null); // provider being added
   const [key, setKey] = useState('');
-  const [own, setOwn] = useState(false);    // "Use your own Command Server"
   const [busy, setBusy] = useState('');
-  const inUse = ['openai', 'grok', 'anthropic'].includes(settings.provider) ? settings.provider : 'unsloth';
+  const [loading, setLoading] = useState({}); // provider → true while its models load
+  const [errs, setErrs] = useState({});
+  const inUse = PROVIDERS.some((p) => p.id === settings.provider) ? settings.provider : null;
   const added = PROVIDERS.filter((p) => settings[p.has]);
-  const rows = [{ id: 'unsloth', name: 'Command', sub: 'Built-in provider', connected: !!settings.configured || inUse !== 'unsloth' }, ...added.map((p) => {
-    const got = settings.providerModels?.[p.id];
-    return { id: p.id, name: p.name, sub: got?.list?.length ? `${got.list.length} models · your API key` : 'Your API key', connected: true };
-  })];
+  const load = async (id) => {
+    setLoading((l) => ({ ...l, [id]: true })); setErrs((e) => ({ ...e, [id]: '' }));
+    const r = await api.models.refresh(id);
+    setLoading((l) => ({ ...l, [id]: false }));
+    if (!r?.ok) setErrs((e) => ({ ...e, [id]: r?.error || 'Couldn’t load its models' }));
+  };
+  const addedKey = added.map((p) => p.id).join();
+  useEffect(() => { for (const p of added) if (!settings.providerModels?.[p.id]) load(p.id); }, [addedKey]); // eslint-disable-line
   const saveKey = async () => {
     if (!key.trim()) return;
     setBusy('save');
-    await onChange({ [keyFor.field]: key.trim(), provider: keyFor.id });
+    const id = keyFor.id;
+    await onChange({ [keyFor.field]: key.trim(), provider: id });
     setBusy(''); setKey(''); setKeyFor(null);
+    load(id);
   };
+  const pick = (id, m) => onChange({ provider: id, providerModel: { ...(settings.providerModel || {}), [id]: m.id } });
   return (
     <div className="prov">
       <div className="prov-head">
-        <h2>Model Providers &amp; Gateways</h2>
-        <p>Connect Command to a model provider or gateway. Command's own models need nothing set up. <button className="link" onClick={() => api.shell.openExternal(SITE)}>Learn more</button></p>
+        <p>Add your own provider with an API key. Its newest models show up here and in the chat box's model menu. Command's own models work without one.</p>
       </div>
-      <div className="prov-list-h"><span>Provider &amp; Gateway</span><button className="btn light sm prov-add" onClick={(e) => setAdd(e.currentTarget)}>Add</button></div>
-      {rows.map((r) => (
-        <div key={r.id} className={'prov-row' + (inUse === r.id ? ' inuse' : '')}>
-          <ProvIcon id={r.id} />
-          <div className="txt"><div className="t">{r.name}{inUse === r.id && <span className="prov-tag">In use</span>}</div><div className="d">{r.sub}</div></div>
-          <span className={'prov-status' + (r.connected ? ' on' : '')}><i />{r.connected ? 'Connected' : 'Connecting…'}</span>
-          <button className="cx-ib" title="More" onClick={(e) => setMenu({ id: r.id, anchor: e.currentTarget })}><MoreHorizontal size={16} /></button>
+      <div className="prov-list-h"><span>Your providers</span><button className="btn light sm prov-add" onClick={(e) => setAdd(e.currentTarget)}><Plus size={14} /> Add provider</button></div>
+      {added.length === 0 && (
+        <div className="prov-empty">
+          <div className="t">No providers yet</div>
+          <div className="d">Add OpenAI, xAI or Anthropic with your API key to use their models in Command.</div>
         </div>
-      ))}
-      {own && <div className="set-card" style={{ marginTop: 16 }}><KstrlServer settings={settings} onChange={onChange} onLogin={onLogin} models={info?.models || []} startOpen /></div>}
+      )}
+      {added.map((p) => {
+        const got = settings.providerModels?.[p.id];
+        const list = (got?.list || []).slice(0, 5);
+        const picked = settings.providerModel?.[p.id] || got?.default;
+        return (
+          <div key={p.id} className={'prov-card' + (inUse === p.id ? ' inuse' : '')}>
+            <div className="prov-row">
+              <ProvIcon id={p.id} />
+              <div className="txt"><div className="t">{p.name}{inUse === p.id && <span className="prov-tag">In use</span>}</div><div className="d">Your API key · stored encrypted on this computer</div></div>
+              <button className="cx-ib" title="More" onClick={(e) => setMenu({ id: p.id, anchor: e.currentTarget })}><MoreHorizontal size={16} /></button>
+            </div>
+            <div className="prov-models">
+              <div className="h">Available models</div>
+              {loading[p.id] && !list.length ? <div className="d"><Loader2 size={13} className="spin" /> Loading models…</div>
+                : errs[p.id] && !list.length ? <div className="d set-error">{errs[p.id]} <button className="link" onClick={() => load(p.id)}>Try again</button></div>
+                : !list.length ? <div className="d">No chat models found for this key.</div>
+                : <div className="prov-chips">{list.map((m) => {
+                  const on = inUse === p.id && picked === m.id;
+                  return <button key={m.id} className={'prov-chip' + (on ? ' on' : '')} title={on ? 'In use' : `Use ${m.name}`} onClick={() => pick(p.id, m)}>{on && <Check size={13} />}{m.name}</button>;
+                })}</div>}
+            </div>
+          </div>
+        );
+      })}
 
       {menu && (
-        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={220} below align="right">
+        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={230} below align="right">
           <div className="acct-menu">
-            {inUse !== menu.id && <button className="acct-item" onClick={() => { setMenu(null); onChange({ provider: menu.id }); }}><CircleCheck size={15} /><span>Use this provider</span></button>}
-            {menu.id === 'unsloth'
-              ? <button className="acct-item" onClick={() => { setMenu(null); setOwn((v) => !v); }}><Server size={15} /><span>{own ? 'Hide' : 'Use your own Command Server'}</span></button>
-              : <>
-                <button className="acct-item" disabled={!!busy} onClick={async () => { setMenu(null); setBusy('reload'); await api.models.refresh(menu.id); setBusy(''); }}><RefreshCw size={15} /><span>Reload models</span></button>
-                <button className="acct-item" onClick={() => { setMenu(null); setKeyFor(PROVIDERS.find((p) => p.id === menu.id)); }}><KeyRound size={15} /><span>Replace API key</span></button>
-                <div className="acct-sep" />
-                <button className="acct-item danger" onClick={async () => {
-                  const p = PROVIDERS.find((x) => x.id === menu.id); setMenu(null);
-                  if (await confirmAsk('Its models disappear from the model menu. You can add it again any time.', { title: `Remove ${p.name}?`, ok: 'Remove', danger: true }))
-                    onChange({ [p.field]: '', ...(inUse === p.id ? { provider: 'unsloth' } : {}) });
-                }}><Trash2 size={15} /><span>Remove</span></button>
-              </>}
+            {inUse !== menu.id
+              ? <button className="acct-item" onClick={() => { setMenu(null); onChange({ provider: menu.id }); }}><CircleCheck size={15} /><span>Use this provider</span></button>
+              : <button className="acct-item" onClick={() => { setMenu(null); onChange({ provider: 'unsloth' }); }}><Circle size={15} /><span>Go back to Command's models</span></button>}
+            <button className="acct-item" disabled={!!loading[menu.id]} onClick={() => { const id = menu.id; setMenu(null); load(id); }}><RefreshCw size={15} /><span>Reload models</span></button>
+            <button className="acct-item" onClick={() => { setMenu(null); setKey(''); setKeyFor(PROVIDERS.find((p) => p.id === menu.id)); }}><KeyRound size={15} /><span>Replace API key</span></button>
+            <div className="acct-sep" />
+            <button className="acct-item danger" onClick={async () => {
+              const p = PROVIDERS.find((x) => x.id === menu.id); setMenu(null);
+              if (await confirmAsk('Its models disappear from the model menu. You can add it again any time.', { title: `Remove ${p.name}?`, ok: 'Remove', danger: true }))
+                onChange({ [p.field]: '', ...(inUse === p.id ? { provider: 'unsloth' } : {}) });
+            }}><Trash2 size={15} /><span>Remove</span></button>
           </div>
         </Popover>
       )}
@@ -336,8 +266,6 @@ function ProvidersPanel({ settings, onChange, onLogin, info }) {
             {PROVIDERS.map((p) => (
               <button key={p.id} className="acct-item" onClick={() => { setAdd(null); setKey(''); setKeyFor(p); }}><ProvIcon id={p.id} /><span>{p.name}{settings[p.has] ? ' (added)' : ''}</span></button>
             ))}
-            <div className="acct-sep" />
-            <button className="acct-item" onClick={() => { setAdd(null); setOwn(true); }}><Server size={15} /><span>Your own Command Server</span></button>
           </div>
         </Popover>
       )}
@@ -345,45 +273,11 @@ function ProvidersPanel({ settings, onChange, onLogin, info }) {
         <div className="ui-confirm-back" onMouseDown={(e) => e.target === e.currentTarget && setKeyFor(null)}>
           <div className="ui-confirm">
             <h3>Add {keyFor.name}</h3>
-            <p>Paste your {keyFor.name} API key. Get one at <button className="link" onClick={() => api.shell.openExternal(keyFor.url)}>{keyFor.url.replace('https://', '')}</button>. It's stored encrypted on this computer, and its models show up in the model menu.</p>
+            <p>Paste your {keyFor.name} API key. Get one at <button className="link" onClick={() => api.shell.openExternal(keyFor.url)}>{keyFor.url.replace('https://', '')}</button>. It's stored encrypted on this computer, and its newest models show up in the model menu.</p>
             <input className="input" type="password" autoFocus placeholder={keyFor.placeholder} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveKey(); if (e.key === 'Escape') setKeyFor(null); }} style={{ marginBottom: 16 }} />
             <div className="row"><button className="btn" onClick={() => setKeyFor(null)}>Cancel</button><button className="btn light" disabled={!key.trim() || !!busy} onClick={saveKey}>{busy === 'save' ? <Loader2 size={13} className="spin" /> : null} Add and use</button></div>
           </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-function ServerSettings({ info, settings, onChange, onLogin }) {
-  const provider = ['anthropic', 'grok', 'openai'].includes(settings.provider) ? settings.provider : 'unsloth';
-  const [akey, setAkey] = useState('');
-  const models = info?.models || [];
-  return (
-    <div className="set-card">
-      <div className="set-row">
-        <div className="set-txt stack"><div className="t">AI provider</div><div className="d">Command connects by itself. Or use another AI with your own API key, and pick its models in the chat box.</div></div>
-        <div className="seg sm">{TABS.map(([id, label]) => <button key={id} className={provider === id ? 'on' : ''} onClick={() => onChange({ provider: id })}>{label}</button>)}</div>
-      </div>
-      {provider === 'unsloth' && <KstrlServer settings={settings} onChange={onChange} onLogin={onLogin} models={models} />}
-      {provider === 'openai' && <KeyProvider key="openai" settings={settings} onChange={onChange} models={models} field="openaiKey" hasKey={settings.hasOpenaiKey} label="OpenAI API key" placeholder="sk-…" getUrl="https://platform.openai.com/api-keys" />}
-      {provider === 'grok' && <KeyProvider key="grok" settings={settings} onChange={onChange} models={models} field="grokKey" hasKey={settings.hasGrokKey} label="xAI API key" placeholder="xai-…" getUrl="https://console.x.ai" />}
-      {provider === 'anthropic' && (
-        <>
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Anthropic API key</div><div className="d">{settings.hasApiKey ? <span className="status-ok"><CircleCheck size={13} /> A key is configured</span> : 'Stored encrypted on this PC.'}</div></div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" type="password" placeholder={settings.hasApiKey ? '•••••••••••• (saved — paste to replace)' : 'Paste your API key'} value={akey} onChange={(e) => setAkey(e.target.value)} />
-              <button className="btn light" disabled={!akey} onClick={async () => { await onChange({ apiKey: akey }); setAkey(''); }}><KeyRound size={13} /> Save</button>
-              {settings.hasApiKey && <button className="btn" onClick={() => onChange({ apiKey: '' })}>Remove</button>}
-            </div>
-          </div>
-          <div className="set-row col">
-            <div className="set-txt stack"><div className="t">Custom endpoint <span className="opt-l">optional</span></div></div>
-            <input className="input" placeholder="https://api.anthropic.com" defaultValue={settings.baseURL} onBlur={(e) => onChange({ baseURL: e.target.value.trim() })} />
-          </div>
-          {settings.hasApiKey && <ProviderModels settings={settings} provider="anthropic" />}
-        </>
       )}
     </div>
   );
@@ -466,12 +360,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
       { t: 'Context Window', d: 'When a chat gets too long, Command compacts it — trims old tool output and summarises earlier work — so every request fits. Auto uses the model server’s own limit; a smaller size saves usage', c: <Select value={String(settings.contextWindow ?? -1)} options={[['-1', 'Auto'], ['8000', '8k'], ['12000', '12k'], ['16000', '16k'], ['32000', '32k'], ['64000', '64k'], ['128000', '128k']]} onChange={(v) => set('contextWindow')(Number(v))} /> },
     ] },
 
-    { tab: 'models', title: null, custom: 'server', rows: [{ t: 'Model providers gateways AI provider Command Server OpenAI API key Grok xAI Anthropic models connection', d: '' }] },
-    { tab: 'models', title: 'Command models', rows: pickable.map((m) => {
-      const I = TAG_ICON[m.tag] || Sparkles;
-      const on = enabled.includes(m.id);
-      return { t: m.name, d: m.description, icon: <I size={14} />, c: <Toggle on={on} onChange={(v) => { const next = v ? [...new Set([...enabled, m.id])] : enabled.filter((x) => x !== m.id); if (next.length) onChange({ enabledModels: next }); }} /> };
-    }) },
+    { tab: 'models', title: null, custom: 'server', rows: [{ t: 'Model providers add provider OpenAI API key Grok xAI Anthropic models', d: '' }] },
     { tab: 'api', title: null, custom: 'api', rows: [{ t: 'API keys balance buy usage developers external apps', d: '' }] },
 
     { tab: 'keys', title: null, rows: commands.filter((c) => c.kbd).map((c) => ({ t: c.label, d: '', c: <span className="kbd-chip mono">{fmtKbd(c.kbd)}</span> })) },
@@ -495,7 +384,7 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
 
   const renderCustom = (s) => {
     if (s.custom === 'api') return <ApiSettings settings={settings} onLogin={onLogin} />;
-    if (s.custom === 'server') return <ProvidersPanel info={info} settings={settings} onChange={onChange} onLogin={onLogin} />;
+    if (s.custom === 'server') return <ProvidersPanel settings={settings} onChange={onChange} />;
     if (s.custom === 'plan') return (
       <div className="plan-grid">
         <div className="set-card plan">
@@ -576,8 +465,8 @@ export default function SettingsPage({ info, settings, onChange, onBack, initial
         <div className="set-inner">
           {!query && tab === 'general' && !settings.configured && (
             <div className="set-banner">
-              <div><div className="t">Connect your model server</div><div className="d">Log in, or connect an OpenAI-compatible server or Grok, to run the Colossus models.</div></div>
-              <button className="btn" onClick={() => setTab('models')}>Open Models</button>
+              <div><div className="t">Connect to Command</div><div className="d">Log in to use Command's models, or add your own provider with an API key.</div></div>
+              <button className="btn" onClick={() => setTab('models')}>Model Providers</button>
             </div>
           )}
           <h1 className="set-title">{query ? `Results for “${q}”` : NAV.find((n) => n.id === tab)?.label}</h1>

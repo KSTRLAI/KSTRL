@@ -5,7 +5,7 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot, Laptop, ShieldCheck, Hand } from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot, Laptop, ShieldCheck, Hand, GitBranch } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
@@ -291,6 +291,14 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   const isHome = variant === 'home';
   const hero = isHome && chat.items.length === 0 && !agent;
 
+  const followUp = isHome && !hero; // in a conversation: the rounded follow-up bar, with the branch and machine under it
+  const [branch, setBranch] = useState('');
+  useEffect(() => {
+    if (BOT || !followUp || !workspace?.root) { setBranch(''); return; }
+    let live = true;
+    api.git.status().then((g) => live && setBranch(g?.repo ? g.branch || '' : '')).catch(() => live && setBranch(''));
+    return () => { live = false; };
+  }, [followUp, workspace?.root, chat.running]);
   useLayoutEffect(() => { const el = scrollRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [chat]);
   useLayoutEffect(() => { const ta = taRef.current; if (!ta) return; ta.style.height = 'auto'; const max = hero ? 260 : 220; ta.style.height = Math.min(max, ta.scrollHeight) + 'px'; ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden'; }, [input, hero]);
   useEffect(() => { setContext([]); stick.current = true; }, [chat.id]);
@@ -324,7 +332,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
     if (!settings.onboarded) onSettings({ onboarded: true });
     if (agent) { // a message to an agent: its own model, instructions and computer access; always Build
       if (props.beforeSend && !(await props.beforeSend())) { setInput(text); setContext(ctx); return; }
-      const eff = { ...settings, model: agent.model && agent.model !== 'auto' ? agent.model : settings.model, mode: 'build' };
+      const eff = { ...settings, mode: 'build' }; // agents always use the chat's model
       const { model, auto } = resolveModel(info, eff, { text, contextCount: ctx.length, mode: 'build' });
       store.send({ text, title: agent.name, context: ctx, model: model && { id: model.id, name: runLabel(info, eff, model, auto) }, effort, mode: 'build', activePath, project: agent.project || workspace?.root || null, agent: { name: agent.name, computer: agent.computer || 'off', instructions: agent.prompt || '', ...(BOT ? { access: accessOf(agent) } : {}) } });
       return;
@@ -446,7 +454,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
   );
 
   const composer = (
-    <div className={'composer glass-strong' + (hero ? ' hero' : '')} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+    <div className={'composer glass-strong' + (hero ? ' hero' : '') + (followUp ? ' follow' : '')} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
       const p = e.dataTransfer.getData('text/kstrl-path');
       if (p) { e.preventDefault(); addContext({ kind: 'file', path: p }); return; }
       const imgs = [...(e.dataTransfer.files || [])].filter((f) => f.type.startsWith('image/'));
@@ -467,19 +475,19 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         ref={taRef}
         rows={hero ? 2 : 1}
         value={input}
-        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Do anything' : BOT ? 'Message Command Bot…' : { build: 'Ask Command to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Command… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
+        placeholder={outOfUsage ? 'Out of usage for today' : agent ? `Message ${agent.name}` : hero ? 'Do anything' : followUp ? 'Send follow-up' : BOT ? 'Message Command Bot…' : { build: 'Ask Command to build, fix or change anything… (@ for context)', plan: 'Brainstorm and plan with Command… (@ for context)', ask: 'Ask about your code… (@ for context)' }[mode]}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
       <div className="row">
         <button className="plus-btn" title="Add files or images" onClick={openAt('add')}><Plus size={17} /></button>
-        {!BOT && !agent && (
+        {!BOT && !agent && !followUp && (
           <button className="chip-btn approve" title={settings.autoRunCommands ? 'Command runs commands without asking' : 'Command asks before running commands'} onClick={openAt('approve')}>
             {settings.autoRunCommands ? <ShieldCheck size={13} /> : <Hand size={13} />} {settings.autoRunCommands ? 'Approve for me' : 'Ask first'}
           </button>
         )}
-        {!agent && !BOT && (!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
+        {!agent && !BOT && !followUp && (!hero || mode !== 'build') && <button className={'chip-btn on' + (mode !== 'build' ? ' mode-' + mode : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}>
           <modeDef.I size={13} />
           {modeDef.name} <ChevronDown size={11} />
         </button>}
@@ -498,9 +506,11 @@ const ChatView = forwardRef(function ChatView(props, ref) {
             </button>
           );
         })()}
-        <button className="model-btn" title={mode === 'plan' ? 'Plan mode uses Colossus 2.1' : 'Model and effort'} onClick={openAt('model')}>
-          <span className="mn">{parts.name}</span>{parts.effort && <span className="me">{parts.effort}</span>}
-        </button>
+        {!agent && ( /* agents always use the chat's model */
+          <button className="model-btn" title={mode === 'plan' ? 'Plan mode uses Colossus 2.1' : 'Model and effort'} onClick={openAt('model')}>
+            <span className="mn">{parts.name}</span>{parts.effort && <span className="me">{parts.effort}</span>}{followUp && <ChevronDown size={12} className="mchev" />}
+          </button>
+        )}
         {chat.running ? (
           <button className="send grad stop" title="Stop (Esc)" onClick={() => store.stop(chat.id)}><Square size={11} fill="currentColor" /></button>
         ) : (
@@ -606,7 +616,7 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         </Popover>
       )}
       {pop?.kind === 'env' && (
-        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={290} below>
+        <Popover anchor={pop.anchor} onClose={() => setPop(null)} width={290} below={!followUp}>
           <div className="head label">Environment</div>
           <button className="opt sel" onClick={() => setPop(null)}>
             <Monitor size={14} style={{ marginTop: 2, color: 'var(--accent)' }} />
@@ -756,6 +766,19 @@ const ChatView = forwardRef(function ChatView(props, ref) {
         {slashList}
         {limitBanner}
         {composer}
+        {followUp && !BOT && (
+          <div className="fu-under">
+            {branch && <span className="fu-chip static" title={`Git branch of ${workspace?.name || 'the project'}`}><GitBranch size={13} /> {branch}</span>}
+            <button className="fu-chip" title="Where Command works" onClick={openAt('env')}><Laptop size={13} /> This PC <ChevronDown size={11} /></button>
+            <span className="spacer" />
+            {!agent && <>
+              <button className="fu-chip" title={settings.autoRunCommands ? 'Command runs commands without asking' : 'Command asks before running commands'} onClick={openAt('approve')}>
+                {settings.autoRunCommands ? <ShieldCheck size={13} /> : <Hand size={13} />} {settings.autoRunCommands ? 'Approve for me' : 'Ask first'}
+              </button>
+              <button className={'fu-chip' + (mode !== 'build' ? ' on' : '')} title="Switch mode (Ctrl+.)" onClick={openAt('mode')}><modeDef.I size={13} /> {modeDef.name} <ChevronDown size={11} /></button>
+            </>}
+          </div>
+        )}
       </div>
       {popovers}
     </div>

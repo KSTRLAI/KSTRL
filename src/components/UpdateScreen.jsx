@@ -37,7 +37,7 @@ export default function UpdateScreen({ update, onLater, onTried }) {
       {!busy && <button className="up-close" title="Later (Esc)" onClick={onLater}><X size={18} /></button>}
       <div className="up-stage">
         <div className="up-logo">
-          <CommandMark size={120} spin={busy} />
+          <CommandMark size={120} spin={busy} metal />
         </div>
         <h1>{title}</h1>
         <p>{sub}</p>

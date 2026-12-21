@@ -847,6 +847,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, html, "text/html; charset=utf-8")
         if path == "/icon.png":
             return self._send(200, (ROOT / "assets" / "icon.png").read_bytes(), "image/png")
+        if path == "/mark.png":  # the transparent logo, for logos inside the window
+            return self._send(200, (ROOT / "assets" / "mark.png").read_bytes(), "image/png")
         if path.startswith("/api/"):
             return self.api("GET", path if not path.startswith("/api/discover") else "/api/discover", {})
         self._send(404, {"error": "not found"})

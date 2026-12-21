@@ -16,8 +16,8 @@
   --warn: #f5b45a;
   --gold: linear-gradient(135deg, #f6e3a8 0%, #e9c96f 38%, #d4ac48 68%, #b8912f 100%);
   --grad: linear-gradient(135deg, rgba(255,255,255,.96) 0%, rgba(255,214,214,.9) 28%, rgba(255,128,128,.9) 62%, rgba(255,61,61,.95) 100%);
-  --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
-  --sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Inter, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --sans: ui-sans-serif, -apple-system, system-ui, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif, 'Segoe UI Emoji', 'Segoe UI Symbol';
   --titlebar: 38px;
 }
 
@@ -1707,9 +1707,6 @@ button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { tran
 .kx-recent .kx-run { color: #e4e4e7 !important; }
 .kx-pick.on { color: #fff !important; }
 .hs-usage .bar i { background: linear-gradient(90deg, #a1a1aa, #fafafa) !important; }
-.hs-update { background: #f2f2f3 !important; color: #0c0c0d !important; box-shadow: 0 2px 10px rgba(255,255,255,.12) !important; }
-.hs-update:hover:not(:disabled) { background: #fff !important; }
-.hs-update.busy { background: #c9c9cd !important; }
 .kx-home .kx-logo { width: 54px !important; height: 54px !important; filter: none !important; opacity: .95; }
 
 /* ---- title bar: sidebar toggle, back, forward ---- */
@@ -1966,3 +1963,54 @@ button.kx-tray-item:hover { background: var(--sf-hover); color: var(--kx-text); 
 .ad-char.on span { color: var(--kx-text); font-weight: 500; }
 .pl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(255,255,255,.08); color: var(--kx-text-2); vertical-align: 1px; }
 .pl-tag.max { color: #f3d27a; background: rgba(217,178,79,.16); }
+
+/* ---- sidebar footer: name, blue update button, settings ---- */
+.hs-update { background: #2f6bff !important; color: #fff !important; box-shadow: 0 2px 10px rgba(47,107,255,.35) !important; }
+.hs-update:hover:not(:disabled) { background: #4a7fff !important; }
+.hs-update.busy { background: #2552c4 !important; }
+.hs-gear { margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--kx-text-3, #8a8a8f); flex-shrink: 0; }
+.hs-gear:hover { background: rgba(255,255,255,.07); color: var(--kx-text, #f4f4f5); }
+.cx-brand-logo { border-radius: 0 !important; width: 22px !important; height: 22px !important; }
+
+/* ---- follow-up bar: in a conversation the message bar is one rounded line (+ · text · model · send),
+   with the branch, the machine, approvals and mode underneath ---- */
+.composer.follow { flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 4px; border-radius: 26px !important; padding: 6px 6px 6px 7px !important;
+  background: #1d1d1f !important; border: 1px solid #2d2d30 !important; box-shadow: 0 10px 40px -18px rgba(0,0,0,.8) !important; min-height: 0 !important; }
+.composer.follow:focus-within { border-color: #3d3d41 !important; }
+.composer.follow > .ctx-pills { flex-basis: 100%; order: -2; padding: 2px 4px 4px; }
+.composer.follow > .row { display: contents; }
+.composer.follow .plus-btn { order: -1; width: 34px; height: 34px; background: transparent; color: #a9a9ad; }
+.composer.follow .plus-btn:hover { background: rgba(255,255,255,.07); color: #fff; }
+.composer.follow textarea { order: 0; flex: 1; width: auto; min-width: 0; font-size: 14.5px !important; padding: 7px 6px !important; line-height: 1.45; }
+.composer.follow .row .spacer { display: none; }
+.composer.follow .ctx-meter, .composer.follow .model-btn, .composer.follow .send { order: 1; }
+.composer.follow .model-btn { background: transparent !important; border: 0 !important; height: 32px; padding: 0 8px; font-size: 13.5px; gap: 5px; border-radius: 999px; }
+.composer.follow .model-btn:hover { background: rgba(255,255,255,.06) !important; }
+.composer.follow .model-btn .mchev { color: #77777c; }
+.composer.follow .send { width: 36px !important; height: 36px !important; border-radius: 50% !important; background: #f2f2f3 !important; color: #0c0c0d !important; border: 0 !important; box-shadow: none !important; margin-left: 2px; }
+.composer.follow .send:hover:not(:disabled) { background: #fff !important; }
+.composer.follow .send:disabled { background: #3a3a3d !important; color: #8d8d92 !important; opacity: 1; }
+.composer.follow .send.stop { background: #f2f2f3 !important; color: #0c0c0d !important; }
+.fu-under { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0; }
+.fu-under .spacer { flex: 1; }
+.fu-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; color: #8e8e93; white-space: nowrap; }
+.fu-chip svg { flex-shrink: 0; }
+button.fu-chip:hover { background: rgba(255,255,255,.06); color: #e4e4e7; }
+.fu-chip.static { cursor: default; }
+.fu-chip.on { color: #e4e4e7; }
+
+/* ---- Model Providers: your providers, each with its newest models ---- */
+.prov-list-h { border-bottom: 0 !important; padding-bottom: 10px !important; }
+.prov-add { display: inline-flex; align-items: center; gap: 6px; }
+.prov-empty { border: 1px dashed #333336; border-radius: 14px; padding: 22px; text-align: center; }
+.prov-empty .t { font-size: 14px; font-weight: 500; }
+.prov-empty .d { font-size: 13px; color: var(--kx-text-3, #8a8a8f); margin-top: 4px; }
+.prov-card { border: 1px solid #2a2a2d; border-radius: 14px; padding: 4px 14px 14px; margin-bottom: 10px; background: #19191b; }
+.prov-card.inuse { border-color: #3a3a3e; }
+.prov-card .prov-row { border-bottom: 0; padding: 12px 0 10px; }
+.prov-models .h { font-size: 12px; color: var(--kx-text-3, #8a8a8f); margin: 0 0 8px; }
+.prov-models .d { font-size: 12.5px; color: var(--kx-text-3, #8a8a8f); display: flex; align-items: center; gap: 6px; }
+.prov-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.prov-chip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid #303034; background: #202022; color: #d4d4d8; font-size: 12.5px; }
+.prov-chip:hover { background: #28282b; color: #fff; }
+.prov-chip.on { background: #f2f2f3; border-color: #f2f2f3; color: #0c0c0d; }

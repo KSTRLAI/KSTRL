@@ -23,7 +23,8 @@ function headers(apiKey) {
   return h;
 }
 
-async function listModels({ baseURL, apiKey, signal }) {
+// withDates: [{ id, created }] (created in unix seconds when the API gives it, else 0) instead of ids.
+async function listModels({ baseURL, apiKey, signal, withDates = false }) {
   const base = normalizeBase(baseURL);
   let res;
   try { res = await fetch(`${base}/models`, { headers: headers(apiKey), signal }); }
@@ -39,6 +40,7 @@ async function listModels({ baseURL, apiKey, signal }) {
   if (!res.ok) throw new ProviderError(res.status, `Server answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j = await res.json();
   const list = Array.isArray(j) ? j : j.data || j.models || [];
+  if (withDates) return list.map((m) => (typeof m === 'string' ? { id: m, created: 0 } : { id: m.id || m.name || m.model, created: Number(m.created) || 0 })).filter((m) => m.id);
   return list.map((m) => (typeof m === 'string' ? m : m.id || m.name || m.model)).filter(Boolean);
 }
 
