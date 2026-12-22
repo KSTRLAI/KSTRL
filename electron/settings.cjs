@@ -27,10 +27,10 @@ const DEFAULTS = {
   // Anthropic API (optional alternative)
   apiKeyEnc: null,
   fastMode: false, // model menu → Enable fast mode: lightest effort for quicker replies
-  hostedURL: '', // the shared Command server's current address, read from the address file Launch publishes (not secret)
+  hostedURL: '', // the shared Kestrel server's current address, read from the address file Launch publishes (not secret)
   baseURL: '',
   backendOverrides: {},
-  // Command
+  // Kestrel
   model: 'colossus-3',
   effort: 'normal',
   mode: 'build', // build | plan | ask
@@ -59,7 +59,7 @@ const DEFAULTS = {
   completionSound: false,
   trayIcon: false,
   autoUpdate: true,
-  crashReports: false, // opt-in: send crash reports to the Command API
+  crashReports: false, // opt-in: send crash reports to the Kestrel API
   // Stats
   usage: {}, // { [colossusId]: { requests, inputTokens, outputTokens } }
   plan: 'free', // free | max (local fallback; a logged-in account's plan comes from the server)
@@ -85,23 +85,25 @@ function readSaved() {
 function load() {
   if (cache) return cache;
   cache = { ...DEFAULTS, ...readSaved() };
-  // Colossus 2.3 was retired and 2.2 UC is now reached through the UltraCode effort.
+  // Retired models move to the ones that took their place: Colossus 2.3 → 3; Colossus 2 and 2.1 → 2.2 (2.13.0);
+  // Colossus 2.2 UC and the UltraCode effort that ran it are gone too (2.13.0): High effort instead.
   if (cache.model === 'colossus-2.3') cache.model = 'colossus-3';
-  // Colossus 2 was retired in 1.8.0: its jobs (and autocomplete) moved to Colossus 2.1.
-  if (cache.model === 'colossus-2') cache.model = 'colossus-2.1';
-  for (const a of cache.automations || []) if (a.model === 'colossus-2') a.model = 'colossus-2.1';
-  if (cache.model === 'colossus-2.2-uc') { cache.model = 'colossus-3'; cache.effort = 'ultracode'; }
+  if (cache.model === 'colossus-2' || cache.model === 'colossus-2.1') cache.model = 'colossus-2.2';
+  if (cache.model === 'colossus-2.2-uc') { cache.model = 'colossus-3'; cache.effort = 'high'; }
+  if (cache.effort === 'ultracode') cache.effort = 'high';
+  for (const a of cache.automations || []) if (a.model && a.model !== 'auto') a.model = 'auto'; // agents use the chat's model
   if (cache.lastManualModel && !PICKABLE.includes(cache.lastManualModel)) cache.lastManualModel = 'colossus-3';
   if (Array.isArray(cache.enabledModels)) cache.enabledModels = cache.enabledModels.filter((id) => PICKABLE.includes(id));
   // Colossus 2.2 arrived in 1.4.0: show it to people who customised their picker before then.
   // Colossus 4 arrived after 2.10.1: show it to people who customised their picker before then.
   if (!cache.has4) { if (Array.isArray(cache.enabledModels) && !cache.enabledModels.includes('colossus-4')) cache.enabledModels.push('colossus-4'); cache.has4 = true; }
   if (!cache.has22) { if (Array.isArray(cache.enabledModels) && !cache.enabledModels.includes('colossus-2.2')) cache.enabledModels.push('colossus-2.2'); cache.has22 = true; }
+  // Colossus 4.1 arrived in 2.13.0, and the model toggles left Settings in 2.12.2: every model shows in the picker again.
+  if (!cache.has41) { cache.enabledModels = null; cache.has41 = true; }
   // Agent mode became Build (and Plan) in 1.4.0.
   if (!MODES.some((m) => m.id === cache.mode)) cache.mode = 'build';
   for (const a of cache.automations || []) if (!MODES.some((m) => m.id === a.mode)) a.mode = 'build';
   if (Array.isArray(cache.enabledModels) && !cache.enabledModels.length) cache.enabledModels = null;
-  for (const a of cache.automations || []) if (a.model === 'colossus-2.3' || a.model === 'colossus-2.2-uc') a.model = 'colossus-3';
   if (!cache.installId) { cache.installId = require('node:crypto').randomUUID(); setTimeout(save, 0); }
   require('./providers/openai-compat.cjs').setInstallId(cache.installId);
   // 2.9: Flash effort is gone — fast mode does that job.
@@ -192,7 +194,7 @@ function getApiKey() {
   return process.env.KSTRL_API_KEY || unseal(cache.apiKeyEnc) || process.env.ANTHROPIC_API_KEY || null;
 }
 
-// The Command server (Launch, or any OpenAI-compatible server). In order: the user's own address,
+// The Kestrel server (Launch, or any OpenAI-compatible server). In order: the user's own address,
 // the shared server's address that Launch publishes (see auth.cjs → hosted), the address built into the app.
 // The API key is always this install's or account's own — keys are never built in.
 function getUnsloth() {
@@ -206,7 +208,7 @@ function getUnsloth() {
   };
 }
 
-// The OpenAI-style backend Command chats with: the user's OpenAI-compatible server, or Grok (xAI).
+// The OpenAI-style backend Kestrel chats with: the user's OpenAI-compatible server, or Grok (xAI).
 const GROK_URL = 'https://api.x.ai/v1';
 const GROK_DEFAULT = 'grok-code-fast-1';
 function getOpenAIFor(provider) {

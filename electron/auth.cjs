@@ -1,8 +1,8 @@
-// Command account: log in through the website and get the plan and daily usage from the server.
+// Kestrel account: log in through the website and get the plan and daily usage from the server.
 //
 // 1. Log in opens  {SITE}app-login?state=…&redirect_uri=kstrl://auth
 // 2. The website (if the user is logged in there) redirects to  kstrl://auth?state=…&key=<api key>
-// 3. Command checks the state, stores the key (encrypted) and asks the API who this is:
+// 3. Kestrel checks the state, stores the key (encrypted) and asks the API who this is:
 //      GET {api}/v1/kstrl/account  (Authorization: Bearer <key>)
 //      → { name, email, plan: 'free'|'max', usage: { used, limit, resetsAt } }
 // See docs/website-login.md for the full contract.
@@ -64,7 +64,7 @@ async function refresh() {
       const why = await res.json().catch(() => null);
       // Only a key the server says is revoked or unknown is forgotten; any other 401 keeps the sign-in.
       if (key && !(why && why.error && why.error.code === 'invalid_key')) return null;
-      // A revoked (deleted) key: delete it here too. Command carries on without a key, as this install.
+      // A revoked (deleted) key: delete it here too. Kestrel carries on without a key, as this install.
       if (key) { settings.update({ unslothKey: '', account: null, username: '' }); notify(); return refresh(); }
       // An older Launch that still wants keys: get this install a Free key (at most every 10 minutes).
       if (Date.now() - lastReRegister > 600_000) { lastReRegister = Date.now(); return ensureKey(); }
@@ -120,11 +120,11 @@ async function ensureKey() {
   return registering;
 }
 
-// ---- The shared Command server ----
+// ---- The shared Kestrel server ----
 // Everyone connects to one Launch server. Its owner's Launch publishes the server's current public address
 // (it changes whenever a quick Cloudflare tunnel restarts) as server.json on the "kestrel-server" release:
 //   { "url": "https://….trycloudflare.com/v1", "updated": <unix seconds> }
-// Command reads it at startup, every 30 minutes, and again when the server stops answering.
+// Kestrel reads it at startup, every 30 minutes, and again when the server stops answering.
 const POINTER = 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json';
 let hostedCheck = null;
 async function hosted() {
@@ -198,10 +198,10 @@ async function autoConnect(force = false) {
   return url;
 }
 
-// ---- Command's own sign-up / log-in screen ----
+// ---- Kestrel's own sign-up / log-in screen ----
 //   POST {api}/v1/kstrl/auth/signup  { name, email, password, install_id } → { key, name, email, plan }
 //   POST {api}/v1/kstrl/auth/login   { email, password, install_id }       → { key, name, email, plan }
-// The password goes straight to the API over the network and is never stored by Command; only the returned key is (encrypted).
+// The password goes straight to the API over the network and is never stored by Kestrel; only the returned key is (encrypted).
 // Usernames: 3 to 20 letters, digits, dots, dashes or underscores, starting with a letter or digit.
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,19}$/;
 const validUsername = (u) => typeof u === 'string' && USERNAME_RE.test(u.trim());
@@ -217,7 +217,7 @@ async function account(kind, { name = '', email = '', password = '', url = '' } 
   const typed = String(url || '').trim();
   let apiUrl = typed || settings.getUnsloth().url;
   let found = false;
-  // Command connects by itself: give the search up to about 20 seconds before saying anything.
+  // Kestrel connects by itself: give the search up to about 20 seconds before saying anything.
   for (let i = 0; !apiUrl && i < 8; i++) {
     apiUrl = await require('./locator.cjs').locate().catch(() => null) || settings.getUnsloth().url || '';
     if (!apiUrl) await new Promise((r) => setTimeout(r, 2500));
@@ -303,16 +303,16 @@ async function setUsername(raw) {
   return { ok: true, username: u };
 }
 
-// The account's own API keys (Settings → API): asked of the Command server with the account's key.
+// The account's own API keys (Settings → API): asked of the Kestrel server with the account's key.
 async function api(method, p, body) {
   const { url, key } = settings.getUnsloth();
   if (!url) throw new Error('Still connecting. Try again in a moment.');
-  if (!key || !settings.load().account || settings.load().account.auto) throw new Error('Log in to a Command account to use the API.');
+  if (!key || !settings.load().account || settings.load().account.auto) throw new Error('Log in to a Kestrel account to use the API.');
   const res = await fetch(`${oai.normalizeBase(url)}/kstrl/api${p}`, {
     method, headers: { ...oai.headers(key), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000),
   });
   const j = await res.json().catch(() => ({}));
-  if (res.status === 404 && !j.error) throw new Error('The API isn’t available on this server yet (it needs Command Server 0.9.9 or newer).');
+  if (res.status === 404 && !j.error) throw new Error('The API isn’t available on this server yet (it needs Kestrel Server 0.9.9 or newer).');
   if (!res.ok) throw new Error(j.error?.message || `Server error ${res.status}`);
   return { ...j, base: oai.normalizeBase(url) };
 }

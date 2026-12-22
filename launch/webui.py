@@ -1,6 +1,6 @@
-"""Command Server's window: a Command-style web UI served from 127.0.0.1 and shown in an app window (Microsoft Edge app mode).
+"""Kestrel Server's window: a Kestrel-style web UI served from 127.0.0.1 and shown in an app window (Microsoft Edge app mode).
 
-Command-Server.exe starts a private control server on a random local port (only this PC, and every request must carry
+Kestrel-Server.exe starts a private control server on a random local port (only this PC, and every request must carry
 a per-run token), opens webui/index.html in a chromeless Edge window, and closes when that window closes.
 Everything the old Tk window did goes through /api/*: setup, models, server, chat, keys, accounts and updates.
 """
@@ -27,7 +27,7 @@ TOKEN = secrets.token_urlsafe(24)
 ADMIN = secrets.token_urlsafe(24)  # lets this window load/unload models on the server it started
 MODELS_DIR = Path.home() / ".launch" / "models"
 MAP_FILE = Path.home() / ".launch" / "map.json"
-COLOSSUS = [("colossus-2.1", "Colossus 2.1", "1×"), ("colossus-2.2", "Colossus 2.2", "1.6×"), ("colossus-2.2-uc", "Colossus 2.2 UC", "2.5×"), ("colossus-3", "Colossus 3", "4×"), ("colossus-4", "Colossus 4", "6×")]
+COLOSSUS = [("colossus-4.1", "Colossus 4.1", "8×"), ("colossus-4", "Colossus 4", "6×"), ("colossus-3", "Colossus 3", "4×"), ("colossus-2.2", "Colossus 2.2", "1.6×")]
 ARCHS = {"llama", "mistral", "qwen2", "qwen3", "qwen2_moe", "qwen3_moe", "mixtral", "gemma", "gemma2", "gemma3_text", "phi3",
          "granite", "olmo2", "olmo3", "starcoder2", "smollm3", "seed_oss", "arcee"}
 PORT = 0
@@ -50,7 +50,7 @@ STOPPING = False
 BROWSER = None
 LAST_BEAT = 0.0
 BYE_AT = 0.0
-ALIVE = 0            # open /api/alive streams: one per open Command Server window
+ALIVE = 0            # open /api/alive streams: one per open Kestrel Server window
 EVER_ALIVE = False
 LAST_DISCONNECT = 0.0
 
@@ -107,7 +107,7 @@ def do_setup(force=False):
     st["torch"] = state.get("torch", "")
     st["ready"] = True
     st["progress"] = ""
-    if not SERVER_PROC and not S["server"]["starting"]:  # the server runs whenever Command Server is open
+    if not SERVER_PROC and not S["server"]["starting"]:  # the server runs whenever Kestrel Server is open
         try:
             start_server({k: v for k, v in cfg().items() if k != "model"})
         except Exception as e:  # noqa: BLE001
@@ -116,7 +116,7 @@ def do_setup(force=False):
 
 def need_ready():
     if not S["setup"]["ready"]:
-        raise ApiError("Command Server is still setting up.")
+        raise ApiError("Kestrel Server is still setting up.")
 
 
 class ApiError(Exception):
@@ -182,11 +182,11 @@ def start_server(o: dict):
         port, ctx = int(o.get("port") or 8000), int(o.get("ctx") or 16384)
     except ValueError:
         raise ApiError("Port and context must be numbers.") from None
-    # On the local network by default, so every Command nearby finds this Command Server by itself (turn off: Allow other devices).
+    # On the local network by default, so every Kestrel nearby finds this Kestrel Server by itself (turn off: Allow other devices).
     if not cfg().get("lan_default"):
         save_cfg(public=True, lan_default=True)
         o = {**o, "public": True}
-    # And from anywhere: Command Server is the data center Command connects to, at home or away (turn off: Connect from anywhere).
+    # And from anywhere: Kestrel Server is the data center Kestrel connects to, at home or away (turn off: Connect from anywhere).
     if not cfg().get("anywhere_default"):
         save_cfg(tunnel_on=True, tunnel_mode=cfg().get("tunnel_mode") or "quick", anywhere_default=True)
     public, auth = o.get("public", True) is not False, o.get("auth", True) is not False
@@ -198,8 +198,8 @@ def start_server(o: dict):
         time.sleep(0.5)
     if not port_free(host, port):
         who = port_owner(port)
-        raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Command Server or another AI server. "
-                       "Close it, or pick another port below and press Save & restart (then use the new address in Command).")
+        raise ApiError(f"Port {port} is already in use{f' by {who}' if who else ''} — probably an older Kestrel Server or another AI server. "
+                       "Close it, or pick another port below and press Save & restart (then use the new address in Kestrel).")
     args = ["serve", *([model] if model else []), "--port", str(port), "--host", host, "--ctx", str(ctx)] + ([] if auth else ["--no-auth"])
     STOPPING = False
     sv.update(starting=True, running=False, url=None, model=None, error=None, public=public, auth=auth, port=port)
@@ -211,7 +211,7 @@ def start_server(o: dict):
 
     def line(t, prog):
         push(sv["log"], t, prog)
-        if "Command Server API on" in t:
+        if "Kestrel Server API on" in t:
             sv.update(running=True, starting=False, url=f"http://127.0.0.1:{port}/v1")
             publish_address()
             bg(refresh_engine)
@@ -266,7 +266,7 @@ def cloudflared() -> Path:
         return exe
     tn = S["tunnel"]
     tn["status"] = "Downloading Cloudflare's tunnel program…"
-    req = urllib.request.Request(CLOUDFLARED["win" if B.WIN else "linux"], headers={"User-Agent": "Command-Server"})
+    req = urllib.request.Request(CLOUDFLARED["win" if B.WIN else "linux"], headers={"User-Agent": "Kestrel-Server"})
     tmp = exe.with_suffix(".part")
     with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
         total, done = int(r.headers.get("Content-Length") or 0), 0
@@ -332,7 +332,7 @@ def start_tunnel():
 
 
 def publish_address():
-    """server.json in Command Server's folder: Command on this PC reads it to connect (and sign up) without asking for an address."""
+    """server.json in Kestrel Server's folder: Kestrel on this PC reads it to connect (and sign up) without asking for an address."""
     sv, tn = S["server"], S["tunnel"]
     try:
         p = B.BASE / "server.json"
@@ -346,10 +346,10 @@ def publish_address():
 
 
 # ---------------- one server for everyone ----------------
-# Command reads this server's public address from server.json on the "kestrel-server" release of the
-# Command repo, so no one needs Command Server on their own PC. Command Server keeps that file up to date whenever its
+# Kestrel reads this server's public address from server.json on the "kestrel-server" release of the
+# Kestrel repo, so no one needs Kestrel Server on their own PC. Kestrel Server keeps that file up to date whenever its
 # public address changes (a quick tunnel gets a new one every start). Needs a GitHub token that can write
-# the repo's contents (releases); it stays in Command Server's settings on this PC.
+# the repo's contents (releases); it stays in Kestrel Server's settings on this PC.
 SHARE_TAG = "kestrel-server"
 SHARE_LOCK = threading.Lock()
 
@@ -358,7 +358,7 @@ def _gh(method, url, token, data=None, ctype="application/json"):
     body = data if isinstance(data, (bytes, type(None))) else json.dumps(data).encode()
     req = urllib.request.Request(url, data=body, method=method, headers={
         "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Command-Server", **({"Content-Type": ctype} if body is not None else {})})
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Kestrel-Server", **({"Content-Type": ctype} if body is not None else {})})
     with urllib.request.urlopen(req, timeout=30) as r:
         raw = r.read()
         return json.loads(raw) if raw else None
@@ -385,15 +385,15 @@ def share_address(force=False):
                 if e.code != 404:
                     raise
                 rel = _gh("POST", f"{api}/releases", tok, {
-                    "tag_name": SHARE_TAG, "name": "Command server", "prerelease": True, "make_latest": "false",
-                    "body": "The address of the Command server. Command Server updates server.json here by itself; Command reads it to connect. Not an app release."})
+                    "tag_name": SHARE_TAG, "name": "Kestrel server", "prerelease": True, "make_latest": "false",
+                    "body": "The address of the Kestrel server. Kestrel Server updates server.json here by itself; Kestrel reads it to connect. Not an app release."})
             for a in rel.get("assets", []):
                 if a.get("name") == "server.json":
                     _gh("DELETE", f"{api}/releases/assets/{a['id']}", tok)
             data = json.dumps({"url": url, "updated": int(time.time()), "launch": B.VERSION}).encode()
             _gh("POST", f"https://uploads.github.com/repos/{repo}/releases/{rel['id']}/assets?name=server.json", tok, data)
             sh.update(url=url, at=time.time(), error=None)
-            push(S["server"]["log"], f"[share] Command now connects to {url}")
+            push(S["server"]["log"], f"[share] Kestrel now connects to {url}")
         except urllib.error.HTTPError as e:
             msg = {401: "GitHub rejected the token. Paste a new one.",
                    403: "The token can't write to the repo. Give it Contents: Read and write.",
@@ -474,9 +474,12 @@ def refresh_engine():
 
 def read_map() -> dict:
     try:
-        return {k: v for k, v in json.loads(MAP_FILE.read_text()).items() if isinstance(v, str) and v}
+        m = {k: v for k, v in json.loads(MAP_FILE.read_text()).items() if isinstance(v, str) and v}
     except (OSError, ValueError):
         return {}
+    if not m.get("colossus-4.1") and m.get("colossus-4"):  # as the server does: 4.1 runs 4's model until given its own
+        m["colossus-4.1"] = m["colossus-4"]
+    return m
 
 
 def set_map(key: str, model: str):
@@ -494,7 +497,7 @@ def set_map(key: str, model: str):
 def discover(q: str):
     ep = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
     params = urllib.parse.urlencode({"search": q, "filter": "text-generation", "sort": "downloads", "direction": "-1", "limit": "40", "full": "false"})
-    req = urllib.request.Request(f"{ep}/api/models?{params}", headers={"User-Agent": "Command-Server/1.0"})
+    req = urllib.request.Request(f"{ep}/api/models?{params}", headers={"User-Agent": "Kestrel-Server/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             rows = json.load(r)
@@ -598,7 +601,7 @@ def add_folder(path: str | None = None) -> str:
         except ValueError:
             q = {}
         if q and q.get("quant_method", "bitsandbytes") != "bitsandbytes":
-            raise ApiError(f"That model is quantized with {q.get('quant_method')}, which Command Server can't read. Save it at 16-bit, or as "
+            raise ApiError(f"That model is quantized with {q.get('quant_method')}, which Kestrel Server can't read. Save it at 16-bit, or as "
                            "bitsandbytes 4-bit (Unsloth's merged_4bit), and add that.")
         if not (src / "tokenizer.json").exists():
             raise ApiError("That folder has no tokenizer.json — save the tokenizer with the model (tokenizer.save_pretrained).")
@@ -625,7 +628,7 @@ def chat_key(fresh=False):
     k = cfg().get("chat_key")
     if k and not fresh:
         return k
-    out = run_cmd("keys", "create", "--plan", "max", "--name", "Command Server app")
+    out = run_cmd("keys", "create", "--plan", "max", "--name", "Kestrel Server app")
     k = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
     if k:
         save_cfg(chat_key=k)
@@ -663,7 +666,7 @@ IDLE_FOR = 10 * 60  # no chat requests for this long counts as idle
 
 
 def server_idle() -> bool:
-    """True when an update can restart Command Server without cutting anyone off."""
+    """True when an update can restart Kestrel Server without cutting anyone off."""
     if S["download"].get("busy") or S["server"].get("starting") or not S["setup"].get("ready"):
         return False
     if not S["server"].get("running"):
@@ -684,7 +687,7 @@ def update_loop():
         u = S["update"]
         if u.get("available") and not u.get("busy") and cfg().get("auto_update", True) is not False and updater.can_self_update() \
                 and u.get("failed_version") != u["available"]["version"] and server_idle():
-            ui_log(f"Installing Command Server {u['available']['version']} automatically (the server is idle)")
+            ui_log(f"Installing Kestrel Server {u['available']['version']} automatically (the server is idle)")
             try:
                 apply_update(auto=True)
             except Exception as e:  # noqa: BLE001
@@ -713,12 +716,12 @@ def apply_update(auto=False):
                 (B.BASE / "relaunch-background").write_text("1")
             stop_server(wait=True)
             exe = Path(sys.executable)
-            if updater.installed() and rel.get("setup"):  # installed with Command-Server-Setup: run the new installer silently
-                setup = B.BASE / "Command-Server-Setup-update.exe"
+            if updater.installed() and rel.get("setup"):  # installed with Kestrel-Server-Setup: run the new installer silently
+                setup = B.BASE / "Kestrel-Server-Setup-update.exe"
                 updater.download(rel["setup"], setup, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
                 u["status"] = "Installing the update…"
                 updater.run_setup(setup)
-            else:  # the standalone Command-Server.exe: swap the file
+            else:  # the standalone Kestrel-Server.exe: swap the file
                 new = exe.with_name(exe.stem + ".new.exe")
                 updater.download(rel["url"], new, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
                 u["status"] = "Restarting…"
@@ -726,7 +729,7 @@ def apply_update(auto=False):
         except Exception as e:  # noqa: BLE001
             u.update(busy=False, error=f"The update didn't work: {e}", status="", failed_version=rel["version"])
             (B.BASE / "relaunch-background").unlink(missing_ok=True)
-            # Bring the server back: an update that didn't work must not leave Command with nothing to connect to.
+            # Bring the server back: an update that didn't work must not leave Kestrel with nothing to connect to.
             if not SERVER_PROC and S["setup"].get("ready"):
                 try:
                     start_server({k: v for k, v in cfg().items() if k != "model"})
@@ -779,7 +782,7 @@ def state():
     s["cfg"] = {k: v for k, v in cfg().items() if k not in ("chat_key", "hf_token", "tunnel_token", "gh_token")}
     s["cfg"]["has_gh_token"] = bool(cfg().get("gh_token"))
     b = billing_cfg()
-    if not b.get("site_secret"):  # the Command website's secret for setting plans: made once, shown in Settings
+    if not b.get("site_secret"):  # the Kestrel website's secret for setting plans: made once, shown in Settings
         import secrets as _secrets
         save_billing(site_secret="cws_" + _secrets.token_urlsafe(32))
         b = billing_cfg()
@@ -811,7 +814,7 @@ def shutdown():
 
 # ---------------- HTTP ----------------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Command-Server"
+    server_version = "Kestrel-Server"
 
     def log_message(self, *a):
         pass
@@ -842,7 +845,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.alive()
         if path in ("/", "/index.html"):
             if f"t={TOKEN}" not in query:
-                return self._send(403, "Open Command Server from Command-Server.exe.", "text/plain")
+                return self._send(403, "Open Kestrel Server from Kestrel-Server.exe.", "text/plain")
             html = (ROOT / "webui" / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
             return self._send(200, html, "text/html; charset=utf-8")
         if path == "/icon.png":
@@ -1083,7 +1086,7 @@ def find_browser() -> str | None:
     return None
 
 
-# Command-Server.exe --background (or LAUNCH_NO_WINDOW=1): no window; Command Server keeps running until it's stopped.
+# Kestrel-Server.exe --background (or LAUNCH_NO_WINDOW=1): no window; Kestrel Server keeps running until it's stopped.
 HEADLESS = bool(os.environ.get("LAUNCH_NO_WINDOW")) or any(a in ("--background", "--no-window", "--headless") for a in sys.argv[1:])
 
 
@@ -1123,12 +1126,12 @@ def main(bootstrap_module):
                 refresh_engine()
     bg(watch_engine)
     url = f"http://127.0.0.1:{PORT}/?t={TOKEN}"
-    ui_log(f"Command Server {B.VERSION} started on port {PORT}")
+    ui_log(f"Kestrel Server {B.VERSION} started on port {PORT}")
     open_window(url)
     started = time.time()
-    # Stay alive while the Command Server window is open. The window holds an /api/alive stream, but Edge puts idle windows to
+    # Stay alive while the Kestrel Server window is open. The window holds an /api/alive stream, but Edge puts idle windows to
     # sleep (efficiency mode / sleeping tabs, often after 5 minutes), which can drop that stream while the window is still
-    # there — so a dropped stream alone never closes Command Server. Command Server closes when the window says goodbye (pagehide) and
+    # there — so a dropped stream alone never closes Kestrel Server. Kestrel Server closes when the window says goodbye (pagehide) and
     # doesn't come back, or when the window's browser process has ended.
     reason = ""
     tracked = BROWSER is not None

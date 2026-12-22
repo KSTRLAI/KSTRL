@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import CommandMark from './CommandMark.jsx';
+import KestrelCog from './KestrelCog.jsx';
 import { X, ExternalLink } from 'lucide-react';
 
 const api = window.kstrl;
 
-// Full-page update screen. The Command cog animation plays on the logo's own blue; while the update
+// Full-page update screen. The white Kestrel cog sits on the page itself; while the update
 // downloads and installs, the animation fills the page.
 export default function UpdateScreen({ update, onLater, onTried }) {
   const [restarting, setRestarting] = useState(false);
@@ -22,11 +22,11 @@ export default function UpdateScreen({ update, onLater, onTried }) {
   const restart = () => { setRestarting(true); setTimeout(() => api.update.install(), 900); };
 
   const title = restarting ? 'Restarting…'
-    : update.status === 'downloading' ? 'Updating Command'
-    : update.status === 'ready' ? `Command ${update.version} is ready`
+    : update.status === 'downloading' ? 'Updating Kestrel'
+    : update.status === 'ready' ? `Kestrel ${update.version} is ready`
     : update.status === 'error' ? 'The update didn’t work'
-    : `Command ${update.version} is here`;
-  const sub = restarting ? 'Command opens again in the new version in a moment.'
+    : `Kestrel ${update.version} is here`;
+  const sub = restarting ? 'Kestrel opens again in the new version in a moment.'
     : update.status === 'downloading' ? `Getting version ${update.version}. It restarts by itself when it’s done.`
     : update.status === 'ready' ? 'Restart to finish. Chats in progress will stop; everything else is kept.'
     : update.status === 'error' ? `${update.error || 'Something went wrong.'} You can download it from the releases page instead.`
@@ -37,7 +37,7 @@ export default function UpdateScreen({ update, onLater, onTried }) {
       {!busy && <button className="up-close" title="Later (Esc)" onClick={onLater}><X size={18} /></button>}
       <div className="up-stage">
         <div className="up-logo">
-          <CommandMark size={120} spin={busy} metal />
+          <KestrelCog size={120} spin={busy} />
         </div>
         <h1>{title}</h1>
         <p>{sub}</p>

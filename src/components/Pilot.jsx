@@ -1,5 +1,5 @@
-// Pilot: Command uses your computer with its own cursor. A built-in agent with computer access and its own chat.
-// While it works, Command's windows step aside, a bar at the top says it's in control (Stop, or Ctrl+Alt+Esc), and its
+// Pilot: Kestrel uses your computer with its own cursor. A built-in agent with computer access and its own chat.
+// While it works, Kestrel's windows step aside, a bar at the top says it's in control (Stop, or Ctrl+Alt+Esc), and its
 // glass cursor (PilotCursor) shows where it is about to click.
 import React, { useEffect, useMemo } from 'react';
 import { Hand, Zap, ShieldAlert } from 'lucide-react';

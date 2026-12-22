@@ -1,10 +1,10 @@
-"""Import GGUF models (llama.cpp's format) into Command Server's own model folders.
+"""Import GGUF models (llama.cpp's format) into Kestrel Server's own model folders.
 
 One-time conversion: reads the GGUF (also split -0000N-of-0000M files), rebuilds config.json, tokenizer.json and the
 chat template from its metadata, undoes llama.cpp's layout changes (Q/K rotary permutation for Llama-family models,
-Gemma's +1 norm weights, merged expert tensors), and writes safetensors the Command engine loads:
+Gemma's +1 norm weights, merged expert tensors), and writes safetensors the Kestrel engine loads:
   4-bit-ish types (Q2_K … Q4_K, Q4_0/1, IQ*) → packed 4-bit (bitsandbytes NF4 layout, kept 4-bit on the GPU)
-  5/6/8-bit and float types                   → bf16 (Command Server switches to 8-bit weights itself if VRAM is short)
+  5/6/8-bit and float types                   → bf16 (Kestrel Server switches to 8-bit weights itself if VRAM is short)
 """
 from __future__ import annotations
 
@@ -177,7 +177,7 @@ def decompose(t):
 
 
 def lq_parts(name: str, codes, scale, off, bs: int, bits: int) -> dict:
-    """Command Server's quantized layout: codes (4-bit packed when they fit, else int8), float scale (+offset) per block."""
+    """Kestrel Server's quantized layout: codes (4-bit packed when they fit, else int8), float scale (+offset) per block."""
     c = torch.from_numpy(np.ascontiguousarray(codes))
     shape = list(c.shape)
     lo = int(c.min()) if bits == 4 else 0
@@ -330,7 +330,7 @@ def build_tokenizer(m: Meta):
         tok.decoder = decoders.Sequence([decoders.Replace("▁", " "), decoders.ByteFallback(), decoders.Fuse()]
                                         + ([decoders.Strip(" ", 1, 0)] if prefix else []))
     else:
-        raise RuntimeError(f"This GGUF uses a '{kind}' tokenizer, which Command Server can't rebuild yet.")
+        raise RuntimeError(f"This GGUF uses a '{kind}' tokenizer, which Kestrel Server can't rebuild yet.")
     special = [AddedToken(t, special=True, normalized=False) for t, ty in zip(tokens, types) if ty == 3 and t]
     user = [AddedToken(t, special=False, normalized=False) for t, ty in zip(tokens, types) if ty == 4 and t]
     if special:
@@ -349,7 +349,7 @@ def convert(src: Path, out: Path):
     m = Meta(rs[0])
     garch = m.get("general.architecture", "?")
     if garch not in ARCH:
-        raise RuntimeError(f"This GGUF is a '{garch}' model, which the Command engine can't run yet.")
+        raise RuntimeError(f"This GGUF is a '{garch}' model, which the Kestrel engine can't run yet.")
     tensors = {t.name: t for r in rs for t in r.tensors}
     say(f"Importing {Path(src).name}: {garch}, {len(tensors)} tensors…")
     tok, tc, n_vocab = build_tokenizer(m)

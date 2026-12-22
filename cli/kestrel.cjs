@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Command in the terminal: a coding agent that reads, searches and edits the files in the current folder and
-// runs commands (it asks first). It talks to the same Command server as the app (Launch), with its own key.
+// Kestrel in the terminal: a coding agent that reads, searches and edits the files in the current folder and
+// runs commands (it asks first). It talks to the same Kestrel server as the app (Launch), with its own key.
 //
-//   cmdr                 start a session in this folder
-//   cmdr -p "question"   answer once and exit (no file changes or commands unless --yes)
-//   cmdr --yes           don't ask before edits and commands
-//   cmdr login | logout | --version | --help
+//   kestrel                 start a session in this folder
+//   kestrel -p "question"   answer once and exit (no file changes or commands unless --yes)
+//   kestrel --yes           don't ask before edits and commands
+//   kestrel login | logout | --version | --help
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,7 +18,8 @@ const VERSION = process.env.KESTREL_VERSION || (() => { try { return require('..
 const CFG_DIR = path.join(os.homedir(), '.kestrel');
 const CFG_FILE = path.join(CFG_DIR, 'config.json');
 const POINTER = 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server/server.json';
-const MODELS = [['colossus-2.1', 'Colossus 2.1', 'Fast, everyday coding'], ['colossus-2.2', 'Colossus 2.2', 'Stronger coding and reasoning'], ['colossus-3', 'Colossus 3', 'Deep reasoning · uses 4× usage'], ['colossus-4', 'Colossus 4', 'The flagship · uses 6× usage']];
+const MODELS = [['colossus-4.1', 'Colossus 4.1', 'The flagship · uses 8× usage'], ['colossus-4', 'Colossus 4', 'Hard, multi-step work · uses 6× usage'], ['colossus-3', 'Colossus 3', 'Deep reasoning · uses 4× usage'], ['colossus-2.2', 'Colossus 2.2', 'Fast, everyday coding']];
+const modelName = (id) => (MODELS.find((x) => x[0] === (id === 'colossus-2.1' || id === 'colossus-2.2-uc' ? 'colossus-2.2' : id)) || MODELS[3])[1]; // retired models run as Colossus 2.2
 
 // ---------- colours ----------
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -98,9 +99,9 @@ function sprite(px) {
 function welcome(cfg) {
   const cols = process.stdout.columns || 80;
   line();
-  const box = '✱ Welcome to ' + 'Command';
+  const box = '✱ Welcome to ' + 'Kestrel';
   line('  ' + deep('╭' + '─'.repeat(box.length + 4) + '╮'));
-  line('  ' + deep('│') + '  ' + blue('✱') + ' Welcome to ' + bold('Command') + '  ' + deep('│'));
+  line('  ' + deep('│') + '  ' + blue('✱') + ' Welcome to ' + bold('Kestrel') + '  ' + deep('│'));
   line('  ' + deep('╰' + '─'.repeat(box.length + 4) + '╯'));
   line();
   if (cols >= 76) {
@@ -111,9 +112,9 @@ function welcome(cfg) {
   line();
   const m = sprite(MASCOT);
   const info = [
-    dim(`v${VERSION}`) + '  ' + gray(cfg.account?.email || (cfg.key ? 'API key' : 'no account')) + (cfg.account?.plan ? gray(` · ${cfg.account.plan === 'max' ? 'Command MAX' : 'Free'}`) : ''),
+    dim(`v${VERSION}`) + '  ' + gray(cfg.account?.email || (cfg.key ? 'API key' : 'no account')) + (cfg.account?.plan ? gray(` · ${cfg.account.plan === 'max' ? 'Kestrel MAX' : 'Free'}`) : ''),
     gray(shortPath(process.cwd())),
-    gray(`${(MODELS.find((x) => x[0] === cfg.model) || MODELS[1])[1]} · /help for commands`),
+    gray(`${modelName(cfg.model)} · /help for commands`),
   ];
   const top = Math.max(0, Math.floor((m.length - info.length) / 2));
   for (let i = 0; i < m.length; i++) line('  ' + m[i] + '    ' + (info[i - top] || ''));
@@ -158,7 +159,7 @@ async function serverUrl(cfg) {
   if (await health('http://127.0.0.1:8000/v1', 1500)) return 'http://127.0.0.1:8000/v1'; // a Launch on this computer
   for (const u of await lanLaunch()) if (await health(u)) return u;                       // on the network
   for (const u of cfg.launches || []) if (await health(u, 6000)) return u;                 // Launches met before, from anywhere
-  try { // the shared Command server
+  try { // the shared Kestrel server
     const r = await fetch(POINTER, { signal: AbortSignal.timeout(8000) });
     if (r.ok) { const j = await r.json(); if (/^https:\/\//.test(j.url || '') && await health(base(j.url), 6000)) return base(j.url); }
   } catch {}
@@ -188,7 +189,7 @@ function authHeaders(cfg) {
 // ---------- input helpers ----------
 let rl = null;
 let IN = process.stdin;
-// Command's own runtime on Windows is a windowed app: its stdin may not be the console. Read the console directly then.
+// Kestrel's own runtime on Windows is a windowed app: its stdin may not be the console. Read the console directly then.
 function consoleInput() {
   if (process.stdin.isTTY || process.platform !== 'win32') return process.stdin;
   try {
@@ -328,12 +329,12 @@ function inputBox(status, hint = 'Add a follow-up') {
 // ---------- login ----------
 async function login(cfg) {
   const url = await serverUrl(cfg);
-  line(`Command can be used with your ${bold('Command account')} or with a key for this computer.`); line();
+  line(`Kestrel can be used with your ${bold('Kestrel account')} or with a key for this computer.`); line();
   const pick = await choose('Select login method:', [
-    ['Command account', 'email and password, same as the app'],
+    ['Kestrel account', 'email and password, same as the app'],
     ['Create an account', 'Free plan included'],
     ['No account', 'just use it — no key needed'],
-    ['API key', 'from Command Server, or your own server'],
+    ['API key', 'from Kestrel Server, or your own server'],
   ], 2); // not a terminal (scripts): take a free key
   if (pick < 0) { line(gray('  Cancelled.')); line(); return !!cfg.key; }
   try {
@@ -348,7 +349,7 @@ async function login(cfg) {
       let j;
       if (pick === 2) {
         delete cfg.key; delete cfg.account; saveCfg(cfg);
-        line(green('✓ ') + 'Using Command without an account (Free plan).'); line();
+        line(green('✓ ') + 'Using Kestrel without an account (Free plan).'); line();
         return true;
       } else {
         const name = pick === 1 ? (await ask('Name: ')).trim() : '';
@@ -466,7 +467,7 @@ const toolLabel = (n, a) => ({ list_files: ['List', a.path || '.'], read_file: [
 // ---------- the model ----------
 function systemPrompt(readOnly) {
   return [
-    `You are Command, the AI coding agent of Command, working in a terminal. The user's project is the current folder: ${ROOT} (${os.type()} ${os.release()}). Tool paths are relative to it.`,
+    `You are Kestrel, the AI coding agent of Kestrel, working in a terminal. The user's project is the current folder: ${ROOT} (${os.type()} ${os.release()}). Tool paths are relative to it.`,
     readOnly ? 'Answer the question. You can read and search the project but this run cannot change files or run commands.'
       : 'Use the tools to look at the code before changing it, make focused edits with edit_file, and verify your work (run the build or tests) when practical. The user approves edits and commands.',
     'Write for a terminal: short paragraphs, plain Markdown, code in fenced blocks. Finish with a brief summary of what you did.',
@@ -590,9 +591,9 @@ let lastInt = 0;
 // ---------- main ----------
 async function main() {
   const argv = process.argv.slice(2);
-  if (argv.includes('--version') || argv.includes('-v')) return line(`Command ${VERSION} (CLI)`);
+  if (argv.includes('--version') || argv.includes('-v')) return line(`Kestrel ${VERSION} (CLI)`);
   if (argv.includes('--help') || argv.includes('-h')) {
-    return line(`\n  ${bold('cmdr')}                 start a session in this folder\n  ${bold('cmdr -p "…"')}          answer once and exit\n  ${bold('cmdr --yes')}           don't ask before edits and commands\n  ${bold('cmdr login')} / ${bold('logout')}   manage your key\n`);
+    return line(`\n  ${bold('kestrel')}              start a session in this folder\n  ${bold('kestrel -p "…"')}       answer once and exit\n  ${bold('kestrel --yes')}        don't ask before edits and commands\n  ${bold('kestrel login')} / ${bold('logout')}   manage your key\n`);
   }
   IN = consoleInput();
   makeRl();
@@ -616,7 +617,7 @@ async function main() {
   rl.on('SIGINT', onSigint);
   while (true) {
     const pct = Math.min(99, Math.round((JSON.stringify(messages).length / 3.5 / 32000) * 100));
-    const mname = (MODELS.find((x) => x[0] === cfg.model) || MODELS[1])[1];
+    const mname = modelName(cfg.model);
     const q = (await inputBox([gray(`${mname}${allowAll ? ' · auto-approve' : ''}${pct > 1 ? ` · ${pct}% context` : ''}`), dim('/ for commands · @ for files · ! shell')])).trim();
     if (!q) continue;
     if (q === '/exit' || q === '/quit') break;

@@ -1,6 +1,6 @@
 """Download models from Hugging Face into ~/.launch/models/<owner>--<name>.
 
-Command Server's own downloader (plain HTTPS, no huggingface_hub): it lists the repo's files with the Hub API,
+Kestrel Server's own downloader (plain HTTPS, no huggingface_hub): it lists the repo's files with the Hub API,
 fetches the ones the engine needs with resume and retries, and prints progress lines like
   Downloading 42% · 1.10 / 2.61 GB · model-00001-of-00002.safetensors
 """
@@ -25,7 +25,7 @@ ENDPOINT = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
 META = ["config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json",
         "tokenizer.model", "chat_template.jinja", "chat_template.json", "vocab.json", "merges.txt", "*.safetensors.index.json",
         "pytorch_model.bin.index.json"]
-UA = "Command-Server/1.0"
+UA = "Kestrel-Server/1.0"
 
 
 class HubError(RuntimeError):
@@ -229,9 +229,9 @@ def pull(repo: str, token: str | None = None) -> Path:
     if adapter:
         pass
     elif "config.json" not in [f["name"] for f in want]:
-        raise HubError(f"{repo} has no config.json, so it isn't a Transformers model Command Server can run.")
+        raise HubError(f"{repo} has no config.json, so it isn't a Transformers model Kestrel Server can run.")
     if not any(f["name"].endswith((".safetensors", ".bin")) for f in want):
-        raise HubError(f"{repo} has no model weights Command Server can read (.safetensors or .bin).")
+        raise HubError(f"{repo} has no model weights Kestrel Server can read (.safetensors or .bin).")
     dest = local_dir(repo)
     dest.mkdir(parents=True, exist_ok=True)
     total = sum(f["size"] for f in want) or 1
@@ -260,7 +260,7 @@ def pull(repo: str, token: str | None = None) -> Path:
     cfg = json.loads((dest / "config.json").read_text())
     qm = (cfg.get("quantization_config") or {}).get("quant_method")
     if qm and qm != "bitsandbytes":
-        print(f"Warning: this checkpoint is quantized with {qm}, which the Command engine can't read. Use the full-precision or -bnb-4bit version.", flush=True)
+        print(f"Warning: this checkpoint is quantized with {qm}, which the Kestrel engine can't read. Use the full-precision or -bnb-4bit version.", flush=True)
     return dest
 
 

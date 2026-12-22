@@ -52,7 +52,7 @@ function ServerRow({ s, cat, onToast }) {
           <ol>
             <li>In Google Cloud, create a project and turn on the <b>Gmail API</b>.</li>
             <li>Under <b>Credentials</b>, create an <b>OAuth client ID</b> of type <b>Desktop app</b>, then download its JSON file.</li>
-            <li>Choose that file here. Command saves it and opens Google so you can sign in.</li>
+            <li>Choose that file here. Kestrel saves it and opens Google so you can sign in.</li>
           </ol>
           <div className="row">
             <button className="btn ghost sm" onClick={() => api.shell.openExternal('https://console.cloud.google.com/apis/credentials')}>Open Google Cloud <ExternalLink size={12} /></button>
@@ -130,7 +130,7 @@ function AddServer({ onAdd, onCancel }) {
   return (
     <div className="cz-add">
       <div className="cz-add-h">Add an MCP server</div>
-      <div className="seg sm">{[['http', 'Remote URL'], ['stdio', 'Command']].map(([k, l]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
+      <div className="seg sm">{[['http', 'Remote URL'], ['stdio', 'Kestrel']].map(([k, l]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
       <input className="input" placeholder="Name, e.g. My Tools" value={name} onChange={(e) => setName(e.target.value)} />
       {kind === 'http' ? (
         <>
@@ -155,7 +155,7 @@ function Rules({ settings, onChange, workspace, onProjectRules }) {
   return (
     <div className="cz-section">
       <div className="cz-card">
-        <div className="cz-card-h"><div><div className="t">Rules for Command</div><div className="d">Added to every chat, in every project.</div></div></div>
+        <div className="cz-card-h"><div><div className="t">Rules for Kestrel</div><div className="d">Added to every chat, in every project.</div></div></div>
         <textarea className="input" rows={8} placeholder={'e.g.\n- Use TypeScript and functional React components\n- Prefer pnpm\n- Write tests with Vitest'} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (settings.customInstructions || '') && onChange({ customInstructions: v })} />
       </div>
       <div className="cz-card row">
@@ -243,7 +243,7 @@ export default function Customize({ settings, onChange, workspace, onProjectRule
         {showBanner && (
           <div className="cz-banner">
             <div className="cz-b-icons">{['canva', 'github', 'notion'].map((i) => <PluginIcon key={i} icon={i} size={26} />)}</div>
-            <div style={{ flex: 1 }}><div className="t">Connect Command to your apps</div><div className="d">Plugins let Command work in Canva, GitHub, Notion, Vercel and more.</div></div>
+            <div style={{ flex: 1 }}><div className="t">Connect Kestrel to your apps</div><div className="d">Plugins let Kestrel work in Canva, GitHub, Notion, Vercel and more.</div></div>
             <button className="btn sm" onClick={() => { setTab('plugins'); setMarket(true); }}>See plugins</button>
             <button className="icon-btn" title="Dismiss" onClick={() => onChange({ czBannerDismissed: true })}><X size={15} /></button>
           </div>
@@ -267,8 +267,8 @@ export default function Customize({ settings, onChange, workspace, onProjectRule
 
         {tab === 'plugins' && !market && (plugins.length === 0 ? (
           <div className="cz-empty">
-            <div className="t">Extend Command with Plugins</div>
-            <div className="d">Plugins connect Command to apps like Canva, GitHub, Notion and Vercel, so it can use them while it works.</div>
+            <div className="t">Extend Kestrel with Plugins</div>
+            <div className="d">Plugins connect Kestrel to apps like Canva, GitHub, Notion and Vercel, so it can use them while it works.</div>
             <div className="row"><button className="btn light sm" onClick={() => setMarket(true)}><Plus size={13} /> Add</button><button className="btn sm" onClick={() => api.shell.openExternal(MCP_DOCS)}>Documentation</button></div>
           </div>
         ) : (
@@ -281,7 +281,7 @@ export default function Customize({ settings, onChange, workspace, onProjectRule
             {servers.length === 0 && !adding && (
               <div className="cz-empty">
                 <div className="t">MCP servers</div>
-                <div className="d">Any server that speaks the Model Context Protocol gives Command new tools. Plugins you add show up here too.</div>
+                <div className="d">Any server that speaks the Model Context Protocol gives Kestrel new tools. Plugins you add show up here too.</div>
                 <div className="row"><button className="btn light sm" onClick={() => setAdding(true)}><Plus size={13} /> Add server</button><button className="btn sm" onClick={() => api.shell.openExternal(MCP_DOCS)}>Documentation</button></div>
               </div>
             )}

@@ -1,4 +1,4 @@
-"""The Command Server window: models, API server, chat, API keys and accounts. Plain Tk — function first, looks later."""
+"""The Kestrel Server window: models, API server, chat, API keys and accounts. Plain Tk — function first, looks later."""
 from __future__ import annotations
 
 import json
@@ -108,7 +108,7 @@ class App:
         self.cfg_path = b.BASE / "gui.json"
 
         self.root = r = tk.Tk()
-        r.title(f"Command Server {b.VERSION}")
+        r.title(f"Kestrel Server {b.VERSION}")
         r.geometry("980x660")
         r.minsize(760, 480)
         apply_theme(r)
@@ -124,7 +124,7 @@ class App:
         except tk.TclError:
             pass
         ttk.Label(top, text="LAUNCH", style="Brand.TLabel").pack(side="left")
-        ttk.Label(top, text="   Command engine", style="Sub.TLabel").pack(side="left", pady=(4, 0))
+        ttk.Label(top, text="   Kestrel engine", style="Sub.TLabel").pack(side="left", pady=(4, 0))
         self.status = tk.StringVar(value="Starting…")
         ttk.Label(top, textvariable=self.status, style="Sub.TLabel").pack(side="right")
 
@@ -175,7 +175,7 @@ class App:
                 fn(*a)
             except Exception as e:  # noqa: BLE001
                 self.ui(self.log, f"Error: {e}")
-                self.ui(messagebox.showerror, "Command Server", str(e))
+                self.ui(messagebox.showerror, "Kestrel Server", str(e))
         threading.Thread(target=run, daemon=True).start()
 
     def cfg(self) -> dict:
@@ -238,7 +238,7 @@ class App:
         row.pack(fill="x", pady=6)
         ttk.Button(row, text="Check for updates", command=lambda: self.bg(self.check_update, True)).pack(side="left", padx=(0, 6))
         ttk.Button(row, text="Reinstall runtime", command=self.reinstall).pack(side="left")
-        ttk.Button(row, text="Open Command Server folder", command=lambda: self.open_path(self.b.BASE)).pack(side="left", padx=6)
+        ttk.Button(row, text="Open Kestrel Server folder", command=lambda: self.open_path(self.b.BASE)).pack(side="left", padx=6)
         ttk.Button(row, text="Open models folder", command=lambda: self.open_path(Path.home() / ".launch" / "models")).pack(side="left")
         box, self.setup_log = self.text_box(f, 20)
         box.pack(fill="both", expand=True)
@@ -252,19 +252,19 @@ class App:
             rel = updater.latest()
         except Exception as e:  # noqa: BLE001
             if manual:
-                self.ui(messagebox.showerror, "Command Server", f"Couldn't check for updates: {e}")
+                self.ui(messagebox.showerror, "Kestrel Server", f"Couldn't check for updates: {e}")
             return
         if not rel or not updater.newer(rel["version"], self.b.VERSION):
             if manual:
-                self.ui(messagebox.showinfo, "Command Server", f"You're on the latest version ({self.b.VERSION}).")
+                self.ui(messagebox.showinfo, "Kestrel Server", f"You're on the latest version ({self.b.VERSION}).")
             return
         self.ui(self.prompt_update, rel)
 
     def prompt_update(self, rel):
         import updater
         if not messagebox.askyesno("Update available",
-                                   f"Command Server {rel['version']} is available — you have {self.b.VERSION}.\n\n"
-                                   + ("Update now? Command Server downloads it and restarts by itself." if updater.can_self_update()
+                                   f"Kestrel Server {rel['version']} is available — you have {self.b.VERSION}.\n\n"
+                                   + ("Update now? Kestrel Server downloads it and restarts by itself." if updater.can_self_update()
                                       else "Open the download page?"), parent=self.root):
             return
         if not updater.can_self_update():
@@ -272,7 +272,7 @@ class App:
             webbrowser.open(rel["page"])
             return
         if self.server:
-            if not messagebox.askyesno("Command Server", "The server is running. Stop it and update?"):
+            if not messagebox.askyesno("Kestrel Server", "The server is running. Stop it and update?"):
                 return
             self._stopping = True
             self.server.terminate()
@@ -280,13 +280,13 @@ class App:
         def run():
             exe = Path(sys.executable)
             new = exe.with_name(exe.stem + ".new.exe")
-            self.ui(self.status.set, f"Downloading Command Server {rel['version']}…")
+            self.ui(self.status.set, f"Downloading Kestrel Server {rel['version']}…")
             try:
-                updater.download(rel["url"], new, lambda pct: self.ui(self.status.set, f"Downloading Command Server {rel['version']}… {pct}%"))
+                updater.download(rel["url"], new, lambda pct: self.ui(self.status.set, f"Downloading Kestrel Server {rel['version']}… {pct}%"))
                 self.ui(self.status.set, "Restarting into the new version…")
                 updater.apply(new)
             except Exception as e:  # noqa: BLE001
-                self.ui(messagebox.showerror, "Command Server", f"The update didn't work: {e}\n\nYou can download it from {rel['page']}")
+                self.ui(messagebox.showerror, "Kestrel Server", f"The update didn't work: {e}\n\nYou can download it from {rel['page']}")
                 self.ui(self.status.set, "Update failed")
                 return
             self.ui(self.root.destroy)
@@ -294,9 +294,9 @@ class App:
 
     def reinstall(self):
         if self.server:
-            messagebox.showinfo("Command Server", "Stop the server first.")
+            messagebox.showinfo("Kestrel Server", "Stop the server first.")
             return
-        if messagebox.askyesno("Command Server", "Download and reinstall Python and PyTorch?"):
+        if messagebox.askyesno("Kestrel Server", "Download and reinstall Python and PyTorch?"):
             self.ready = False
             self.nb.select(self.tab_setup)
             self.bg(lambda: (self.b.setup(force=True), self.do_setup()))
@@ -312,7 +312,7 @@ class App:
 
     def need_ready(self) -> bool:
         if not self.ready:
-            messagebox.showinfo("Command Server", "Command Server is still setting up — see the Setup / log tab.")
+            messagebox.showinfo("Kestrel Server", "Kestrel Server is still setting up — see the Setup / log tab.")
         return self.ready
 
     # ---------- models ----------
@@ -364,7 +364,7 @@ class App:
     def download(self):
         repo = self.repo.get().strip()
         if not repo or "/" not in repo:
-            messagebox.showinfo("Command Server", "Type a Hugging Face repo id like owner/name.")
+            messagebox.showinfo("Kestrel Server", "Type a Hugging Face repo id like owner/name.")
             return
         if not self.need_ready() or self.busy_download:
             return
@@ -398,9 +398,9 @@ class App:
         if not sel or not self.need_ready():
             return
         if self.server and self.model_var.get() == sel[0]:
-            messagebox.showinfo("Command Server", "Stop the server before deleting the model it's using.")
+            messagebox.showinfo("Kestrel Server", "Stop the server before deleting the model it's using.")
             return
-        if messagebox.askyesno("Command Server", f"Delete {sel[0]} from this PC?"):
+        if messagebox.askyesno("Kestrel Server", f"Delete {sel[0]} from this PC?"):
             self.bg(lambda: (self.b.stream(self.b.launch_cmd("rm", sel[0]), lambda t, p: self.ui(self.log, t), env=self.b.child_env()), self.refresh_models()))
 
     # ---------- server ----------
@@ -456,13 +456,13 @@ class App:
             return
         model = self.model_var.get().strip()
         if not model:
-            messagebox.showinfo("Command Server", "Download a model first (Models tab), then pick it here.")
+            messagebox.showinfo("Kestrel Server", "Download a model first (Models tab), then pick it here.")
             return
         try:
             port = int(self.port_var.get())
             ctx = int(self.ctx_var.get())
         except ValueError:
-            messagebox.showerror("Command Server", "Port and context must be numbers.")
+            messagebox.showerror("Kestrel Server", "Port and context must be numbers.")
             return
         host = "0.0.0.0" if self.public_var.get() else "127.0.0.1"
         self.save_cfg(model=model, port=port, ctx=ctx, public=self.public_var.get(), auth=self.auth_var.get())
@@ -477,7 +477,7 @@ class App:
 
         def line(t, prog):
             self.ui(self.append, self.server_log, t + "\n")
-            if "Command Server API on" in t:
+            if "Kestrel Server API on" in t:
                 self.server_url = f"http://127.0.0.1:{port}/v1"
                 self.ui(self.srv_state.set, f"Running · {self.server_url}" + (" (also on your network)" if host == "0.0.0.0" else ""))
                 self.ui(self.status.set, f"Server running: {model}")
@@ -529,7 +529,7 @@ class App:
         if k and not fresh:
             return k
         out = []
-        self.b.stream(self.b.launch_cmd("keys", "create", "--plan", "max", "--name", "Command Server app"), lambda t, p: out.append(t), env=self.b.child_env())
+        self.b.stream(self.b.launch_cmd("keys", "create", "--plan", "max", "--name", "Kestrel Server app"), lambda t, p: out.append(t), env=self.b.child_env())
         k = next((t.strip() for t in out if t.strip().startswith(("sk-kestrel-", "sk-launch-"))), None)
         if k:
             self.save_cfg(chat_key=k)
@@ -540,14 +540,14 @@ class App:
         if not text or self.send_btn["state"] == "disabled":
             return
         if not self.server_url:
-            messagebox.showinfo("Command Server", "Start the server first (Server tab) — wait until it says Running.")
+            messagebox.showinfo("Kestrel Server", "Start the server first (Server tab) — wait until it says Running.")
             return
         self.chat_in.delete("1.0", "end")
         self.chat_msgs.append({"role": "user", "content": text})
         self.chat_box.configure(state="normal")
         self.chat_box.insert("end", ("\n\n" if self.chat_box.index("end-1c") != "1.0" else "") + "You\n", "you")
         self.chat_box.insert("end", text + "\n\n")
-        self.chat_box.insert("end", "Command Server\n", "ai")
+        self.chat_box.insert("end", "Kestrel Server\n", "ai")
         self.chat_box.see("end")
         self.chat_box.configure(state="disabled")
         self.send_btn.configure(state="disabled")
@@ -600,7 +600,7 @@ class App:
     # ---------- keys ----------
     def build_keys(self, nb):
         f = ttk.Frame(nb, padding=10)
-        ttk.Label(f, text="API keys. KSTRL installs get one automatically; make one here for other apps. Command Server only stores a hash of each key.", style="Muted.TLabel").pack(anchor="w")
+        ttk.Label(f, text="API keys. KSTRL installs get one automatically; make one here for other apps. Kestrel Server only stores a hash of each key.", style="Muted.TLabel").pack(anchor="w")
         self.keys_tv = tv = ttk.Treeview(f, columns=("plan", "state", "used", "who"), height=14)
         for col, name, w in (("#0", "Key", 170), ("plan", "Plan", 60), ("state", "State", 80), ("used", "Credits today", 110), ("who", "Who", 360)):
             tv.heading(col, text=name)
@@ -644,7 +644,7 @@ class App:
     def show_key(self, key):
         w = tk.Toplevel(self.root, bg=PANEL)
         w.title("Your new API key")
-        ttk.Label(w, text="Copy it now — Command Server won't show it again.", padding=10).pack()
+        ttk.Label(w, text="Copy it now — Kestrel Server won't show it again.", padding=10).pack()
         v = tk.StringVar(value=key)
         e = ttk.Entry(w, textvariable=v, width=64)
         e.pack(padx=10)
@@ -659,7 +659,7 @@ class App:
         sel = self.keys_tv.selection()
         if not sel or not self.need_ready():
             return
-        if action == "revoke" and not messagebox.askyesno("Command Server", f"Revoke {sel[0]}…? Apps using it stop working."):
+        if action == "revoke" and not messagebox.askyesno("Kestrel Server", f"Revoke {sel[0]}…? Apps using it stop working."):
             return
         args = ["keys", action, sel[0]] + ([value] if value else [])
         self.bg(lambda: (self.b.stream(self.b.launch_cmd(*args), lambda t, p: self.ui(self.log, t), env=self.b.child_env()), self.refresh_keys()))
@@ -695,14 +695,14 @@ class App:
         sel = self.users_tv.selection()
         if not sel or not self.need_ready():
             return
-        if action == "ban" and not messagebox.askyesno("Command Server", f"Block {sel[0]}? They won't be able to log in or chat."):
+        if action == "ban" and not messagebox.askyesno("Kestrel Server", f"Block {sel[0]}? They won't be able to log in or chat."):
             return
         args = ["users", action, sel[0]] + ([value] if value else [])
         self.bg(lambda: (self.b.stream(self.b.launch_cmd(*args), lambda t, p: self.ui(self.log, t), env=self.b.child_env()), self.refresh_users()))
 
     # ---------- exit ----------
     def close(self):
-        if self.server and not messagebox.askyesno("Command Server", "The server is running. Stop it and quit?"):
+        if self.server and not messagebox.askyesno("Kestrel Server", "The server is running. Stop it and quit?"):
             return
         if self.server:
             self._stopping = True

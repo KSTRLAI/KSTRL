@@ -1,4 +1,4 @@
-// Fake Command server for cli/test/test_commands.py: register, then read → edit → answer.
+// Fake Kestrel server for cli/test/test_commands.py: register, then read → edit → answer.
 const http = require('http');
 let n = 0;
 http.createServer((req, res) => { let b = ''; req.on('data', (d) => b += d); req.on('end', () => {

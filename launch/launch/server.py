@@ -1,4 +1,4 @@
-"""Command Server API server: OpenAI-compatible chat completions + Command account endpoints."""
+"""Kestrel Server API server: OpenAI-compatible chat completions + Kestrel account endpoints."""
 from __future__ import annotations
 
 import asyncio
@@ -16,11 +16,11 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from .chat import ChatFormat, ToolStream
 from .engine import SampleParams
 from .manager import COLOSSUS, Manager, read_map
-from .store import HOME, MODEL_WEIGHT, Store, credits, next_reset_ms
+from .store import HOME, MODEL_WEIGHT, Store, credits, current_model, next_reset_ms
 
 def public_address() -> dict:
-    """This Command Server's internet address (its Cloudflare tunnel), from the server.json the Command Server app keeps.
-    Command remembers it, so a laptop that met this Command Server at home still finds it from anywhere."""
+    """This Kestrel Server's internet address (its Cloudflare tunnel), from the server.json the Kestrel Server app keeps.
+    Kestrel remembers it, so a laptop that met this Kestrel Server at home still finds it from anywhere."""
     import os
     base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "Launch"
     try:
@@ -32,7 +32,7 @@ def public_address() -> dict:
 
 
 UUID_RE = __import__("re").compile(r"^[0-9a-fA-F-]{32,36}$")
-BILLING = HOME / "billing.json"  # written by the Command Server window: open access, Stripe key, usage packs
+BILLING = HOME / "billing.json"  # written by the Kestrel Server window: open access, Stripe key, usage packs
 
 
 def billing() -> dict:
@@ -65,11 +65,11 @@ def stripe(method: str, path: str, secret: str, form: dict | None = None) -> dic
 def request_route(api_key: bool, headers, body: dict) -> dict:
     """Which model a chat request asks for and how it's billed.
 
-    Command names the Colossus model and the mode in X-KSTRL-Model / X-KSTRL-Mode. API keys are for other apps:
+    Kestrel names the Colossus model and the mode in X-KSTRL-Model / X-KSTRL-Mode. API keys are for other apps:
     they're billed by the Colossus model named in the body at the full rate, and those headers are ignored, so a
     client can't name a cheaper model or mode in a header than the one it runs."""
-    asked = body.get("model") if isinstance(body.get("model"), str) else None
-    hdr_model = None if api_key else headers.get("x-kstrl-model")
+    asked = current_model(body.get("model")) if isinstance(body.get("model"), str) else None
+    hdr_model = None if api_key else current_model(headers.get("x-kstrl-model"))
     colossus = hdr_model if hdr_model in MODEL_WEIGHT else asked if asked in MODEL_WEIGHT else None
     return {"asked": asked, "hdr_model": hdr_model, "colossus": colossus, "mode": None if api_key else headers.get("x-kstrl-mode")}
 
@@ -79,7 +79,7 @@ def err(status: int, code: str, message: str) -> JSONResponse:
 
 
 def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: str | None = None) -> FastAPI:
-    app = FastAPI(title="Command Server", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Kestrel Server", docs_url=None, redoc_url=None)
     crash_log = HOME / "crash.log"
 
     def client_ip(req: Request) -> str:
@@ -99,7 +99,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             if not row:
                 return None, err(401, "invalid_key", "This API key was revoked or doesn't exist.")
             return row, None
-        # Command without a key: it's identified by its install id and gets the Free plan.
+        # Kestrel without a key: it's identified by its install id and gets the Free plan.
         install = req.headers.get("x-kestrel-install", "")
         if allow_install and UUID_RE.match(install) and billing()["open_access"]:
             ip = client_ip(req)
@@ -110,12 +110,12 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         return None, err(401, "invalid_key", "Invalid API key")
 
     def require_account(req: Request):
-        """The signed-in Command account behind an app key (not an install, not an API key)."""
+        """The signed-in Kestrel account behind an app key (not an install, not an API key)."""
         row, e = require_key(req, allow_install=False)
         if e:
             return None, e
         if row is None or not row.get("user_id") or row.get("kind") == "api":
-            return None, err(403, "account_required", "Log in to a Command account to use the API.")
+            return None, err(403, "account_required", "Log in to a Kestrel account to use the API.")
         return row, None
 
     def credit_paid(user_id: int | None = None, session: str | None = None):
@@ -147,7 +147,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         mapped = [k for k in COLOSSUS if read_map().get(k) in ids]
         return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "launch", "created": now, "context_length": manager.ctx} for i in ids + mapped]}
 
-    # ---- the Command Server window controls loading (localhost + a per-run admin token only) ----
+    # ---- the Kestrel Server window controls loading (localhost + a per-run admin token only) ----
     def admin_ok(req: Request) -> bool:
         return bool(admin_token) and client_ip(req) in ("127.0.0.1", "::1") and req.headers.get("x-launch-admin") == admin_token
 
@@ -178,7 +178,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         await asyncio.to_thread(manager.unload)
         return manager.status()
 
-    # ---- Command: automatic keys ----
+    # ---- Kestrel: automatic keys ----
     @app.post("/v1/kstrl/register")
     async def register(req: Request):
         try:
@@ -199,7 +199,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         key = store.create(plan="free", install_id=install, ip=ip)
         return {"key": key, "plan": "free"}
 
-    # ---- Command: sign up / log in from the app's own screen ----
+    # ---- Kestrel: sign up / log in from the app's own screen ----
     EMAIL_RE = __import__("re").compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
     attempts: dict[str, list[float]] = {}
 
@@ -282,7 +282,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             out["key"] = store.account_key(row["user_id"], client_ip(req))
         return out
 
-    # Command sets the account's username here.
+    # Kestrel sets the account's username here.
     @app.post("/v1/kstrl/account")
     async def account_update(req: Request):
         row, e = require_key(req)
@@ -302,7 +302,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             store.db.commit()
         return {"ok": True, "name": name}
 
-    # ---- the Command website: it sells MAX, so it may set an account's plan (with the site secret from the window) ----
+    # ---- the Kestrel website: it sells MAX, so it may set an account's plan (with the site secret from the window) ----
     @app.post("/v1/kstrl/site/plan")
     async def site_plan(req: Request):
         secret = billing()["site_secret"]
@@ -391,7 +391,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
                 "line_items[0][quantity]": str(packs),
                 "line_items[0][price_data][currency]": b["currency"],
                 "line_items[0][price_data][unit_amount]": str(b["pack_cents"]),
-                "line_items[0][price_data][product_data][name]": f"Command API usage ({int(b['pack_credits']):,} credits)",
+                "line_items[0][price_data][product_data][name]": f"Kestrel API usage ({int(b['pack_credits']):,} credits)",
             })
         except Exception as ex:  # noqa: BLE001
             return err(502, "stripe_error", f"Couldn't start the payment: {ex}")
@@ -407,8 +407,8 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             r = store.db.execute("SELECT paid FROM purchases WHERE session=?", (sid,)).fetchone()
             ok = bool(r and r["paid"])
         title = "Payment received" if ok else "Payment not finished" if req.query_params.get("cancelled") else "Checking your payment…"
-        note = "Your API usage is ready. Go back to Command." if ok else "Nothing was charged. You can try again from Command." if req.query_params.get("cancelled") else "It can take a moment — reopen Settings → API in Command."
-        return Response(f"<!doctype html><meta charset=utf-8><title>Command</title><body style='font-family:system-ui;background:#141414;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{title}</h2><p style='color:#999'>{note}</p></div>",
+        note = "Your API usage is ready. Go back to Kestrel." if ok else "Nothing was charged. You can try again from Kestrel." if req.query_params.get("cancelled") else "It can take a moment — reopen Settings → API in Kestrel."
+        return Response(f"<!doctype html><meta charset=utf-8><title>Kestrel</title><body style='font-family:system-ui;background:#141414;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{title}</h2><p style='color:#999'>{note}</p></div>",
                         media_type="text/html")
 
     crash_count: dict[str, list[float]] = {}
@@ -438,10 +438,10 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return e
         if row is not None and row.get("standby"):
             return err(403, "plan_key_changed", f"This account is on the {'MAX' if row['plan'] == 'max' else 'Free'} plan now, so this key is "
-                       "paused. Command switches to the right key by itself — send your message again.")
+                       "paused. Kestrel switches to the right key by itself — send your message again.")
         if row is not None and row.get("kind") == "api":
             if store.api_credits(row["user_id"]) <= 0:
-                return err(402, "no_credits", "This account's API balance is used up. Buy more usage in Command → Settings → API.")
+                return err(402, "no_credits", "This account's API balance is used up. Buy more usage in Kestrel → Settings → API.")
         elif row is not None and store.used(row["usage_id"]) >= store.limit(row):
             return err(429, "usage_limit", "Daily usage limit reached")
         try:
@@ -451,7 +451,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
         route = request_route(row is not None and row.get("kind") == "api", req.headers, body)
         mid = manager.resolve(route["asked"], route["hdr_model"])
         if not mid:
-            return err(503, "no_model", "No model is downloaded on this Command Server yet. Open Command Server and download one.")
+            return err(503, "no_model", "No model is downloaded on this Kestrel Server yet. Open Kestrel Server and download one.")
         try:
             engine = await asyncio.to_thread(manager.get, mid)
         except Exception as ex:  # noqa: BLE001
@@ -469,7 +469,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             return err(400, "template_error", f"Could not format the conversation: {ex}")
         ids = engine.encode(prompt)
         if len(ids) >= engine.model.max_ctx:
-            return err(400, "context_length_exceeded", f"The conversation is {len(ids)} tokens but the model is loaded with a {engine.model.max_ctx}-token context. Start a new chat, or raise Context on Command Server's Server page (Save & restart).")
+            return err(400, "context_length_exceeded", f"The conversation is {len(ids)} tokens but the model is loaded with a {engine.model.max_ctx}-token context. Start a new chat, or raise Context on Kestrel Server's Server page (Save & restart).")
         stop = body.get("stop") or []
         params = SampleParams(
             max_tokens=int(body.get("max_tokens") or body.get("max_completion_tokens") or 4096),

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Command Server</title>
+<title>Kestrel Server</title>
 <link rel="icon" href="/icon.png">
 <style>
 :root {
@@ -217,7 +217,7 @@ th { font-size: 12.5px; padding: 12px 16px; } td { padding: 14px 16px; font-size
 .modal h3 { font-size: 17px; } .pop button { height: 32px; font-size: 13px; }
 @media (max-width: 1100px) { .side { width: 240px; } .tb-left { width: 228px; } }
 
-/* Command's grainy blue for the key buttons (matches the Command app) */
+/* Kestrel's grainy blue for the key buttons (matches the Kestrel app) */
 :root { --grad: linear-gradient(160deg, #3868f0 0%, #1b4bd2 52%, #0c37a3 100%);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .grad { color: #fff !important; border: 1px solid rgba(150,178,255,.34) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.24), inset 0 -1px 0 rgba(0,10,60,.35), 0 8px 22px -10px rgba(40,92,255,.85) !important; }
@@ -226,7 +226,7 @@ th { font-size: 12.5px; padding: 12px 16px; } td { padding: 14px 16px; font-size
 .grad:hover { filter: brightness(1.12); }
 .bar > div { background: linear-gradient(90deg, #2f5fe8, #9db4ff); }
 
-/* ===== Command look: flat grays, grainy blue key buttons, no glass ===== */
+/* ===== Kestrel look: flat grays, grainy blue key buttons, no glass ===== */
 :root { --bg: #141414; --side: #181818; --line: #262626; --border: #2f2f2f; --text: #e8e8e8; --text-2: #a6a6a6; --text-3: #787878; --blue: #1d50d4;
   --grain-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncG type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncB type='linear' slope='2' intercept='-.5'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 *, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
@@ -271,7 +271,7 @@ th { background: transparent; color: #8c8c8c; border-color: #242424; } td { bord
 ::-webkit-scrollbar-thumb { background: #2c2c2c; background-clip: padding-box; border: 2px solid transparent; }
 .brand span { letter-spacing: 0 !important; font-weight: 650; font-size: 14.5px !important; }
 
-/* ===== Command look (0.11.1): one quiet surface, the page in a raised rounded panel, white primary buttons, no blue ===== */
+/* ===== Kestrel look (0.11.1): one quiet surface, the page in a raised rounded panel, white primary buttons, no blue ===== */
 :root { --bg: #0e0e0f; --side: #0e0e0f; --panel: #171718; --raise: #1f1f21; --line: rgba(255,255,255,.065); --line-2: rgba(255,255,255,.11); --border: rgba(255,255,255,.11);
   --text: #ececec; --text-2: #9a9a9f; --text-3: #6e6e73; --blue: #f2f2f3; --grad: #f2f2f3; }
 body { background: var(--bg); }
@@ -381,7 +381,7 @@ const draft = {}, qsel = {};
 async function api(path, body) {
   let r;
   try { r = await fetch('/api/' + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Launch-Token': TOKEN, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); }
-  catch { throw new Error('Command Server isn’t running any more — close this window and open Command Server again.'); }
+  catch { throw new Error('Kestrel Server isn’t running any more — close this window and open Kestrel Server again.'); }
   const j = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
   if (!r.ok) throw new Error(j?.error || `Error ${r.status}`);
   return j;
@@ -419,8 +419,8 @@ function gsSteps() {
   const ms = Array.isArray(lists.models) ? lists.models : [], ks = Array.isArray(lists.keys) ? lists.keys : [];
   return [
     { t: 'Download a model', done: ms.length > 0, cta: 'Download a model', icon: 'down', run: () => go('discover') },
-    { t: 'Create an API key', done: ks.some((k) => !k.install && !k.account && !['Command Server app', 'Launch app'].includes(k.name)), cta: 'Create API key', icon: 'keys', run: () => { keyForm = true; go('keys'); } },
-    { t: 'Connect Command', done: ks.some((k) => k.install || k.account), cta: 'Connect Command', icon: 'server', run: () => go('server') },
+    { t: 'Create an API key', done: ks.some((k) => !k.install && !k.account && !['Kestrel Server app', 'Launch app'].includes(k.name)), cta: 'Create API key', icon: 'keys', run: () => { keyForm = true; go('keys'); } },
+    { t: 'Connect Kestrel', done: ks.some((k) => k.install || k.account), cta: 'Connect Kestrel', icon: 'server', run: () => go('server') },
   ];
 }
 function renderSide() {
@@ -429,21 +429,21 @@ function renderSide() {
   const steps = gsSteps(), done = steps.filter((s) => s.done).length, next = steps.find((s) => !s.done);
   const ring = `<svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="2"/><circle cx="10" cy="10" r="8" fill="none" stroke="#e5e5e5" stroke-width="2" stroke-dasharray="${(done / 3) * 50.3} 50.3" transform="rotate(-90 10 10)" stroke-linecap="round"/></svg>`;
   $('#side').innerHTML = `
-    <div class="side-brand"><img src="/mark.png" alt=""><span>Command Server</span></div>
+    <div class="side-brand"><img src="/mark.png" alt=""><span>Kestrel Server</span></div>
     <nav class="nav">${NAV.map(([id, label, ic]) => `<button class="${page === id ? 'on' : ''}" data-go="${id}"${id === 'chat' ? ' data-act="newchat"' : ''}>${icon(ic)}${label}${id === 'models' && ms.length ? `<span class="badge">${ms.length}</span>` : ''}</button>`).join('')}</nav>
-    <div class="sec-h">Model map <span title="Which local model answers each Colossus model in Command">${icon('map', 'sm')}</span></div>
+    <div class="sec-h">Model map <span title="Which local model answers each Colossus model in Kestrel">${icon('map', 'sm')}</span></div>
     <div class="map">${slots.map((s) => `<button class="${m[s.id] ? 'on' : ''}" data-map="${s.id}" title="${m[s.id] ? esc(m[s.id]) : 'Not mapped — uses whatever model is loaded'}"><span class="dot"></span><span class="nm">${esc(s.name)}${m[s.id] ? `<span class="to">${esc(m[s.id])}</span>` : ''}</span><span class="w">${esc(s.weight)}</span></button>`).join('')}</div>
     ${next ? `<div class="gs"><div class="gs-h">Getting Started <span class="n">${done}/3 ${ring}</span></div>
       ${steps.map((s) => `<div class="gs-step ${s.done ? 'done' : ''}"><span class="c"></span>${s.t}</div>`).join('')}
       <button class="btn grad cta" data-act="gs">${icon(next.icon, 'sm')} ${next.cta}</button></div>` : '<div style="height:18px"></div>'}
-    <div class="side-foot"><img class="avatar" src="/mark.png" alt=""><div class="nm">Command Server</div><button class="ib" data-go="settings" title="Settings">${icon('settings')}</button></div>`;
+    <div class="side-foot"><img class="avatar" src="/mark.png" alt=""><div class="nm">Kestrel Server</div><button class="ib" data-go="settings" title="Settings">${icon('settings')}</button></div>`;
 }
 
 // ---------- pages ----------
 function pageModels() {
   const ms = lists.models, d = S.download;
   return `<div class="inner">
-    <div class="head"><div><h1>Models</h1><p>Models downloaded to this PC. Load one to keep it ready, or let Command Server load it on the first request. <b>Add from file</b> takes a .gguf file or a model folder.</p></div>
+    <div class="head"><div><h1>Models</h1><p>Models downloaded to this PC. Load one to keep it ready, or let Kestrel Server load it on the first request. <b>Add from file</b> takes a .gguf file or a model folder.</p></div>
       <div class="acts"><button class="btn big" data-act="addfolder">${icon('file')} Add from file</button><button class="btn big grad" data-go="discover">${icon('down')} Download models</button></div></div>
     ${d.busy || d.error ? dlCard() : ''}
     <div class="sub-h">Installed <button class="btn ghost sm" data-act="reload-models" title="Refresh">${icon('refresh', 'sm')}</button></div>
@@ -466,13 +466,13 @@ function pageDiscover() {
   const d = S.download, res = disc.res;
   const have = new Set((Array.isArray(lists.models) ? lists.models : []).map((m) => m.id));
   const rowFor = (id, note, info = {}) => `<div class="row"><div class="txt"><div class="t mono" style="font-size:14.5px">${esc(id)}</div><div class="d">${note}</div></div>
-    ${have.has(id) || have.has(id.replace(':', '-')) ? '<span class="pill ok">Downloaded</span>' : info.gguf ? `<select class="input qsel" data-for="${esc(id)}">${['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'Q4_0', 'Q3_K_M'].map((q) => `<option ${qsel[id] === q ? 'selected' : ''}>${q}</option>`).join('')}</select><button class="btn sm" data-act="pull-gguf" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>` : info.supported === false ? `<span class="pill bad" title="Quantized with a format the Command engine can't read (GGUF, AWQ, GPTQ, FP8, MLX)">Format not supported</span> <button class="btn ghost sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>Try anyway</button>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
+    ${have.has(id) || have.has(id.replace(':', '-')) ? '<span class="pill ok">Downloaded</span>' : info.gguf ? `<select class="input qsel" data-for="${esc(id)}">${['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'Q4_0', 'Q3_K_M'].map((q) => `<option ${qsel[id] === q ? 'selected' : ''}>${q}</option>`).join('')}</select><button class="btn sm" data-act="pull-gguf" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>` : info.supported === false ? `<span class="pill bad" title="Quantized with a format the Kestrel engine can't read (GGUF, AWQ, GPTQ, FP8, MLX)">Format not supported</span> <button class="btn ghost sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>Try anyway</button>` : `<button class="btn sm" data-act="pull" data-id="${esc(id)}" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button>`}</div>`;
   return `<div class="inner">
-    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Command engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. Full-precision, GGUF (pick the quality: Q4_K_M is smallest-good, Q8_0 is near-original) and bitsandbytes 4/8-bit models work; AWQ/GPTQ don't. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
-    ${d.busy || d.error || d.done ? (d.done && !d.busy && !d.error ? `<div class="card"><div class="row"><div class="txt"><div class="t ok">Downloaded ${esc(d.done)}</div><div class="d">It's on the Models page. Map it to a Colossus model in the sidebar to use it from Command.</div></div><button class="btn sm" data-go="models">Open Models</button></div></div>` : dlCard()) : ''}
+    <div class="head"><div><h1>Discover</h1><p>Search Hugging Face for text models the Kestrel engine can run: Llama, Mistral, Qwen, Gemma, Phi, Granite, OLMo, StarCoder2, SmolLM and more. Full-precision, GGUF (pick the quality: Q4_K_M is smallest-good, Q8_0 is near-original) and bitsandbytes 4/8-bit models work; AWQ/GPTQ don't. Models too big for your GPU at full size load with 8-bit weights automatically (a 16 GB card runs 7–8B models).</p></div></div>
+    ${d.busy || d.error || d.done ? (d.done && !d.busy && !d.error ? `<div class="card"><div class="row"><div class="txt"><div class="t ok">Downloaded ${esc(d.done)}</div><div class="d">It's on the Models page. Map it to a Colossus model in the sidebar to use it from Kestrel.</div></div><button class="btn sm" data-go="models">Open Models</button></div></div>` : dlCard()) : ''}
     <div class="search"><input class="input" id="q" placeholder="Search models, e.g. qwen coder, gemma, phi" value="${esc(disc.q)}"><button class="btn light" data-act="search">${disc.busy ? icon('loader', 'spin sm') : icon('search', 'sm')} Search</button></div>
     <div class="card"><div class="row"><div class="txt"><div class="t">Repo id or link</div><div class="d">Paste any Hugging Face model, like owner/name — for a GGUF repo add the quality, like owner/name-GGUF:Q4_K_M.</div></div><input class="input w-md mono" id="repo" placeholder="owner/name"><button class="btn sm" data-act="pull-typed" ${d.busy ? 'disabled' : ''}>${icon('down', 'sm')} Download</button></div>
-      <div class="row"><div class="txt"><div class="t">Hugging Face token <span class="muted" style="font-size:12.5px">optional</span></div><div class="d">Only for gated models (Llama, Gemma from google/…). Accept the license on the model's page first. Command Server remembers it.</div></div><input class="input w-md" id="hftoken" type="password" placeholder="${S.cfg.has_hf_token ? 'Saved — paste to replace' : 'hf_…'}" value="${esc($('#hftoken')?.value || '')}">${S.cfg.has_hf_token ? '<button class="btn ghost sm" data-act="forget-token">Forget</button>' : ''}</div></div>
+      <div class="row"><div class="txt"><div class="t">Hugging Face token <span class="muted" style="font-size:12.5px">optional</span></div><div class="d">Only for gated models (Llama, Gemma from google/…). Accept the license on the model's page first. Kestrel Server remembers it.</div></div><input class="input w-md" id="hftoken" type="password" placeholder="${S.cfg.has_hf_token ? 'Saved — paste to replace' : 'hf_…'}" value="${esc($('#hftoken')?.value || '')}">${S.cfg.has_hf_token ? '<button class="btn ghost sm" data-act="forget-token">Forget</button>' : ''}</div></div>
     <div class="sub-h">${disc.q ? `Results for “${esc(disc.q)}”` : 'Popular picks'}</div>
     <div class="card">${disc.q
       ? (disc.err ? `<div class="empty err">${esc(disc.err)}</div>` : !res ? '<div class="empty">Searching…</div>' : !res.length ? '<div class="empty">No text models found.</div>' :
@@ -483,21 +483,21 @@ function pageServer() {
   const sv = S.server, c = { ...S.cfg, ...draft }, e = sv.engine || {};
   const url = sv.url || `http://127.0.0.1:${c.port || 8000}/v1`;
   return `<div class="inner">
-    <div class="head"><div><h1>Server</h1><p>Command Server's OpenAI-compatible API. It starts with Command Server; Command and other apps connect to it with an API key.</p></div>
+    <div class="head"><div><h1>Server</h1><p>Kestrel Server's OpenAI-compatible API. It starts with Kestrel Server; Kestrel and other apps connect to it with an API key.</p></div>
       <div class="acts">${sv.running || sv.starting ? `<button class="btn big" data-act="restart">${icon('refresh')} Restart</button><button class="btn big" data-act="stop">${icon('stop')} Stop</button>` : `<button class="btn big grad" data-act="start" ${S.setup.ready ? '' : 'disabled'}>${icon('play')} Start server</button>`}</div></div>
     <div class="card">
       <div class="row"><div class="txt"><div class="t">Status</div><div class="d">${sv.running ? `<span class="ok">Running</span> on port ${esc(sv.port)}${S.tunnel?.url ? ' · public through Cloudflare' : sv.public ? ' · open to your network' : ' · this PC only'}` : sv.starting ? 'Starting…' : sv.error ? `<span class="err">${esc(sv.error)}</span>` : 'Stopped'}</div></div></div>
-      <div class="row"><div class="txt"><div class="t">API URL</div><div class="d">In Command: Settings → Models → Model Server → Command, or just sign up there — Command gets a key by itself.</div></div><span class="mono" style="font-size:13.5px">${esc(url)}</span><button class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy', 'sm')} Copy</button></div>
+      <div class="row"><div class="txt"><div class="t">API URL</div><div class="d">In Kestrel: Settings → Models → Model Server → Kestrel, or just sign up there — Kestrel gets a key by itself.</div></div><span class="mono" style="font-size:13.5px">${esc(url)}</span><button class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy', 'sm')} Copy</button></div>
       <div class="row"><div class="txt"><div class="t">Loaded model</div><div class="d">${e.loaded ? `<span class="mono">${esc(e.loaded)}</span> · ${esc(e.device)} (${esc(e.dtype)})${e.note ? `<br><span class="warn">${esc(e.note)}</span>` : ''}` : e.loading ? `Loading ${esc(e.loading)}…` : e.error ? `<span class="err">${esc(e.error)}</span>` : 'None — models load on the first request or with Load on the Models page.'}</div></div>${e.loaded ? `<button class="btn sm" data-act="unload">Unload</button>` : ''}</div>
     </div>
     <div class="sub-h">Access from anywhere</div>
     <div class="card">${tunnelCard()}</div>
     <div class="sub-h">Settings</div>
     <div class="card">
-      <div class="row"><div class="txt"><div class="t">Port</div><div class="d">Command's sign-up screen expects 8000.</div></div><input class="input w-sm mono" id="sv-port" value="${esc(c.port || 8000)}"></div>
-      <div class="row"><div class="txt"><div class="t">Context</div><div class="d">Tokens a model can see at once. Keep it at least as big as Command's context window (12k).</div></div>
+      <div class="row"><div class="txt"><div class="t">Port</div><div class="d">Kestrel's sign-up screen expects 8000.</div></div><input class="input w-sm mono" id="sv-port" value="${esc(c.port || 8000)}"></div>
+      <div class="row"><div class="txt"><div class="t">Context</div><div class="d">Tokens a model can see at once. Keep it at least as big as Kestrel's context window (12k).</div></div>
         <select class="input w-sm" id="sv-ctx">${[8192, 12288, 16384, 32768].map((n) => `<option value="${n}" ${+(c.ctx || 16384) === n ? 'selected' : ''}>${n / 1024}k</option>`).join('')}</select></div>
-      <div class="row"><div class="txt"><div class="t">Share on my network</div><div class="d">Every Command on your network finds and connects to this Command Server by itself.</div></div><button class="toggle ${c.public ? 'on' : ''}" data-tog="public"></button></div>
+      <div class="row"><div class="txt"><div class="t">Share on my network</div><div class="d">Every Kestrel on your network finds and connects to this Kestrel Server by itself.</div></div><button class="toggle ${c.public ? 'on' : ''}" data-tog="public"></button></div>
       <div class="row"><div class="txt"><div class="t">Require API keys</div><div class="d">Recommended. Accounts and usage limits need this on.</div></div><button class="toggle ${c.auth !== false ? 'on' : ''}" data-tog="auth"></button></div>
       ${Object.keys(draft).length ? `<div class="row"><div class="txt"><div class="d">Changes apply when the server restarts.</div></div><button class="btn light" data-act="restart">Save &amp; restart</button></div>` : ''}
     </div>
@@ -506,25 +506,25 @@ function pageServer() {
 function tunnelCard() {
   const tn = S.tunnel, c = { ...S.cfg, ...draft }, named = (c.tunnel_mode || 'quick') === 'named', on = tn.on || tn.starting;
   return `
-    <div class="row"><div class="txt"><div class="t">Connect from anywhere</div><div class="d">Command Server is your data center: Command on any network — a laptop away from home, a friend's PC — connects here through a secure Cloudflare Tunnel. No router setup. Command that has connected once (on this PC or your network) remembers this address and finds it again from anywhere.</div></div>
+    <div class="row"><div class="txt"><div class="t">Connect from anywhere</div><div class="d">Kestrel Server is your data center: Kestrel on any network — a laptop away from home, a friend's PC — connects here through a secure Cloudflare Tunnel. No router setup. Kestrel that has connected once (on this PC or your network) remembers this address and finds it again from anywhere.</div></div>
       <button class="toggle ${S.cfg.tunnel_on ? 'on' : ''}" data-act="tunnel-toggle" ${S.server.running || S.cfg.tunnel_on ? '' : 'disabled'} title="${S.server.running ? '' : 'Start the server first'}"></button></div>
-    <div class="row"><div class="txt"><div class="t">Address type</div><div class="d">${named ? 'Your own Cloudflare tunnel: a permanent address on your domain. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels) create a tunnel, add a public hostname pointing to <span class="mono">http://localhost:' + esc(S.server.port || c.port || 8000) + '</span>, and paste its token here.' : 'Quick tunnel: free and instant, no account. The address changes every time Command Server starts; Command that is connected follows it, and sharing it below keeps every new Command following along too. For an address that never changes, use your own Cloudflare tunnel.'}</div></div>
+    <div class="row"><div class="txt"><div class="t">Address type</div><div class="d">${named ? 'Your own Cloudflare tunnel: a permanent address on your domain. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels) create a tunnel, add a public hostname pointing to <span class="mono">http://localhost:' + esc(S.server.port || c.port || 8000) + '</span>, and paste its token here.' : 'Quick tunnel: free and instant, no account. The address changes every time Kestrel Server starts; Kestrel that is connected follows it, and sharing it below keeps every new Kestrel following along too. For an address that never changes, use your own Cloudflare tunnel.'}</div></div>
       <div class="seg"><button class="${named ? '' : 'on'}" data-tmode="quick">Quick</button><button class="${named ? 'on' : ''}" data-tmode="named">My Cloudflare tunnel</button></div></div>
     ${named ? `<div class="row"><div class="txt"><div class="t">Tunnel token</div><div class="d">${S.cfg.has_tunnel_token ? 'Saved — paste to replace.' : 'From the tunnel\'s install command (the long string after --token).'}</div></div><input class="input w-md mono" id="tn-token" type="password" placeholder="${S.cfg.has_tunnel_token ? '••••••••' : 'eyJh…'}"></div>
       <div class="row"><div class="txt"><div class="t">Public hostname</div><div class="d">The address you set up in Cloudflare.</div></div><input class="input w-md mono" id="tn-host" placeholder="launch.yourdomain.com" value="${esc(c.tunnel_host || '')}"></div>
       <div class="row"><div class="txt"><div class="d">Save the token and hostname, then turn on public access.</div></div><button class="btn light sm" data-act="tunnel-save">Save${on ? ' & reconnect' : ''}</button></div>` : ''}
-    ${tn.url ? `<div class="row"><div class="txt"><div class="t ok">Internet address</div><div class="d">Paste this into Command on any device: Settings → AI provider → Use your own Command Server.</div></div><span class="mono" style="font-size:13px">${esc(tn.url)}</span><button class="btn sm" data-act="copy" data-text="${esc(tn.url)}">${icon('copy', 'sm')} Copy</button></div>`
+    ${tn.url ? `<div class="row"><div class="txt"><div class="t ok">Internet address</div><div class="d">Paste this into Kestrel on any device: Settings → AI provider → Use your own Kestrel Server.</div></div><span class="mono" style="font-size:13px">${esc(tn.url)}</span><button class="btn sm" data-act="copy" data-text="${esc(tn.url)}">${icon('copy', 'sm')} Copy</button></div>`
       : tn.starting || tn.status ? `<div class="row"><div class="txt"><div class="d">${icon('loader', 'spin sm')} ${esc(tn.status || 'Starting…')}</div></div></div>`
       : tn.error ? `<div class="row"><div class="txt"><div class="d err">${esc(tn.error)}</div></div></div>` : ''}
     ${shareRows()}`;
 }
-// One server for everyone: publish the public address so Command connects here without Command Server on each PC.
+// One server for everyone: publish the public address so Kestrel connects here without Kestrel Server on each PC.
 function shareRows() {
   const c = S.cfg, sh = S.share || {}, on = !!c.share_on;
   const st = !on ? '' : sh.busy ? `${icon('loader', 'spin sm')} Sharing…` : sh.error ? `<span class="err">${esc(sh.error)}</span>`
-    : !c.has_gh_token ? 'Paste a GitHub token to start sharing.' : sh.url ? `<span class="ok">Shared</span> · every Command connects to ${esc(sh.url)}` : S.tunnel.url ? 'Waiting…' : 'Shares as soon as public access is on.';
+    : !c.has_gh_token ? 'Paste a GitHub token to start sharing.' : sh.url ? `<span class="ok">Shared</span> · every Kestrel connects to ${esc(sh.url)}` : S.tunnel.url ? 'Waiting…' : 'Shares as soon as public access is on.';
   return `
-    <div class="row"><div class="txt"><div class="t">Command server</div><div class="d">Make this the server every copy of Command uses: sign-up, API keys and chats all come here, and nobody needs Command Server on their PC. Command Server publishes this server's public address to the Command releases page and updates it whenever it changes.</div></div>
+    <div class="row"><div class="txt"><div class="t">Kestrel server</div><div class="d">Make this the server every copy of Kestrel uses: sign-up, API keys and chats all come here, and nobody needs Kestrel Server on their PC. Kestrel Server publishes this server's public address to the Kestrel releases page and updates it whenever it changes.</div></div>
       <button class="toggle ${on ? 'on' : ''}" data-act="share-toggle"></button></div>
     ${on ? `<div class="row"><div class="txt"><div class="t">GitHub token</div><div class="d">${c.has_gh_token ? 'Saved — paste to replace.' : `A fine-grained token for <span class="mono">${esc(c.share_repo || 'KSTRLAI/KSTRL')}</span> with Contents: Read and write (github.com → Settings → Developer settings → Fine-grained tokens). It stays on this PC.`}</div></div><input class="input w-md mono" id="sh-token" type="password" placeholder="${c.has_gh_token ? '••••••••' : 'github_pat_…'}"><button class="btn light sm" data-act="share-save">Save</button></div>` : ''}
     ${st ? `<div class="row"><div class="txt"><div class="d">${st}</div></div>${on && c.has_gh_token && S.tunnel.url && !sh.busy ? '<button class="btn sm" data-act="share-now">Share again</button>' : ''}</div>` : ''}`;
@@ -539,7 +539,7 @@ function pageChat() {
   const sv = S.server, ms = Array.isArray(lists.models) ? lists.models : [];
   const msgs = chat.map((m) => m.role === 'user'
     ? `<div class="msg"><div class="who">You</div><div class="bubble">${esc(m.content)}</div></div>`
-    : `<div class="msg"><div class="who"><img src="/mark.png" alt="">${esc(m.model || 'Command Server')}</div><div class="reply">${m.content ? md(m.content) : '<span class="dots"><span></span><span></span><span></span></span>'}${m.error ? `<div class="err" style="margin-top:6px">${esc(m.error)}</div>` : ''}</div>${m.stats ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(m.stats)}</div>` : ''}</div>`).join('');
+    : `<div class="msg"><div class="who"><img src="/mark.png" alt="">${esc(m.model || 'Kestrel Server')}</div><div class="reply">${m.content ? md(m.content) : '<span class="dots"><span></span><span></span><span></span></span>'}${m.error ? `<div class="err" style="margin-top:6px">${esc(m.error)}</div>` : ''}</div>${m.stats ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(m.stats)}</div>` : ''}</div>`).join('');
   const ok = sv.running && ms.length;
   return `<div class="chat"><div class="msgs" id="msgs"><div class="inner">
     ${chat.length ? msgs : `<div style="text-align:center;margin-top:16vh"><img src="/mark.png" style="width:52px;height:52px;border-radius:13px"><h1 style="font-size:28px;font-weight:600;margin:16px 0 8px">What should we test?</h1><p class="muted" style="font-size:15.5px;margin:0">${!ms.length ? 'Download a model first.' : sv.running ? 'Chat with a model on this PC. It loads on the first message.' : 'Start the server to chat.'}</p>${!ms.length ? '<div style="margin-top:16px"><button class="btn grad big" data-go="discover">Download models</button></div>' : ''}</div>`}
@@ -553,35 +553,35 @@ function pageChat() {
 function pageKeys() {
   const ks = lists.keys, us = lists.users;
   return `<div class="inner">
-    <div class="head"><div><h1>API Keys</h1><p>Apps use these to talk to Command Server. Command gets its own key automatically (or when someone signs up); make one here for anything else. Command Server only stores a hash of each key.</p></div>
+    <div class="head"><div><h1>API Keys</h1><p>Apps use these to talk to Kestrel Server. Kestrel gets its own key automatically (or when someone signs up); make one here for anything else. Kestrel Server only stores a hash of each key.</p></div>
       <div class="acts"><button class="btn big grad" data-act="keyform">${icon('plus')} Create API key</button></div></div>
-    ${newKey ? `<div class="card"><div class="row col"><div class="txt"><div class="t ok">Your new key</div><div class="d">Copy it now — Command Server won't show it again.</div></div><div class="newkey">${esc(newKey)}</div><div><button class="btn light sm" data-act="copy" data-text="${esc(newKey)}">${icon('copy', 'sm')} Copy</button> <button class="btn ghost sm" data-act="hidekey">Done</button></div></div></div>` : ''}
+    ${newKey ? `<div class="card"><div class="row col"><div class="txt"><div class="t ok">Your new key</div><div class="d">Copy it now — Kestrel Server won't show it again.</div></div><div class="newkey">${esc(newKey)}</div><div><button class="btn light sm" data-act="copy" data-text="${esc(newKey)}">${icon('copy', 'sm')} Copy</button> <button class="btn ghost sm" data-act="hidekey">Done</button></div></div></div>` : ''}
     ${keyForm ? `<div class="card"><div class="row"><input class="input" id="kname" placeholder="Name, e.g. My app"><div class="seg" id="kplan"><button class="on" data-plan="free">Free</button><button data-plan="max">MAX</button></div><button class="btn light" data-act="createkey">Create</button></div></div>` : ''}
     <div class="sub-h">Keys</div>
-    <div class="card">${!S.setup.ready ? '<div class="empty">Available when setup finishes.</div>' : !ks ? '<div class="empty">Loading…</div>' : ks.error ? `<div class="empty err">${esc(ks.error)}</div>` : !ks.filter((k) => !['Command Server app', 'Launch app'].includes(k.name)).length ? '<div class="empty">No keys yet.</div>' : `
-      <table><tr><th>Key</th><th>Who</th><th>Plan</th><th>Today</th><th></th></tr>${ks.filter((k) => !['Command Server app', 'Launch app'].includes(k.name)).slice().reverse().map((k) => `<tr><td class="mono" style="font-size:14px">${esc(k.prefix)}…${k.state !== 'active' ? ` <span class="pill bad">${esc(k.state)}</span>` : ''}</td>
-        <td>${esc(k.email || k.name || (k.install ? 'Command (automatic)' : 'Manual key'))}</td><td><span class="pill ${k.plan === 'max' ? 'max' : ''}">${k.plan === 'max' ? 'MAX' : 'Free'}</span></td><td>${k.used} credits</td>
+    <div class="card">${!S.setup.ready ? '<div class="empty">Available when setup finishes.</div>' : !ks ? '<div class="empty">Loading…</div>' : ks.error ? `<div class="empty err">${esc(ks.error)}</div>` : !ks.filter((k) => !['Kestrel Server app', 'Launch app'].includes(k.name)).length ? '<div class="empty">No keys yet.</div>' : `
+      <table><tr><th>Key</th><th>Who</th><th>Plan</th><th>Today</th><th></th></tr>${ks.filter((k) => !['Kestrel Server app', 'Launch app'].includes(k.name)).slice().reverse().map((k) => `<tr><td class="mono" style="font-size:14px">${esc(k.prefix)}…${k.state !== 'active' ? ` <span class="pill bad">${esc(k.state)}</span>` : ''}</td>
+        <td>${esc(k.email || k.name || (k.install ? 'Kestrel (automatic)' : 'Manual key'))}</td><td><span class="pill ${k.plan === 'max' ? 'max' : ''}">${k.plan === 'max' ? 'MAX' : 'Free'}</span></td><td>${k.used} credits</td>
         <td style="text-align:right;white-space:nowrap">${k.state === 'active' ? `<button class="btn sm" data-act="kplan" data-ref="${esc(k.prefix)}" data-val="${k.plan === 'max' ? 'free' : 'max'}">Make ${k.plan === 'max' ? 'Free' : 'MAX'}</button> <button class="btn ghost sm" data-act="krevoke" data-ref="${esc(k.prefix)}">Revoke</button>` : ''}</td></tr>`).join('')}</table>`}</div>
     <div class="sub-h">Accounts</div>
-    <div class="card">${!us ? '<div class="empty">Loading…</div>' : us.error ? `<div class="empty err">${esc(us.error)}</div>` : !us.length ? '<div class="empty">No accounts yet. They appear when someone signs up in Command with this server.</div>' : `
+    <div class="card">${!us ? '<div class="empty">Loading…</div>' : us.error ? `<div class="empty err">${esc(us.error)}</div>` : !us.length ? '<div class="empty">No accounts yet. They appear when someone signs up in Kestrel with this server.</div>' : `
       <table><tr><th>Email</th><th>Name</th><th>Plan</th><th>Today</th><th></th></tr>${us.map((u) => `<tr><td>${esc(u.email)}${u.banned ? ' <span class="pill bad">blocked</span>' : ''}</td><td>${esc(u.name)}</td><td><span class="pill ${u.plan === 'max' ? 'max' : ''}">${u.plan === 'max' ? 'MAX' : 'Free'}</span></td><td>${u.used} credits</td>
         <td style="text-align:right;white-space:nowrap">${u.banned ? '' : `<button class="btn sm" data-act="uplan" data-email="${esc(u.email)}" data-val="${u.plan === 'max' ? 'free' : 'max'}">Make ${u.plan === 'max' ? 'Free' : 'MAX'}</button> <button class="btn ghost sm" data-act="uban" data-email="${esc(u.email)}">Block</button>`}</td></tr>`).join('')}</table>`}</div></div>`;
 }
-// Who can use this server, and selling API usage to people who want Command in their own apps.
+// Who can use this server, and selling API usage to people who want Kestrel in their own apps.
 function billingCard() {
   const b = S.billing || {};
   const money = (c) => (c / 100).toLocaleString(undefined, { style: 'currency', currency: (b.currency || 'usd').toUpperCase() });
   return `<div class="sub-h">Access and API sales</div><div class="card">
-    <div class="row"><div class="txt"><div class="t">Command without a key</div><div class="d">Any Command that finds this server can use it on the Free plan — no API key or sign-up needed. Accounts still get their plan.</div></div>
+    <div class="row"><div class="txt"><div class="t">Kestrel without a key</div><div class="d">Any Kestrel that finds this server can use it on the Free plan — no API key or sign-up needed. Accounts still get their plan.</div></div>
       <button class="toggle ${b.open_access !== false ? 'on' : ''}" data-act="bill-open"></button></div>
-    <div class="row"><div class="txt"><div class="t">Stripe secret key</div><div class="d">${b.has_stripe ? '<span class="ok">Saved</span> — people can buy API usage in Command → Settings → API. Paste to replace.' : 'To sell API usage: paste a Stripe secret key (dashboard.stripe.com → Developers → API keys). It stays on this PC.'}</div></div>
+    <div class="row"><div class="txt"><div class="t">Stripe secret key</div><div class="d">${b.has_stripe ? '<span class="ok">Saved</span> — people can buy API usage in Kestrel → Settings → API. Paste to replace.' : 'To sell API usage: paste a Stripe secret key (dashboard.stripe.com → Developers → API keys). It stays on this PC.'}</div></div>
       <input class="input w-md mono" id="bill-sk" type="password" placeholder="${b.has_stripe ? '••••••••' : 'sk_live_…'}"><button class="btn light sm" data-act="bill-sk">Save</button></div>
     <div class="row"><div class="txt"><div class="t">Usage pack</div><div class="d">What one purchase buys. API keys stop working when the balance runs out.</div></div>
       <input class="input w-sm mono" id="bill-credits" value="${esc(b.pack_credits || 100000)}" title="Credits per pack"> <span class="muted">credits for</span>
       <input class="input w-sm mono" id="bill-price" value="${esc(((b.pack_cents || 500) / 100).toFixed(2))}" title="Price per pack"> <span class="muted">${esc((b.currency || 'usd').toUpperCase())}</span>
       <button class="btn sm" data-act="bill-pack">Save</button></div>
     <div class="row"><div class="txt"><div class="d">Now: ${esc(Number(b.pack_credits || 100000).toLocaleString())} credits for ${money(b.pack_cents || 500)}.</div></div></div>
-    <div class="row"><div class="txt"><div class="t">Website secret</div><div class="d">The Command website uses this to set an account's plan (Free or MAX) after a payment. Paste it into the website's secrets as COMMAND_SITE_SECRET. Make a new one if it ever leaks.</div></div>
+    <div class="row"><div class="txt"><div class="t">Website secret</div><div class="d">The Kestrel website uses this to set an account's plan (Free or MAX) after a payment. Paste it into the website's secrets as COMMAND_SITE_SECRET. Make a new one if it ever leaks.</div></div>
       <input class="input w-md mono" readonly value="${esc((b.site_secret || '').slice(0, 10))}••••••••"><button class="btn sm" data-act="site-copy">Copy</button><button class="btn sm" data-act="site-new">New</button></div>
   </div>`;
 }
@@ -590,12 +590,12 @@ function pageSettings() {
   return `<div class="inner">
     <div class="head"><div><h1>Settings</h1><p>Updates, runtime and files.</p></div></div>
     <div class="card">
-      <div class="row"><div class="txt"><div class="t">Command Server ${esc(S.version)}</div><div class="d">${u.available ? `<span class="ok">Command Server ${esc(u.available.version)} is available.</span>` : u.error ? `<span class="err">${esc(u.error)}</span>` : u.checked ? 'You’re on the latest version.' : 'Checking…'}</div></div>
+      <div class="row"><div class="txt"><div class="t">Kestrel Server ${esc(S.version)}</div><div class="d">${u.available ? `<span class="ok">Kestrel Server ${esc(u.available.version)} is available.</span>` : u.error ? `<span class="err">${esc(u.error)}</span>` : u.checked ? 'You’re on the latest version.' : 'Checking…'}</div></div>
         ${u.available ? `<button class="btn grad" data-act="upd-open">${icon('up', 'sm')} Update</button>` : `<button class="btn" data-act="upd-check">${icon('refresh', 'sm')} Check for updates</button>`}</div>
       <div class="row"><div class="txt"><div class="t">Install updates automatically</div><div class="d">${u.busy ? esc(u.status || 'Updating…') : 'Checks every 6 hours. A new version installs when nobody has chatted for 10 minutes; the server is back within about a minute.'}</div></div>
         <button class="toggle ${S.cfg.auto_update !== false ? 'on' : ''}" data-act="upd-auto"></button></div>
       <div class="row"><div class="txt"><div class="t">Runtime</div><div class="d">${st.ready ? `${esc(st.hw)} · PyTorch ${esc(st.torch)}` : esc(st.error || st.progress || 'Setting up…')}</div></div><button class="btn" data-act="reinstall" ${st.ready || st.error ? '' : 'disabled'}>Reinstall runtime</button></div>
-      <div class="row"><div class="txt"><div class="t">Files</div><div class="d mono" style="font-size:12.5px">${esc(S.paths.base)}<br>${esc(S.paths.models)}</div></div><button class="btn" data-act="open" data-what="base">Command Server folder</button><button class="btn" data-act="open" data-what="models">Models folder</button></div>
+      <div class="row"><div class="txt"><div class="t">Files</div><div class="d mono" style="font-size:12.5px">${esc(S.paths.base)}<br>${esc(S.paths.models)}</div></div><button class="btn" data-act="open" data-what="base">Kestrel Server folder</button><button class="btn" data-act="open" data-what="models">Models folder</button></div>
     </div>
     ${billingCard()}
     <div class="sub-h">Setup log</div><div class="card"><pre class="log">${esc(st.log.map((l) => l.replace(/^\r/, '')).join('\n')) || '—'}</pre></div></div>`;
@@ -614,15 +614,15 @@ function closePop() { pop = null; $('#popwrap').innerHTML = ''; document.querySe
 const apiUrl = () => S.server.url || `http://127.0.0.1:${S.cfg.port || 8000}/v1`;
 const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast('Copied ' + (t.length > 60 ? 'to the clipboard' : t)); } catch { toast('Couldn’t copy', true); } };
 const MENUS = {
-  file: () => [{ t: 'New Chat', k: 'Ctrl+N', run: () => { chat = []; go('chat'); } }, { t: 'Download models…', run: () => go('discover') }, { t: 'Add model from folder…', run: addFolder }, '-', { t: 'Open models folder', run: () => act(() => api('open', { what: 'models' })) }, { t: 'Open Command Server folder', run: () => act(() => api('open', { what: 'base' })) }, '-', { t: 'Close window', k: 'Ctrl+W', run: () => window.close() }],
+  file: () => [{ t: 'New Chat', k: 'Ctrl+N', run: () => { chat = []; go('chat'); } }, { t: 'Download models…', run: () => go('discover') }, { t: 'Add model from folder…', run: addFolder }, '-', { t: 'Open models folder', run: () => act(() => api('open', { what: 'models' })) }, { t: 'Open Kestrel Server folder', run: () => act(() => api('open', { what: 'base' })) }, '-', { t: 'Close window', k: 'Ctrl+W', run: () => window.close() }],
   edit: () => [{ t: 'Copy API URL', run: () => copy(apiUrl()) }, { t: 'Create API key', run: () => { keyForm = true; go('keys'); } }, '-', { t: 'Settings', k: 'Ctrl+,', run: () => go('settings') }],
   view: () => [{ t: sideHidden ? 'Show sidebar' : 'Hide sidebar', k: 'Ctrl+B', run: () => { sideHidden = !sideHidden; render(); } }, '-', ...NAV.map(([id, l]) => ({ t: l, run: () => go(id) })), { t: 'Settings', run: () => go('settings') }, '-', { t: 'Reload', k: 'Ctrl+R', run: () => location.reload() }],
-  help: () => [{ t: 'Check for updates', run: checkUpdate }, { t: 'Command Server on GitHub', run: () => act(() => api('open', { what: 'https://github.com/KSTRLAI/KSTRL/releases' })) }, '-', { t: `About Command Server ${S.version}`, run: () => toast(`Command Server ${S.version} · Command engine · ${S.setup.hw || ''}`) }],
+  help: () => [{ t: 'Check for updates', run: checkUpdate }, { t: 'Kestrel Server on GitHub', run: () => act(() => api('open', { what: 'https://github.com/KSTRLAI/KSTRL/releases' })) }, '-', { t: `About Kestrel Server ${S.version}`, run: () => toast(`Kestrel Server ${S.version} · Kestrel engine · ${S.setup.hw || ''}`) }],
   more: () => [{ t: 'New chat', k: 'Ctrl+N', run: () => { chat = []; go('chat'); } }, { t: 'Copy API URL', run: () => copy(apiUrl()) }, { t: 'Create API key', run: () => { keyForm = true; go('keys'); } },
     '-', { t: S.server.running ? 'Restart server' : 'Start server', run: () => act(() => api(S.server.running ? 'server/restart' : 'server/start', {})) }, ...(S.server.engine?.loaded ? [{ t: 'Unload model', run: () => act(() => api('model/unload', {})) }] : []),
-    '-', { t: 'Download models…', run: () => go('discover') }, { t: 'Add model from folder…', run: addFolder }, { t: 'Open models folder', run: () => act(() => api('open', { what: 'models' })) }, { t: 'Open Command Server folder', run: () => act(() => api('open', { what: 'base' })) },
+    '-', { t: 'Download models…', run: () => go('discover') }, { t: 'Add model from folder…', run: addFolder }, { t: 'Open models folder', run: () => act(() => api('open', { what: 'models' })) }, { t: 'Open Kestrel Server folder', run: () => act(() => api('open', { what: 'base' })) },
     '-', { t: sideHidden ? 'Show sidebar' : 'Hide sidebar', k: 'Ctrl+B', run: () => { sideHidden = !sideHidden; render(); } }, { t: 'Settings', k: 'Ctrl+,', run: () => go('settings') }, { t: 'Check for updates', run: checkUpdate },
-    { t: 'Command Server on GitHub', run: () => act(() => api('open', { what: 'https://github.com/KSTRLAI/KSTRL/releases' })) }, { t: `About Command Server ${S.version}`, run: () => toast(`Command Server ${S.version} · Command engine · ${S.setup.hw || ''}`) }],
+    { t: 'Kestrel Server on GitHub', run: () => act(() => api('open', { what: 'https://github.com/KSTRLAI/KSTRL/releases' })) }, { t: `About Kestrel Server ${S.version}`, run: () => toast(`Kestrel Server ${S.version} · Kestrel engine · ${S.setup.hw || ''}`) }],
 };
 function mapMenu(anchor, slot) {
   const ms = Array.isArray(lists.models) ? lists.models : [], cur = mapData?.map?.[slot];
@@ -638,14 +638,14 @@ function renderOverlay() {
   const st = S.setup, u = S.update;
   let html = '';
   if (!st.ready) {
-    html = `<div class="overlay"><div class="modal setup"><div class="head2"><img src="/mark.png" alt=""><div><h3 style="margin:0">${st.error ? 'Setup didn’t finish' : 'Setting up Command Server'}</h3><p>${st.error ? esc(st.error) : 'First run only: downloading Python and PyTorch for this PC. This can take a few minutes.'}</p></div></div>
+    html = `<div class="overlay"><div class="modal setup"><div class="head2"><img src="/mark.png" alt=""><div><h3 style="margin:0">${st.error ? 'Setup didn’t finish' : 'Setting up Kestrel Server'}</h3><p>${st.error ? esc(st.error) : 'First run only: downloading Python and PyTorch for this PC. This can take a few minutes.'}</p></div></div>
       ${st.error ? '' : `<div class="bar"><div style="width:${(st.progress.match(/(\d+)%/) || [0, 8])[1]}%"></div></div><p class="mono" style="font-size:12.5px">${esc(st.progress || 'Starting…')}</p>${st.idle > 20 ? `<p style="font-size:12.5px">Still working — big downloads and installs can go quiet for a few minutes (last update ${st.idle < 120 ? st.idle + 's' : Math.round(st.idle / 60) + ' min'} ago). Keep this window open.</p>` : ''}`}
       <pre class="log">${esc(st.log.slice(-40).map((l) => l.replace(/^\r/, '')).join('\n'))}</pre>
       ${st.error ? '<div class="mrow"><button class="btn grad" data-act="reinstall">Try again</button></div>' : ''}
-      ${u.available ? `<div class="row" style="padding:12px 0 0;border-top:1px solid var(--line)"><div class="txt"><div class="t">Command Server ${esc(u.available.version)} is available</div><div class="d">${u.busy ? esc(u.status) : u.error && updTried ? `<span class="err">${esc(u.error)}</span>` : 'You can update now — setup continues in the new version.'}</div></div>${u.busy ? '' : '<button class="btn grad" data-act="upd-apply">Update</button>'}</div>` : ''}</div></div>`;
+      ${u.available ? `<div class="row" style="padding:12px 0 0;border-top:1px solid var(--line)"><div class="txt"><div class="t">Kestrel Server ${esc(u.available.version)} is available</div><div class="d">${u.busy ? esc(u.status) : u.error && updTried ? `<span class="err">${esc(u.error)}</span>` : 'You can update now — setup continues in the new version.'}</div></div>${u.busy ? '' : '<button class="btn grad" data-act="upd-apply">Update</button>'}</div>` : ''}</div></div>`;
   } else if (u.available && (updDismissed !== u.available.version || u.busy || (updTried && u.error))) {
     html = `<div class="overlay"><div class="modal"><img src="/mark.png" alt=""><h3>${u.error && updTried ? 'The update didn’t work' : 'Update available'}</h3>
-      <p>${u.busy ? esc(u.status) : u.error && updTried ? esc(u.error) : `Command Server ${esc(u.available.version)} is out — you have ${esc(S.version)}. ${u.self === false ? 'Open the download page to get it.' : 'Update now and Command Server restarts in the new version.'}`}</p>
+      <p>${u.busy ? esc(u.status) : u.error && updTried ? esc(u.error) : `Kestrel Server ${esc(u.available.version)} is out — you have ${esc(S.version)}. ${u.self === false ? 'Open the download page to get it.' : 'Update now and Kestrel Server restarts in the new version.'}`}</p>
       ${u.busy ? `<div class="bar"><div style="width:${(u.status.match(/(\d+)%/) || [0, 3])[1]}%"></div></div>` : ''}
       <div class="mrow">${u.busy ? '' : `<button class="btn ghost" data-act="upd-later">Later</button><button class="btn grad" data-act="upd-apply">${u.self === false ? 'Download' : 'Update now'}</button>`}</div></div></div>`;
   }
@@ -675,7 +675,7 @@ function renderNow() {
   enhanceSelects();
 }
 
-// ---------- Command's own dropdowns and yes/no dialog (no Windows controls in the window) ----------
+// ---------- Kestrel's own dropdowns and yes/no dialog (no Windows controls in the window) ----------
 // Each <select> stays in the page, hidden, so code that reads its value works as before; a button and menu stand in for it.
 const CHEV = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 let uiMenu = null;
@@ -859,7 +859,7 @@ document.addEventListener('keydown', (e) => {
 let wasReady = false, wasDl = false, fails = 0, ticks = 0;
 async function poll() {
   try { S = await api('state'); fails = 0; } catch {
-    if (++fails >= 3 && S) { const ov = $('#overlay'); const html = `<div class="overlay"><div class="modal"><img src="/mark.png" alt=""><h3>Command Server stopped</h3><p>Command Server isn’t running any more — close this window and open Command Server again.</p></div></div>`; if (ov.dataset.html !== html) { ov.innerHTML = html; ov.dataset.html = html; } }
+    if (++fails >= 3 && S) { const ov = $('#overlay'); const html = `<div class="overlay"><div class="modal"><img src="/mark.png" alt=""><h3>Kestrel Server stopped</h3><p>Kestrel Server isn’t running any more — close this window and open Kestrel Server again.</p></div></div>`; if (ov.dataset.html !== html) { ov.innerHTML = html; ov.dataset.html = html; } }
     return;
   }
   if (S.setup.ready && !wasReady) { wasReady = true; load('models'); load('keys'); loadMap(); }
@@ -870,7 +870,7 @@ async function poll() {
   render();
 }
 poll(); setInterval(poll, 1000);
-new EventSource('/api/alive?t=' + TOKEN);  // tells Command Server this window is open (reconnects by itself after sleep)
+new EventSource('/api/alive?t=' + TOKEN);  // tells Kestrel Server this window is open (reconnects by itself after sleep)
 addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', new Blob([JSON.stringify({ t: TOKEN })], { type: 'application/json' })));
 </script>
 </body>

@@ -1,4 +1,4 @@
-"""Command Server updates from GitHub Releases (tags launch-v<version> on KSTRLAI/KSTRL; the tag kept its old name)."""
+"""Kestrel Server updates from GitHub Releases (tags launch-v<version> on KSTRLAI/KSTRL; the tag kept its old name)."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 
 API = "https://api.github.com/repos/KSTRLAI/KSTRL/releases?per_page=40"
 PAGE = "https://github.com/KSTRLAI/KSTRL/releases"
-UA = {"User-Agent": "Command-Server-updater", "Accept": "application/vnd.github+json"}
+UA = {"User-Agent": "Kestrel-Server-updater", "Accept": "application/vnd.github+json"}
 
 
 def parse(v: str) -> tuple:
@@ -21,14 +21,14 @@ def newer(a: str, b: str) -> bool:
     return parse(a) > parse(b)
 
 
-# Every Command Server build writes {version, exe, setup, page} here. It's a plain download (no GitHub API, so no hourly
+# Every Kestrel Server build writes {version, exe, setup, page} here. It's a plain download (no GitHub API, so no hourly
 # limit of 60 requests per network); the API below is only the fallback.
 FEED = "https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-server-latest/latest.json"
 OURS = "https://github.com/KSTRLAI/KSTRL/releases/download/"
 
 
 def latest() -> dict | None:
-    """The newest Command Server release: {version, url, setup, page} (url = the exe download), or None."""
+    """The newest Kestrel Server release: {version, url, setup, page} (url = the exe download), or None."""
     try:
         req = urllib.request.Request(FEED, headers={"User-Agent": UA["User-Agent"]})
         with urllib.request.urlopen(req, timeout=15) as r:
@@ -44,7 +44,7 @@ def latest() -> dict | None:
 
 def latest_api() -> dict | None:
     """The newest release found through the GitHub API (limited to 60 requests an hour per network).
-    Releases from 0.11 name their files Command-Server*.exe, 0.10 Kestrel-Server*.exe, older ones Launch*.exe."""
+    Releases from 0.12 and 0.10 name their files Kestrel-Server*.exe, 0.11 Command-Server*.exe, older ones Launch*.exe."""
     req = urllib.request.Request(API, headers=UA)
     with urllib.request.urlopen(req, timeout=20) as r:
         rels = json.load(r)
@@ -54,11 +54,11 @@ def latest_api() -> dict | None:
         if not tag.startswith("launch-v") or rel.get("draft"):
             continue
         assets = {a.get("name"): a for a in rel.get("assets", [])}
-        exe = assets.get("Command-Server.exe") or assets.get("Kestrel-Server.exe") or assets.get("Launch.exe")
+        exe = assets.get("Kestrel-Server.exe") or assets.get("Command-Server.exe") or assets.get("Launch.exe")
         if not exe:
             continue
         v = tag[len("launch-v"):]
-        setup = assets.get("Command-Server-Setup.exe") or assets.get("Kestrel-Server-Setup.exe") or assets.get("Launch-Setup.exe")
+        setup = assets.get("Kestrel-Server-Setup.exe") or assets.get("Command-Server-Setup.exe") or assets.get("Launch-Setup.exe")
         if best is None or newer(v, best["version"]):
             best = {"version": v, "url": exe["browser_download_url"], "page": rel.get("html_url", PAGE), "size": exe.get("size", 0),
                     "setup": setup["browser_download_url"] if setup else None}

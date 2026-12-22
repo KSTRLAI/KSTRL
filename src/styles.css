@@ -857,7 +857,7 @@ textarea.input { border-radius: 14px; }
 .user-bubble { display: inline-block; max-width: 100%; }
 
 /* =====================================================================
-   v11 — Command. Flat grays, no glass. Colour only in the logo and
+   v11 — Kestrel. Flat grays, no glass. Colour only in the logo and
    the grainy blue key buttons (send, upgrade, update, sign in, toggles).
    ===================================================================== */
 :root {
@@ -1362,7 +1362,7 @@ body { background: var(--bg); }
 .api-snippet { margin: 0; padding: 12px 14px; border-radius: 10px; background: #121212; border: 1px solid #262626; color: #cfd9ff; font: 12.5px/1.55 var(--mono, ui-monospace, monospace); white-space: pre-wrap; word-break: break-all; user-select: text; }
 
 /* =====================================================================
-   v18 — Home redesign (Figma: "Command — App UI"). Icon rail, quiet
+   v18 — Home redesign (Figma: "Kestrel — App UI"). Icon rail, quiet
    sidebar with Recents + Projects, centered kestrel, composer with a
    server/project bar, white round send button.
    ===================================================================== */
@@ -1472,7 +1472,7 @@ body { background: var(--bg); }
 .kx-head + .hs-list .kx-label:first-child, .kx-head ~ .kx-list > .kx-label:first-child { padding-top: 8px; }
 .set-nav .set-search { margin-top: 14px; }
 
-/* Command Bot: an agent's access switches */
+/* Kestrel Bot: an agent's access switches */
 .ac-line .ac-k { display: inline-flex; align-items: center; gap: 7px; }
 .ac-line .ac-k svg { color: var(--kx-text-3, #6e6e6e); }
 .ac-warn { font-size: 12px; color: var(--warn, #e0a33a); padding: 6px 12px 10px; }
@@ -1641,7 +1641,7 @@ button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { tran
 /* The usage bar keeps the same width in the sidebar and in Settings (a button doesn't stretch by itself). */
 .hs-usage { width: calc(100% - 28px); max-width: 248px; box-sizing: border-box; align-self: stretch; }
 
-/* ---- Command's own dropdowns, dialogs and conversation menu (no Windows/macOS controls) ---- */
+/* ---- Kestrel's own dropdowns, dialogs and conversation menu (no Windows/macOS controls) ---- */
 .ui-select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; min-width: 150px; max-width: 320px; padding: 0 10px 0 12px;
   border-radius: 10px; border: 1px solid var(--sf-line-2, rgba(255,255,255,.11)); background: rgba(255,255,255,.035); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
   transition: border-color var(--sf-fast, .14s) ease, background-color var(--sf-fast, .14s) ease; }
@@ -1680,7 +1680,7 @@ button, .btn, .link, .icon-btn, .chip-btn, .model-btn, .plus-btn, .toggle { tran
 .ui-confirm .btn.danger-solid:hover { background: #f05358 !important; }
 
 /* =====================================================================
-   Command (Codex-style home): no rail, brand + bell + search in the sidebar, Library / Plugins / More,
+   Kestrel (Codex-style home): no rail, brand + bell + search in the sidebar, Library / Plugins / More,
    Getting started card, Get MAX (gold), plans, providers, Pilot, pixel agents. No blue anywhere: primary
    actions are white, MAX is gold.
    ===================================================================== */
@@ -1827,12 +1827,12 @@ button.kx-tray-item:hover { background: var(--sf-hover); color: var(--kx-text); 
 .pilot-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 @keyframes pilotFloat { 0%, 100% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(6px, -6px) rotate(-4deg); } }
 
-/* ---- the Command mark: thinking spins a quarter turn at a time ---- */
-.cmark { display: inline-block; vertical-align: middle; color: #f4f4f5; }
-.cmark.spin .cmark-g { transform-origin: 50px 50px; animation: cmarkSpin 1.05s cubic-bezier(.65,0,.35,1) infinite; }
+/* ---- the Kestrel mark: thinking spins a quarter turn at a time ---- */
+.kcog { display: inline-block; vertical-align: middle; color: #fff; }
+.kcog.spin .kcog-gear { transform-box: fill-box; transform-origin: center; animation: kcogSpin 1.05s cubic-bezier(.65,0,.35,1) infinite; }
 .think-cog { width: 18px; height: 18px; }
-.thinking-dots .cmark { margin-right: 2px; }
-@keyframes cmarkSpin { from { transform: rotate(0); } to { transform: rotate(90deg); } }
+.thinking-dots .kcog { margin-right: 2px; }
+@keyframes kcogSpin { from { transform: rotate(0); } to { transform: rotate(45deg); } }
 
 /* ---- pixel agents ---- */
 .pbuddy { image-rendering: pixelated; overflow: visible; }
@@ -1970,7 +1970,7 @@ button.kx-tray-item:hover { background: var(--sf-hover); color: var(--kx-text); 
 .hs-update.busy { background: #2552c4 !important; }
 .hs-gear { margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--kx-text-3, #8a8a8f); flex-shrink: 0; }
 .hs-gear:hover { background: rgba(255,255,255,.07); color: var(--kx-text, #f4f4f5); }
-.cx-brand-logo { border-radius: 0 !important; width: 22px !important; height: 22px !important; }
+.cx-brand-logo { border-radius: 0 !important; width: 24px !important; height: 24px !important; }
 
 /* ---- follow-up bar: in a conversation the message bar is one rounded line (+ · text · model · send),
    with the branch, the machine, approvals and mode underneath ---- */
@@ -2014,3 +2014,9 @@ button.fu-chip:hover { background: rgba(255,255,255,.06); color: #e4e4e7; }
 .prov-chip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid #303034; background: #202022; color: #d4d4d8; font-size: 12.5px; }
 .prov-chip:hover { background: #28282b; color: #fff; }
 .prov-chip.on { background: #f2f2f3; border-color: #f2f2f3; color: #0c0c0d; }
+
+/* ---- the white cog on a transparent background: no tile behind the logo ---- */
+.up-logo { background: transparent !important; box-shadow: none !important; width: 180px !important; height: 180px !important; }
+.up-logo::after { display: none !important; }
+.kx-home .kx-logo { width: 60px !important; height: 60px !important; opacity: 1; }
+.auth-logo { background: none !important; box-shadow: none !important; border-radius: 0 !important; }

@@ -23,7 +23,7 @@ export function describeSchedule(a) {
 
 const base = (p) => (p ? p.split(/[\\/]/).pop() : 'No project');
 
-// Decides which automations are due. Runs every 30s while Command is open.
+// Decides which automations are due. Runs every 30s while Kestrel is open.
 export function useAutomationScheduler(settings, run) {
   const ref = useRef({ settings, run, started: false });
   ref.current.settings = settings;
@@ -60,7 +60,7 @@ const ACCESS = [
   ['session', 'Allowed per run', 'You approve once when a run starts'],
 ];
 
-// Command Bot: what an agent may reach on this computer, one switch per kind.
+// Kestrel Bot: what an agent may reach on this computer, one switch per kind.
 const FILES = [['off', 'Off'], ['read', 'Read'], ['edit', 'Read and edit']];
 const TERMINAL = [['off', 'Off'], ['ask', 'Asks each time'], ['auto', 'Runs without asking']];
 const WEB = [['on', 'On'], ['off', 'Off']];

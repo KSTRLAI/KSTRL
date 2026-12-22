@@ -1,4 +1,4 @@
-// Pilot's cursor: a glassy arrow with an iridescent edge. It's Pilot's logo, and the cursor Command moves on screen.
+// Pilot's cursor: a glassy arrow with an iridescent edge. It's Pilot's logo, and the cursor Kestrel moves on screen.
 import React, { useId } from 'react';
 
 export default function PilotCursor({ size = 32, className = '', style }) {

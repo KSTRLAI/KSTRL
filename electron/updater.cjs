@@ -1,14 +1,14 @@
 // Updates from GitHub Releases (KSTRLAI/KSTRL), with a prompt.
 //
-// Command checks shortly after it starts and every 4 hours. When a newer version exists the app shows
+// Kestrel checks shortly after it starts and every 4 hours. When a newer version exists the app shows
 // "Update available" — Update now downloads it and restarts into the new version (silent install).
 //
 // The feed is the "latest" release's latest.yml, fetched through github.com/…/releases/latest/download/,
-// which always points at the newest Command release (never a Launch pre-release) and needs no GitHub API.
+// which always points at the newest Kestrel release (never a Launch pre-release) and needs no GitHub API.
 // Works for the installed (NSIS) build; the portable .exe can't replace itself.
 const { app, shell, BrowserWindow } = require('electron');
 
-// Command Bot has its own release, kestrel-bot: a pre-release (so it's never "latest") whose files are replaced by every build.
+// Kestrel Bot has its own release, kestrel-bot: a pre-release (so it's never "latest") whose files are replaced by every build.
 const { BOT } = require('./flavor.cjs');
 const FEED = BOT ? 'https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-bot' : 'https://github.com/KSTRLAI/KSTRL/releases/latest/download';
 const PAGE = BOT ? 'https://github.com/KSTRLAI/KSTRL/releases/tag/kestrel-bot' : 'https://github.com/KSTRLAI/KSTRL/releases/latest';
@@ -49,7 +49,7 @@ async function checkByPage() {
   return getState();
 }
 
-// Command Bot's release keeps one tag, so read the version from its update file instead of the tag.
+// Kestrel Bot's release keeps one tag, so read the version from its update file instead of the tag.
 async function checkByFeed() {
   try {
     const res = await fetch(`${FEED}/${process.platform === 'darwin' ? 'latest-mac.yml' : 'latest.yml'}`, { signal: AbortSignal.timeout(15000) });
@@ -132,7 +132,7 @@ async function check() {
   return getState();
 }
 
-// Silent install (no setup wizard), then Command reopens by itself — it feels like a restart.
+// Silent install (no setup wizard), then Kestrel reopens by itself — it feels like a restart.
 // Before closing, every window is asked to save its chats now (they're otherwise saved shortly after each change),
 // and the install waits a moment for those saves to land.
 function install() {

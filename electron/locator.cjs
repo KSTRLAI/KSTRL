@@ -1,9 +1,9 @@
-// Finds a Launch server for Command — no address or key needed. In order:
+// Finds a Launch server for Kestrel — no address or key needed. In order:
 //   1. the user's own server address (Settings → Models → Use a different server)
 //   2. a Launch on this PC (its server.json, or the default port)
-//   3. a Launch on the local network (it announces itself over UDP; Command also asks "kestrel?")
+//   3. a Launch on the local network (it announces itself over UDP; Kestrel also asks "kestrel?")
 //   4. Launches this install has met before, at their internet address (Launch's Cloudflare tunnel) — from anywhere
-//   5. the shared Command server (its address is published by its Launch; see auth.cjs → hosted)
+//   5. the shared Kestrel server (its address is published by its Launch; see auth.cjs → hosted)
 // If none answers: "Couldn't locate server", and it keeps looking every few seconds until one does.
 const dgram = require('node:dgram');
 const settings = require('./settings.cjs');

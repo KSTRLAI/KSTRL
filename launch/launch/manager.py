@@ -1,7 +1,7 @@
-"""Which model the server runs: loads models on demand, one at a time, and maps Command's Colossus models to local ones.
+"""Which model the server runs: loads models on demand, one at a time, and maps Kestrel's Colossus models to local ones.
 
 The model map lives in ~/.launch/map.json: {"colossus-3": "Qwen/Qwen2.5-Coder-7B-Instruct", ...}. A request for a
-Colossus model (Command sends X-KSTRL-Model) runs its mapped model; a request naming a downloaded model runs that one;
+Colossus model (Kestrel sends X-KSTRL-Model) runs its mapped model; a request naming a downloaded model runs that one;
 anything else runs whatever is loaded, or the map's default.
 """
 from __future__ import annotations
@@ -14,15 +14,19 @@ import time
 from .store import HOME
 
 MAP_FILE = HOME / "map.json"
-COLOSSUS = ["colossus-2.1", "colossus-2.2", "colossus-2.2-uc", "colossus-3", "colossus-4"]
+COLOSSUS = ["colossus-2.2", "colossus-3", "colossus-4", "colossus-4.1"]
 
 
 def read_map() -> dict:
     try:
         m = json.loads(MAP_FILE.read_text())
-        return {k: v for k, v in m.items() if isinstance(v, str) and v}
+        m = {k: v for k, v in m.items() if isinstance(v, str) and v}
     except (OSError, ValueError):
         return {}
+    # Colossus 4.1 runs what Colossus 4 runs until it's given its own model.
+    if not m.get("colossus-4.1") and m.get("colossus-4"):
+        m["colossus-4.1"] = m["colossus-4"]
+    return m
 
 
 def write_map(m: dict):
@@ -77,7 +81,7 @@ class Manager:
             from .hub import resolve
             self.loading, self.error = model_id, None
             t = time.time()
-            print(f"Loading {model_id} with the Command engine…", flush=True)
+            print(f"Loading {model_id} with the Kestrel engine…", flush=True)
             try:
                 eng = Engine(resolve(model_id), device=self.device, max_ctx=self.ctx, name=model_id)
             except Exception as e:  # noqa: BLE001

@@ -1,17 +1,17 @@
-# Command CLI installer for Windows:  [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
-# Puts the cmdr command (and kestrel, its old name) in %LOCALAPPDATA%\Kestrel and on your PATH. Uses your Node.js (18+) if you have it,
+# Kestrel CLI installer for Windows:  [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/KSTRLAI/KSTRL/releases/latest/download/install.ps1 | iex
+# Puts the kestrel command (and cmdr, its name while the app was called Command) in %LOCALAPPDATA%\Kestrel and on your PATH. Uses your Node.js (18+) if you have it,
 # otherwise downloads a private copy from nodejs.org and checks its SHA-256 first.
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 can default to TLS 1.0, which GitHub closes the connection on.
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $ProgressPreference = 'SilentlyContinue'
 $base = if ($env:KESTREL_BASE) { $env:KESTREL_BASE } else { 'https://github.com/KSTRLAI/KSTRL/releases/latest/download' }
-$root = Join-Path $env:LOCALAPPDATA 'Kestrel'  # the folder keeps its name from before the rename to Command
+$root = Join-Path $env:LOCALAPPDATA 'Kestrel'  # the same folder under every name the app has had
 $cli = Join-Path $root 'cli'
 $bin = Join-Path $root 'bin'
 New-Item -ItemType Directory -Force -Path $cli, $bin | Out-Null
 Write-Host ''
-Write-Host '  Installing Command CLI...' -ForegroundColor Blue
+Write-Host '  Installing Kestrel CLI...' -ForegroundColor Blue
 
 Invoke-WebRequest "$base/kestrel.cjs" -OutFile (Join-Path $cli 'kestrel.cjs') -UseBasicParsing
 $yml = Join-Path $cli 'latest.yml'
@@ -32,7 +32,7 @@ if (-not $node) {
   $nd = Join-Path $root 'node'
   $node = Join-Path $nd 'node.exe'
   if (-not (Test-Path $node)) {
-    Write-Host '  Downloading Node.js for Command (about 30 MB)...'
+    Write-Host '  Downloading Node.js for Kestrel (about 30 MB)...'
     $tmp = Join-Path $env:TEMP ('kestrel-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     $zip = Join-Path $tmp "$name.zip"
@@ -59,6 +59,6 @@ if (($p -split ';') -notcontains $bin) {
 }
 if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$env:Path;$bin" }
 
-Write-Host "  Command CLI $ver is installed." -ForegroundColor Green
-Write-Host '  Open a project folder in a terminal and type: cmdr'
+Write-Host "  Kestrel CLI $ver is installed." -ForegroundColor Green
+Write-Host '  Open a project folder in a terminal and type: kestrel'
 Write-Host ''

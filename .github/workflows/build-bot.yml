@@ -1,11 +1,11 @@
 name: Build Bot
 
-# Builds Command Bot (the general assistant with agents) from the same code as Command, and publishes it to
-# the release "kestrel-bot": a pre-release, so it never becomes the "latest" release that Command and the CLI
-# installers use. Each build replaces that release's files; installed copies of Command Bot update from its latest.yml.
+# Builds Kestrel Bot (the general assistant with agents) from the same code as Kestrel, and publishes it to
+# the release "kestrel-bot": a pre-release, so it never becomes the "latest" release that Kestrel and the CLI
+# installers use. Each build replaces that release's files; installed copies of Kestrel Bot update from its latest.yml.
 #
 # Version: "botVersion" in package.json. Actions → Build Bot → Run workflow.
-# Download: https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-bot/Command-Bot-Setup.exe
+# Download: https://github.com/KSTRLAI/KSTRL/releases/download/kestrel-bot/Kestrel-Bot-Setup.exe
 on:
   workflow_dispatch:
     inputs:
@@ -28,11 +28,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').botVersion")
-          notes="Command Bot $v — an AI assistant whose agents can use your files, terminal, the web and your screen. Windows: Command-Bot-Setup.exe (installed copies update automatically). Mac: Command-Bot-mac-arm64.dmg (Apple Silicon) or Command-Bot-mac-x64.dmg (Intel)."
+          notes="Kestrel Bot $v — an AI assistant whose agents can use your files, terminal, the web and your screen. Windows: Kestrel-Bot-Setup.exe (installed copies update automatically). Mac: Kestrel-Bot-mac-arm64.dmg (Apple Silicon) or Kestrel-Bot-mac-x64.dmg (Intel)."
           if gh release view kestrel-bot >/dev/null 2>&1; then
-            gh release edit kestrel-bot --prerelease --title "Command Bot $v" --notes "$notes"
+            gh release edit kestrel-bot --prerelease --title "Kestrel Bot $v" --notes "$notes"
           else
-            gh release create kestrel-bot --prerelease --target "$GITHUB_SHA" --title "Command Bot $v" --notes "$notes"
+            gh release create kestrel-bot --prerelease --target "$GITHUB_SHA" --title "Kestrel Bot $v" --notes "$notes"
           fi
 
   windows:
@@ -77,12 +77,14 @@ jobs:
           npx electron-builder "${args[@]}"
           if [ -n "$RELEASE" ]; then
             # The installers first, latest.yml last: installed copies only see the update once its files are there.
-            gh release upload kestrel-bot release-bot/Command-Bot-Setup.exe release-bot/Command-Bot-Setup.exe.blockmap release-bot/Command-Bot-Portable.exe --clobber
+            gh release upload kestrel-bot release-bot/Kestrel-Bot-Setup.exe release-bot/Kestrel-Bot-Setup.exe.blockmap release-bot/Kestrel-Bot-Portable.exe --clobber
+            # The installer under its name while the app was called Command, so those download links keep working.
+            cp release-bot/Kestrel-Bot-Setup.exe release-bot/Command-Bot-Setup.exe && gh release upload kestrel-bot release-bot/Command-Bot-Setup.exe --clobber
             gh release upload kestrel-bot release-bot/latest.yml --clobber
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Command-Bot-windows
+          name: Kestrel-Bot-windows
           path: |
             release-bot/*.exe
             release-bot/latest.yml
@@ -119,7 +121,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Command-Bot-mac
+          name: Kestrel-Bot-mac
           path: |
             release-bot/*.dmg
             release-bot/latest-mac.yml

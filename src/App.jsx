@@ -144,7 +144,7 @@ export default function App() {
     if (ws) adopt(ws); else { resetEditors(); setWorkspace(null); }
     // eslint-disable-next-line
   }), []);
-  useEffect(() => { if (IDE) { document.title = 'Command'; document.body.style.background = '#1b1b1b'; } }, []);
+  useEffect(() => { if (IDE) { document.title = 'Kestrel'; document.body.style.background = '#1b1b1b'; } }, []);
 
   useEffect(() => { setAutocomplete(settings.tabAutocomplete); }, [settings.tabAutocomplete]);
 
@@ -163,7 +163,7 @@ export default function App() {
   // Appearance
   useEffect(() => { document.documentElement.style.zoom = String((settings.uiScale || 100) / 100); }, [settings.uiScale]);
 
-  // Notifications + completion sound when Command finishes or needs approval
+  // Notifications + completion sound when Kestrel finishes or needs approval
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   useEffect(() => api.agent.onEvent((ev) => {
@@ -171,7 +171,7 @@ export default function App() {
     const s = settingsRef.current;
     const chat = useChatsSnapshot().chats.find((c) => c.id === ev.chatId);
     if (!chat) return; // another window's chat
-    const title = ev.type === 'approval' ? 'Command needs approval' : 'Command finished';
+    const title = ev.type === 'approval' ? 'Kestrel needs approval' : 'Kestrel finished';
     const body = ev.type === 'approval' ? `Run: ${ev.command}` : chat?.title || 'Your task is done';
     if (s.completionSound) chime(ev.type === 'approval');
     if (s.systemNotifications !== false && !document.hasFocus()) {
@@ -307,17 +307,17 @@ export default function App() {
     if (why === 'manual' || (a.computer || 'off') !== 'off') { setSettingsOpen(null); setHomePage('automations'); }
     else toast(`${a.name} started its scheduled run`);
   }, [workspace, info, toast, updateSettings, ensureAgentProject]);
-  useAutomationScheduler(settings, runAutomation); // the personal agent team, in Command and Command Bot
+  useAutomationScheduler(settings, runAutomation); // the personal agent team, in Kestrel and Kestrel Bot
   // Leaving the Agents page: the home chat shouldn't keep showing an agent's conversation.
   useEffect(() => { if (!['automations', 'pilot'].includes(homePage) && activeChat(getChatState())?.agentId) store.newChat(workspace?.root ?? null); }, [homePage]); // eslint-disable-line // only the home window runs automations
 
   const openCustomize = useCallback(() => { if (IDE) { api.windows.focusHome({ type: 'customize' }); return; } setSettingsOpen(null); setHomePage('customize'); }, []);
 
-  // Log in / Sign up: Command's own screen (no website).
+  // Log in / Sign up: Kestrel's own screen (no website).
   const connectApi = useCallback((tab) => setConnectOpen(tab === 'signup' ? 'signup' : 'login'), []);
   // First launch: offer the sign-up screen once (home window only). Automatic Free keys keep the app usable if they skip it.
   useEffect(() => {
-    // Command no longer needs an account or key to chat, so the sign-up screen isn't opened by itself any more.
+    // Kestrel no longer needs an account or key to chat, so the sign-up screen isn't opened by itself any more.
     if (IDE || !settings || settings.authPrompted) return;
     updateSettings({ authPrompted: true });
   }, [settings?.authPrompted]); // eslint-disable-line
@@ -330,7 +330,7 @@ export default function App() {
     catch {
       try {
         await api.fs.create(p, false);
-        await api.fs.writeFile(p, '# Project rules for Command\n\nCommand follows these in every chat in this project. Examples:\n\n- Use TypeScript and functional React components\n- Run `npm test` after changes\n- Never edit files in /generated\n');
+        await api.fs.writeFile(p, '# Project rules for Kestrel\n\nKestrel follows these in every chat in this project. Examples:\n\n- Use TypeScript and functional React components\n- Run `npm test` after changes\n- Never edit files in /generated\n');
       } catch (e) { toast(cleanErr(e)); return; }
     }
     setSettingsOpen(null);
@@ -368,7 +368,7 @@ export default function App() {
 
   // ---------- commands ----------
   const commands = useMemo(() => [
-    { id: 'newchat', label: 'Command: New Chat', kbd: 'Ctrl+N', run: newChat },
+    { id: 'newchat', label: 'Kestrel: New Chat', kbd: 'Ctrl+N', run: newChat },
     { id: 'home', label: 'View: Agents Home', kbd: 'Ctrl+Shift+H', run: goHome },
     { id: 'ide', label: 'View: Open IDE Window', kbd: 'Ctrl+E', run: () => goIde() },
     { id: 'newproject', label: 'File: New Project from Scratch…', run: newProject },
@@ -386,19 +386,19 @@ export default function App() {
     { id: 'terminal', label: 'View: Toggle Terminal', kbd: 'Ctrl+`', run: () => (IDE ? setPanelOpen((o) => !o) : goIde({ action: 'terminal' })) },
     { id: 'clone', label: 'Git: Clone Repository…', run: () => (IDE ? cloneRepo() : goIde()) },
     { id: 'ssh', label: 'Remote: Connect via SSH…', run: () => (IDE ? connectSsh() : goIde()) },
-    { id: 'agent', label: 'Command: Focus Chat', kbd: 'Ctrl+I', run: showAgent },
-    { id: 'agentToggle', label: 'Command: Toggle Agent Panel', kbd: 'Ctrl+Alt+B', run: () => setAgentOpen((o) => !o) },
-    { id: 'inline', label: 'Command: Edit Selection Inline', kbd: 'Ctrl+K', run: () => editorRef.current?.openInline() },
-    { id: 'addsel', label: 'Command: Add Selection to Chat', kbd: 'Ctrl+L', run: addSelectionToChat },
-    { id: 'mode', label: 'Command: Next Mode (Build / Plan / Ask)', kbd: 'Ctrl+.', run: () => updateSettings({ mode: nextMode(settings.mode) }) },
-    ...MODES.map((m) => ({ id: 'mode-' + m.id, label: `Command: ${m.name} Mode`, run: () => updateSettings({ mode: m.id }) })),
-    ...(info?.models || []).filter((m) => !m.hidden).map((m) => ({ id: 'model-' + m.id, label: `Command: Use ${m.name} (${m.tag})`, run: () => updateSettings({ model: m.id }) })),
-    ...(info?.efforts || []).map((e) => ({ id: 'effort-' + e.id, label: `Command: Effort ${e.name}`, run: () => updateSettings({ effort: e.id }) })),
+    { id: 'agent', label: 'Kestrel: Focus Chat', kbd: 'Ctrl+I', run: showAgent },
+    { id: 'agentToggle', label: 'Kestrel: Toggle Agent Panel', kbd: 'Ctrl+Alt+B', run: () => setAgentOpen((o) => !o) },
+    { id: 'inline', label: 'Kestrel: Edit Selection Inline', kbd: 'Ctrl+K', run: () => editorRef.current?.openInline() },
+    { id: 'addsel', label: 'Kestrel: Add Selection to Chat', kbd: 'Ctrl+L', run: addSelectionToChat },
+    { id: 'mode', label: 'Kestrel: Next Mode (Build / Plan / Ask)', kbd: 'Ctrl+.', run: () => updateSettings({ mode: nextMode(settings.mode) }) },
+    ...MODES.map((m) => ({ id: 'mode-' + m.id, label: `Kestrel: ${m.name} Mode`, run: () => updateSettings({ mode: m.id }) })),
+    ...(info?.models || []).filter((m) => !m.hidden).map((m) => ({ id: 'model-' + m.id, label: `Kestrel: Use ${m.name} (${m.tag})`, run: () => updateSettings({ model: m.id }) })),
+    ...(info?.efforts || []).map((e) => ({ id: 'effort-' + e.id, label: `Kestrel: Effort ${e.name}`, run: () => updateSettings({ effort: e.id }) })),
     { id: 'settings', label: 'Preferences: Open Settings', kbd: 'Ctrl+,', run: () => setSettingsOpen('general') },
     { id: 'server', label: 'Preferences: AI Provider', run: () => setSettingsOpen('server') },
     { id: 'zoomin', label: 'View: Increase Editor Font Size', kbd: 'Ctrl+=', run: () => updateSettings({ fontSize: Math.min(28, settings.fontSize + 1) }) },
     { id: 'zoomout', label: 'View: Decrease Editor Font Size', kbd: 'Ctrl+-', run: () => updateSettings({ fontSize: Math.max(10, settings.fontSize - 1) }) },
-    { id: 'about', label: 'Help: About Command', run: () => setSettingsOpen('about') },
+    { id: 'about', label: 'Help: About Kestrel', run: () => setSettingsOpen('about') },
     { id: 'site', label: 'Help: Visit kstrlsi', run: () => api.shell.openExternal('https://kstrlsi.base44.app/') },
   ], [newChat, newProject, pickFolder, newUntitled, active, saveFile, tabs, closeTab, closeFolder, mainView, showAgent, addSelectionToChat, updateSettings, settings, info, goIde, goHome, cloneRepo, connectSsh]);
 
@@ -469,7 +469,7 @@ export default function App() {
       <div className="bg-orbs" aria-hidden="true"><span className="o1" /><span className="o2" /><span className="o3" /></div>
       {IDE ? (
         <TitleBar
-          title={workspace ? `${workspace.name} — Command` : 'Command'}
+          title={workspace ? `${workspace.name} — Kestrel` : 'Kestrel'}
           left={<>
             <span className="tb-sep" />
             <button className="icon-btn" title="Toggle Sidebar (Ctrl+B)" disabled={!workspace} onClick={() => cmd('sidebar')}><PanelLeft size={16} /></button>
@@ -479,7 +479,7 @@ export default function App() {
             {upgradeVisible && <button className="tb-upgrade" onClick={() => setSettingsOpen('plan')}>Upgrade</button>}
             <button className="icon-btn" title="New Chat (Ctrl+N)" onClick={newChat}><Plus size={17} /></button>
             <button className="icon-btn" title="Toggle Terminal (Ctrl+`)" style={panelOpen ? { color: '#fff' } : null} onClick={() => setPanelOpen((o) => !o)}><PanelBottom size={16} /></button>
-            <button className="icon-btn" title="Toggle Command Panel (Ctrl+Alt+B)" style={agentOpen && workspace ? { color: '#fff' } : null} onClick={() => { setAgentOpen((o) => !o); }}><MessageSquare size={15} /></button>
+            <button className="icon-btn" title="Toggle Kestrel Panel (Ctrl+Alt+B)" style={agentOpen && workspace ? { color: '#fff' } : null} onClick={() => { setAgentOpen((o) => !o); }}><MessageSquare size={15} /></button>
             <button className="icon-btn" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen((v) => (v ? null : 'general'))}><Settings2 size={16} /></button>
           </>}
         />
@@ -531,7 +531,7 @@ export default function App() {
             </>
           )}
           <main className="home-main">
-            {/* Top right of the work area: Get MAX (and the IDE window in Command). */}
+            {/* Top right of the work area: Get MAX (and the IDE window in Kestrel). */}
             {!['plans', 'automations'].includes(homePage) && (
               <div className="cx-topright">
                 {homePage === 'chat' && <button className={'cx-ib' + (sidePanel ? ' on' : '')} title={`${sidePanel ? 'Hide' : 'Show'} changes, code and websites`} onClick={() => setSidePanel((v) => !v)}><PanelRight size={16} /></button>}
@@ -560,7 +560,7 @@ export default function App() {
             <button className={'act' + (view === 'explorer' ? ' active' : '')} title="Explorer (Ctrl+Shift+E)" onClick={() => setView((v) => (v === 'explorer' ? null : 'explorer'))}><Files size={20} /></button>
             <button className={'act' + (view === 'search' ? ' active' : '')} title="Search (Ctrl+Shift+F)" onClick={() => { setView((v) => (v === 'search' ? null : 'search')); setSearchFocus((n) => n + 1); }}><Search size={20} /></button>
             <button className={'act' + (view === 'git' ? ' active' : '')} title="Source Control (Ctrl+Shift+G)" onClick={() => setView((v) => (v === 'git' ? null : 'git'))}><GitBranch size={20} />{gitCount > 0 && <span className="badge">{gitCount > 99 ? '99+' : gitCount}</span>}</button>
-            <button className={'act' + (agentOpen ? ' active' : '')} title="Command Agent (Ctrl+I)" onClick={() => setAgentOpen((o) => !o)}><Bot size={20} /></button>
+            <button className={'act' + (agentOpen ? ' active' : '')} title="Kestrel Agent (Ctrl+I)" onClick={() => setAgentOpen((o) => !o)}><Bot size={20} /></button>
             <button className={'act' + (panelOpen ? ' active' : '')} title="Terminal (Ctrl+`)" onClick={() => setPanelOpen((o) => !o)}><TerminalSquare size={20} /></button>
             <div className="spacer" />
             <button className="act" title="Settings (Ctrl+,)" onClick={() => setSettingsOpen('general')}><Settings2 size={20} /></button>

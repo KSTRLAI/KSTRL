@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Check, ChevronRight, ChevronLeft, Info, SlidersHorizontal } from 'lucide-react';
 
 // Flagship first, like the reference dropdown.
-const ORDER = ['colossus-4', 'colossus-3', 'colossus-2.2', 'colossus-2.1'];
-const NOTE = { 'colossus-4': 'Uses 6× usage', 'colossus-3': 'Uses 4× usage' };
+const ORDER = ['colossus-4.1', 'colossus-4', 'colossus-3', 'colossus-2.2'];
+const NOTE = { 'colossus-4.1': 'Uses 8× usage', 'colossus-4': 'Uses 6× usage', 'colossus-3': 'Uses 4× usage' };
 
 export const enabledModels = (info, settings) => {
   const all = (info?.models || []).filter((m) => !m.hidden).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
@@ -12,27 +12,22 @@ export const enabledModels = (info, settings) => {
   return list.length ? list : all;
 };
 
-// Picks the model for a request: Plan → Colossus 2.1 (saves usage); UltraCode effort → Colossus 2.2 UC;
-// "Auto" → by task size. The main process applies the same Plan/UltraCode rules.
+// Picks the model for a request: Plan → Colossus 2.2 (saves usage); "Auto" → by task size.
+// The main process applies the same Plan rule.
 export function resolveModel(info, settings, { text = '', contextCount = 0, mode } = {}) {
   const all = info?.models || [];
   if ((mode || settings.mode) === 'plan') {
-    const m = all.find((x) => x.id === 'colossus-2.1');
+    const m = all.find((x) => x.id === 'colossus-2.2');
     if (m) return { model: m, auto: false };
-  }
-  if (settings.effort === 'ultracode') {
-    const uc = all.find((m) => m.id === 'colossus-2.2-uc');
-    if (uc) return { model: uc, auto: false };
   }
   const list = enabledModels(info, settings);
   if (settings.model !== 'auto') return { model: list.find((m) => m.id === settings.model) || list[0], auto: false };
   const pick = (...ids) => ids.map((id) => list.find((m) => m.id === id)).find(Boolean) || list[0];
   const effort = settings.effort;
   let m;
-  if (effort === 'max' || contextCount > 2 || text.length >= 1200) m = pick('colossus-4', 'colossus-3', 'colossus-2.2', 'colossus-2.1');
-  else if (effort === 'high' || contextCount > 1 || text.length >= 600) m = pick('colossus-2.2', 'colossus-3', 'colossus-4', 'colossus-2.1');
-  else if (mode === 'build' || contextCount > 0 || text.length >= 220) m = pick('colossus-2.1', 'colossus-2.2', 'colossus-3');
-  else m = pick('colossus-2.1', 'colossus-2.2', 'colossus-3');
+  if (effort === 'max' || contextCount > 2 || text.length >= 1200) m = pick('colossus-4.1', 'colossus-4', 'colossus-3', 'colossus-2.2');
+  else if (effort === 'high' || contextCount > 1 || text.length >= 600) m = pick('colossus-3', 'colossus-4', 'colossus-2.2');
+  else m = pick('colossus-2.2', 'colossus-3');
   return { model: m, auto: true };
 }
 
@@ -48,24 +43,22 @@ export function providerPick(settings) {
 }
 
 // What the model button shows: the model in white and the effort in grey ("Colossus 3  High").
-// UltraCode shows as an effort, never as "Colossus 2.2 UC".
 export function modelParts(info, settings) {
   const effort = (info?.efforts || []).find((e) => e.id === settings.effort);
   let name;
   const pp = providerPick(settings);
   if (pp) name = pp.current.name;
-  else if (settings.mode === 'plan') name = 'Colossus 2.1';
+  else if (settings.mode === 'plan') name = 'Colossus 2.2';
   else if (settings.model === 'auto') name = 'Auto';
   else name = (info?.models || []).find((m) => m.id === settings.model)?.name || 'Model';
   return { name, effort: settings.fastMode ? 'Fast' : effort?.name || '' };
 }
 
-// Name shown on a reply. UltraCode runs Colossus 2.2 UC under the hood but is shown as an effort.
+// Name shown on a reply.
 export function runLabel(info, settings, model, auto) {
   if (!model) return '';
   const pp = providerPick(settings);
   if (pp) return pp.current.name;
-  if (model.id === 'colossus-2.2-uc') return `${modelParts(info, settings).name} · UltraCode`;
   return auto ? `${model.name} · Auto` : model.name;
 }
 
@@ -101,7 +94,7 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
   const [view, setView] = useState('models'); // models | effort | more
   const pp = providerPick(settings);
   const enabled = enabledModels(info, settings);
-  const list = enabled.filter((m) => !m.more); // the main list; the rest (Colossus 2.1) live under More models
+  const list = enabled.filter((m) => !m.more); // the main list; the rest (Colossus 2.2) live under More models
   const moreList = enabled.filter((m) => m.more);
   const onMore = moreList.some((m) => m.id === settings.model);
   const efforts = info?.efforts || [];

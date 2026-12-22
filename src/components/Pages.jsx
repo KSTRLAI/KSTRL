@@ -1,4 +1,4 @@
-// Pages reached from the sidebar: Library (what Command made), More (agents, Pilot, …) and the plans page (Get MAX).
+// Pages reached from the sidebar: Library (what Kestrel made), More (agents, Pilot, …) and the plans page (Get MAX).
 import React, { useMemo, useState } from 'react';
 import { Search, FileCode2, FilePlus2, FilePen, Crown, Check, ArrowLeft, Bot, MousePointer2, Settings2, Layers, PanelRight, Cable, KeyRound, Sparkles, Zap, Infinity as InfinityIcon, Gauge, Rocket, MessageSquare, Brain } from 'lucide-react';
 import { useChats } from '../lib/chatStore.js';
@@ -13,7 +13,7 @@ const when = (t) => {
   return d >= today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 
-// ---- Library: every file Command created or changed, newest first ----
+// ---- Library: every file Kestrel created or changed, newest first ----
 export function LibraryPage({ settings, onOpenChat }) {
   const s = useChats();
   const [q, setQ] = useState('');
@@ -63,13 +63,13 @@ export function LibraryPage({ settings, onOpenChat }) {
   );
 }
 
-// ---- More: the rest of Command ----
+// ---- More: the rest of Kestrel ----
 export function MorePage({ onOpen }) {
   const cards = [
     { id: 'automations', title: 'Agent team', d: 'Your own agents: each has a face, a job and its own way of working. Run them now or on a schedule.', art: <div className="cx-card-buddies"><PixelBuddy look={{ character: 'bolt', color: '#ff8fab' }} size={44} /><PixelBuddy look={{ character: 'whiskers', color: '#ffd166' }} size={44} /><PixelBuddy look={{ character: 'boo', color: '#b392f0' }} size={44} /></div> },
     { id: 'pilot', title: 'Pilot', d: `Let ${APP_NAME} use your computer with its own cursor: it clicks, types and opens apps while you watch.`, art: <PilotCursor size={46} /> },
     { id: 'customize', title: 'Plugins', d: 'Connect GitHub, Notion, Linear, Figma and more, and add skills.', icon: Cable },
-    ...(BOT ? [] : [{ id: 'ide', title: 'IDE window', d: 'The full editor: files, tabs, terminal and git, with Command beside your code.', icon: PanelRight }]),
+    ...(BOT ? [] : [{ id: 'ide', title: 'IDE window', d: 'The full editor: files, tabs, terminal and git, with Kestrel beside your code.', icon: PanelRight }]),
     { id: 'settings', title: 'Settings', d: 'Appearance, models, agents, updates and more.', icon: Settings2 },
   ];
   return (
@@ -90,7 +90,7 @@ export function MorePage({ onOpen }) {
 
 // ---- Plans: Free and MAX (gold); "See all plans" adds pay-as-you-go API credits ----
 const FREE = [[MessageSquare, 'Chat and build with the Colossus models'], [Gauge, 'Daily usage that resets every night'], [Cable, 'Plugins, skills and agents'], [Bot, 'Your personal agent team']];
-const MAX = [[Rocket, '20× the daily usage of Free'], [Brain, 'Max effort on every model'], [Crown, 'Colossus 4, the flagship, all day'], [Sparkles, 'Early access to new models'], [Zap, 'Priority on the Command server'], [Check, 'Everything in Free']];
+const MAX = [[Rocket, '20× the daily usage of Free'], [Brain, 'Max effort on every model'], [Crown, 'Colossus 4.1, the flagship, all day'], [Sparkles, 'Early access to new models'], [Zap, 'Priority on the Kestrel server'], [Check, 'Everything in Free']];
 const API = [[KeyRound, 'API keys for your own apps and scripts'], [InfinityIcon, 'No daily limit: use what you buy'], [Layers, 'Every Colossus model through one endpoint']];
 
 export function PlansPage({ settings, onUpgrade, onApi, onBack }) {

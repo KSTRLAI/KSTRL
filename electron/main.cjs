@@ -15,7 +15,7 @@ const mcp = require('./mcp.cjs');
 const flavor = require('./flavor.cjs');
 const BOT = flavor.BOT;
 
-// Command keeps its data (settings, chats, logins) in the KSTRL folder it has always used; Command Bot has its own.
+// Kestrel keeps its data (settings, chats, logins) in the KSTRL folder it has always used; Kestrel Bot has its own.
 app.setName(flavor.NAME);
 app.setPath('userData', path.join(app.getPath('appData'), flavor.DATA_DIR));
 
@@ -48,7 +48,7 @@ nativeTheme.themeSource = 'dark';
 // Every window gets every event; each renderer only acts on its own chats and terminals.
 const send = (channel, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload); };
 const focused = () => BrowserWindow.getFocusedWindow() || win || ideWin;
-const wsTitle = () => (BOT ? flavor.NAME : ws.getRoot() ? `${path.basename(ws.getRoot())} — Command` : 'Command');
+const wsTitle = () => (BOT ? flavor.NAME : ws.getRoot() ? `${path.basename(ws.getRoot())} — Kestrel` : 'Kestrel');
 const agent = new AgentManager(send);
 const terms = new TerminalManager(send);
 
@@ -62,7 +62,7 @@ function createWindow(kind = 'home') {
     backgroundColor: kind === 'ide' ? '#1b1b1b' : '#0e0e0e',
     icon: path.join(__dirname, '..', isDev ? 'public' : 'dist', 'icon.png'),
     show: false,
-    // macOS keeps its own traffic lights. Windows and Linux get Command's own rounded window buttons (TitleBar.jsx).
+    // macOS keeps its own traffic lights. Windows and Linux get Kestrel's own rounded window buttons (TitleBar.jsx).
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     // ('hidden' without titleBarOverlay: no system buttons, but Windows keeps its resize edges and snapping.)
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 12 } } : {}),
@@ -77,12 +77,12 @@ function createWindow(kind = 'home') {
   // Windows: menus live in the window. macOS needs an app menu for Cmd+C/V/Q and window handling.
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   w.once('ready-to-show', () => { if (kind === 'home') w.maximize(); w.show(); });
-  // Command Bot is the same interface in its own mode (#bot).
+  // Kestrel Bot is the same interface in its own mode (#bot).
   const hash = kind === 'ide' ? 'ide' : BOT ? 'bot' : '';
   if (isDev) w.loadURL('http://localhost:5173' + (hash ? '/#' + hash : ''));
   else w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), hash ? { hash } : undefined);
 
-  // Open external links in the system browser, never inside Command.
+  // Open external links in the system browser, never inside Kestrel.
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -102,7 +102,7 @@ function createWindow(kind = 'home') {
 }
 
 function openIde(payload) {
-  if (BOT) return false; // Command Bot has no editor window
+  if (BOT) return false; // Kestrel Bot has no editor window
   if (ideWin && !ideWin.isDestroyed()) {
     if (ideWin.isMinimized()) ideWin.restore();
     ideWin.show(); ideWin.focus();
@@ -208,7 +208,7 @@ handle('git:message', async () => {
   if (!diff.trim()) throw new Error('There are no changes to describe.');
   const text = await agent.quick({
     system: 'Write a git commit message for the diff. First line: imperative summary under 72 characters. If the change is large, add a blank line and up to 5 short bullet points. Reply with only the commit message.',
-    user: diff, modelId: 'colossus-2.1', mode: 'commit', maxTokens: 300,
+    user: diff, modelId: 'colossus-2.2', mode: 'commit', maxTokens: 300,
   });
   return text.replace(/^```\w*\n?|```$/g, '').trim();
 });
@@ -282,7 +282,7 @@ handle('fs:rename', (a, b) => ws.renamePath(a, b));
 handle('fs:walk', () => ws.walk('.', 20000));
 handle('fs:search', (q, opts) => ws.search(q, opts, 1000));
 handle('shell:reveal', (p) => shell.showItemInFolder(ws.resolveInside(p)));
-// Projects in the sidebar. Only folders Command already knows (recent projects) can be revealed or trashed.
+// Projects in the sidebar. Only folders Kestrel already knows (recent projects) can be revealed or trashed.
 const knownProject = (p) => typeof p === 'string' && (settings.load().recentFolders || []).includes(p);
 handle('projects:forget', (p) => {
   const s = settings.load();
@@ -348,7 +348,7 @@ if (!gotLock) app.quit();
 else {
   app.on('second-instance', (_e, argv) => { const link = linkFrom(argv); if (link) handleDeepLink(link); else focusHome(); });
   app.on('open-url', (e, url) => { e.preventDefault(); app.whenReady().then(() => handleDeepLink(url)); });
-  if (app.isPackaged && !BOT) app.setAsDefaultProtocolClient('kstrl'); // the installer registers it too; kstrl:// links belong to Command
+  if (app.isPackaged && !BOT) app.setAsDefaultProtocolClient('kstrl'); // the installer registers it too; kstrl:// links belong to Kestrel
   app.whenReady().then(() => {
     const s = settings.load();
     const appPath = path.resolve(app.getAppPath());

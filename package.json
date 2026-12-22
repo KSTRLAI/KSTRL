@@ -1,9 +1,9 @@
 {
   "name": "kstrl",
-  "productName": "Command",
+  "productName": "Kestrel",
   "version": "2.12.2",
   "botVersion": "1.2.2",
-  "description": "Command — the AI coding environment powered by the Colossus models.",
+  "description": "Kestrel — the AI coding environment powered by the Colossus models.",
   "author": "KSTRL",
   "license": "UNLICENSED",
   "private": true,
@@ -47,8 +47,8 @@
   },
   "build": {
     "appId": "ai.kstrl.app",
-    "productName": "Command",
-    "copyright": "Copyright © 2026 Command",
+    "productName": "Kestrel",
+    "copyright": "Copyright © 2026 Kestrel",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -89,10 +89,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Command",
+      "shortcutName": "Kestrel",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "artifactName": "Command-Setup.${ext}"
+      "artifactName": "Kestrel-Setup.${ext}"
     },
     "asarUnpack": [
       "node_modules/node-pty/**",
@@ -100,7 +100,7 @@
     ],
     "npmRebuild": false,
     "portable": {
-      "artifactName": "Command-Portable.${ext}"
+      "artifactName": "Kestrel-Portable.${ext}"
     },
     "publish": [
       {
@@ -131,15 +131,15 @@
       "icon": "build/icon.png",
       "category": "public.app-category.developer-tools",
       "identity": "-",
-      "artifactName": "Command-mac-${arch}.${ext}",
+      "artifactName": "Kestrel-mac-${arch}.${ext}",
       "files": [
         "!node_modules/node-pty/prebuilds/win32-*/**",
         "!node_modules/node-pty/third_party/**"
       ]
     },
     "dmg": {
-      "title": "Command",
-      "artifactName": "Command-mac-${arch}.${ext}"
+      "title": "Kestrel",
+      "artifactName": "Kestrel-mac-${arch}.${ext}"
     }
   },
   "optionalDependencies": {

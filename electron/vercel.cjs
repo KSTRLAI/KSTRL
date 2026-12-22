@@ -1,4 +1,4 @@
-// Built-in Vercel plugin. Vercel's own MCP server only lets approved apps sign in, so Command talks to the
+// Built-in Vercel plugin. Vercel's own MCP server only lets approved apps sign in, so Kestrel talks to the
 // Vercel REST API directly with the user's access token (vercel.com/account/settings/tokens).
 const fs = require('node:fs');
 const path = require('node:path');

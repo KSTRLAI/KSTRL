@@ -1,8 +1,8 @@
-// Command and Command Bot share this interface. The main process opens Command Bot's window at #bot.
+// Kestrel and Kestrel Bot share this interface. The main process opens Kestrel Bot's window at #bot.
 export const BOT = typeof window !== 'undefined' && window.location.hash === '#bot';
-export const APP_NAME = BOT ? 'Command Bot' : 'Command';
+export const APP_NAME = BOT ? 'Kestrel Bot' : 'Kestrel';
 
-// What a Command Bot agent may reach on this computer. A plain Command Bot chat only gets the web.
+// What a Kestrel Bot agent may reach on this computer. A plain Kestrel Bot chat only gets the web.
 export const DEFAULT_ACCESS = { files: 'off', terminal: 'off', web: 'on' };
 export const CHAT_ACCESS = { files: 'off', terminal: 'off', web: 'on' };
 export const accessOf = (a) => ({ ...DEFAULT_ACCESS, ...(a?.access || {}) });

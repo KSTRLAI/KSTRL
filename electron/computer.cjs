@@ -30,7 +30,7 @@ async function screenshot() {
   const phys = { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) };
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: phys.w, height: phys.h } });
   const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
-  if (!src || src.thumbnail.isEmpty()) throw new Error(process.platform === 'darwin' ? 'Couldn’t capture the screen. Allow Command in System Settings → Privacy & Security → Screen Recording, then restart it.' : 'Couldn’t capture the screen.');
+  if (!src || src.thumbnail.isEmpty()) throw new Error(process.platform === 'darwin' ? 'Couldn’t capture the screen. Allow Kestrel in System Settings → Privacy & Security → Screen Recording, then restart it.' : 'Couldn’t capture the screen.');
   let img = src.thumbnail;
   const size = img.getSize();
   if (size.width > MAX_W) img = img.resize({ width: MAX_W, quality: 'good' });
@@ -124,7 +124,7 @@ const MOUSE = { left: [0x2, 0x4], right: [0x8, 0x10], middle: [0x20, 0x40] };
 // ---------- macOS ----------
 const jxa = (src) => new Promise((resolve, reject) => execFile('osascript', ['-l', 'JavaScript', '-e', src], { timeout: 20000 }, (e, _o, err) => (e ? reject(new Error(macErr(err || e.message))) : resolve())));
 const osa = (src) => new Promise((resolve, reject) => execFile('osascript', ['-e', src], { timeout: 20000 }, (e, _o, err) => (e ? reject(new Error(macErr(err || e.message))) : resolve())));
-const macErr = (m) => (/not allowed|1002|assistive|accessibility/i.test(m) ? 'macOS blocked it. Allow Command in System Settings → Privacy & Security → Accessibility, then try again.' : String(m).trim().slice(0, 300));
+const macErr = (m) => (/not allowed|1002|assistive|accessibility/i.test(m) ? 'macOS blocked it. Allow Kestrel in System Settings → Privacy & Security → Accessibility, then try again.' : String(m).trim().slice(0, 300));
 const macMouse = (events) => jxa(`ObjC.import('CoreGraphics');\n${events.map(([type, x, y, btn, clicks]) => `{const e=$.CGEventCreateMouseEvent(null,${type},$.CGPointMake(${x},${y}),${btn || 0});${clicks ? `$.CGEventSetIntegerValueField(e,1,${clicks});` : ''}$.CGEventPost(0,e);delay(0.03);}`).join('\n')}`);
 const MAC_KEY = { enter: 36, return: 36, tab: 48, space: 49, backspace: 51, delete: 117, del: 117, escape: 53, esc: 53, left: 123, right: 124, down: 125, up: 126, home: 115, end: 119, pageup: 116, pagedown: 121, f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111 };
 const MAC_MOD = { cmd: 'command down', command: 'command down', meta: 'command down', super: 'command down', win: 'command down', ctrl: 'control down', control: 'control down', alt: 'option down', option: 'option down', shift: 'shift down' };
@@ -272,8 +272,8 @@ function describe(name, i) {
   }
 }
 
-// ---------- Command's own cursor ----------
-// A transparent, click-through window over the main screen shows Command's glass cursor gliding to each spot before it
+// ---------- Kestrel's own cursor ----------
+// A transparent, click-through window over the main screen shows Kestrel's glass cursor gliding to each spot before it
 // acts, with a ripple on clicks. It's kept out of screenshots (content protection), so the model never sees it.
 // After a click, drag or scroll, the real mouse goes back to where the user left it, so it feels like a second mouse.
 let ghost = null;
@@ -300,7 +300,7 @@ function showGhost() {
   ghost.once('ready-to-show', () => ghost?.showInactive());
 }
 function hideGhost() { if (ghost && !ghost.isDestroyed()) ghost.destroy(); ghost = null; }
-// Glide Command's cursor to a screenshot point (and ripple on a click), then give the animation a moment.
+// Glide Kestrel's cursor to a screenshot point (and ripple on a click), then give the animation a moment.
 async function glide(x, y, click = false) {
   if (!ghost || ghost.isDestroyed() || !last) return;
   const d = screen.getPrimaryDisplay();
@@ -323,7 +323,7 @@ async function restoreMouse(p) {
 let bar = null;
 let hidden = [];
 let pendingAsk = null;
-// Ask the user on the bar (Command's window is out of the way while the agent works).
+// Ask the user on the bar (Kestrel's window is out of the way while the agent works).
 function ask(text) {
   if (!bar || bar.isDestroyed()) return Promise.resolve(false);
   if (pendingAsk) pendingAsk(false);
@@ -336,7 +336,7 @@ function ask(text) {
 }
 function startSession(agentName, onStop) {
   endSession();
-  // Get Command's own windows out of the way so the agent sees the desktop.
+  // Get Kestrel's own windows out of the way so the agent sees the desktop.
   hidden = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized());
   for (const w of hidden) w.minimize();
   const d = screen.getPrimaryDisplay().workArea;
