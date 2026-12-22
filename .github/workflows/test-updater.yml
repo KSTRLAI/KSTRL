@@ -1,4 +1,4 @@
-# Temporary: checks that Kestrel Server's in-app update installs the new version and reopens it.
+# Temporary: checks that Kestrel Server's in-app update installs the new version and reopens it (removed once it passes).
 name: Test server updater
 on:
   push:

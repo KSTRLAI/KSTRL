@@ -70,11 +70,83 @@ def installed() -> bool:
     return can_self_update() and any(Path(sys.executable).parent.glob("unins*.exe"))
 
 
-def run_setup(setup: Path):
-    """Update an installed copy: the new installer runs silently, replaces the exe and reopens it."""
-    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
-    subprocess.Popen([str(setup), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"], close_fds=True, env=env,
-                     creationflags=0x00000008 | 0x00000200)
+# The hand-off: a tiny script that waits until this Kestrel Server has fully exited (its window, its server, and the
+# exe's own launcher process), then installs the update and opens the new version. Starting the installer while the
+# old exe was still running left the file locked, and a silent install with message boxes suppressed then gave up
+# without a word: Kestrel Server closed and nothing came back. If the update can't be installed, the script reopens
+# the version that was running and leaves a note, so Kestrel Server says what happened.
+HANDOFF = r"""@echo off
+setlocal
+set "P1=%~1"
+set "P2=%~2"
+set "SRC=%~3"
+set "EXE=%~4"
+set "MODE=%~5"
+set "LOG=%~6"
+set /a N=0
+:wait
+set /a N+=1
+if %N% gtr 90 goto go
+tasklist /FI "PID eq %P1%" /NH 2>nul | find " %P1% " >nul && goto later
+tasklist /FI "PID eq %P2%" /NH 2>nul | find " %P2% " >nul && goto later
+goto go
+:later
+ping -n 2 127.0.0.1 >nul
+goto wait
+:go
+ping -n 2 127.0.0.1 >nul
+if /i "%MODE%"=="setup" goto setup
+set /a N=0
+:swap
+move /y "%SRC%" "%EXE%" >nul 2>&1 && goto open
+set /a N+=1
+if %N% gtr 30 goto failed
+ping -n 2 127.0.0.1 >nul
+goto swap
+:open
+start "" "%EXE%"
+exit /b 0
+:setup
+"%SRC%" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS "/LOG=%LOG%"
+if errorlevel 1 goto failed
+exit /b 0
+:failed
+echo failed>"%LOG%.failed"
+if exist "%EXE%" start "" "%EXE%"
+exit /b 1
+"""
+
+
+def clean_env() -> dict:
+    """This app's environment without PyInstaller's run-time state, so the new exe starts as a fresh app instead of
+    trying to reuse this one's unpacked files (which are deleted as this copy exits)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI_") and k not in ("_MEIPASS2", "_MEIPASS")}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+def handoff(mode: str, src: Path, work: Path, log: Path):
+    """Run the update after this process exits. mode "setup": src is the new installer (it reopens Kestrel Server);
+    mode "exe": src is the new exe, moved over this one and started."""
+    script = work / "kestrel-server-update.cmd"
+    with open(script, "w", encoding="ascii", newline="\r\n") as f:  # a batch file wants Windows line endings
+        f.write(HANDOFF)
+    for p in (log, log.with_name(log.name + ".failed")):
+        p.unlink(missing_ok=True)
+    exe = Path(sys.executable)
+    # cmd /s /c "<line>": the outer quotes are stripped as a pair, so the quoted paths inside survive.
+    line = f'cmd.exe /d /s /c ""{script}" {os.getpid()} {os.getppid()} "{src}" "{exe}" {mode} "{log}""'
+    flags = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    try:  # also outside any job this app is in, so closing it can't end the update
+        subprocess.Popen(line, close_fds=True, env=clean_env(), creationflags=flags | 0x01000000)
+    except OSError:
+        subprocess.Popen(line, close_fds=True, env=clean_env(), creationflags=flags)
+
+
+def run_setup(setup: Path, work: Path | None = None):
+    """Update an installed copy: once this copy has exited, the new installer runs silently and reopens it."""
+    work = work or setup.parent
+    handoff("setup", setup, work, work / "update-setup.log")
 
 
 def can_self_update() -> bool:
@@ -101,23 +173,20 @@ def download(url: str, dest: Path, progress=None):
     tmp.replace(dest)
 
 
-def apply(new_exe: Path):
-    """Swap in the new exe and start it. Windows lets a running exe be renamed, not overwritten."""
-    exe = Path(sys.executable)
-    old = exe.with_name(exe.stem + ".old.exe")
-    try:
-        old.unlink(missing_ok=True)
-    except OSError:
-        old = exe.with_name(exe.stem + f".old{os.getpid()}.exe")
-    exe.rename(old)
-    try:
-        new_exe.replace(exe)
-    except OSError:
-        old.rename(exe)  # put the working version back
-        raise
-    # PYINSTALLER_RESET_ENVIRONMENT: start the new exe as a fresh app, not as a child sharing this one's unpacked files.
-    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
-    subprocess.Popen([str(exe)], close_fds=True, env=env, creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+def apply(new_exe: Path, work: Path | None = None):
+    """Update the standalone exe: once this copy has exited, the new exe replaces it and starts."""
+    work = work or new_exe.parent
+    handoff("exe", new_exe, work, work / "update-exe.log")
+
+
+def last_failed(work: Path) -> str | None:
+    """A note from the hand-off if the last update couldn't be installed (read once)."""
+    for log in (work / "update-setup.log", work / "update-exe.log"):
+        flag = log.with_name(log.name + ".failed")
+        if flag.exists():
+            flag.unlink(missing_ok=True)
+            return str(log) if log.exists() else ""
+    return None
 
 
 def cleanup():

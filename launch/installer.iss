@@ -65,3 +65,34 @@ Type: files; Name: "{app}\Kestrel-Server.old*.exe"
 Type: files; Name: "{app}\Kestrel-Server.new.exe"
 Type: files; Name: "{app}\Launch.old*.exe"
 Type: files; Name: "{app}\Command-Server.old*.exe"
+
+[Code]
+// An in-app update runs this installer silently. Wait for the running copy to finish closing before replacing its
+// files: the exe stays locked until its launcher has exited and cleaned up, and a silent install that finds it
+// locked gives up without a word, which left nothing running after an update. The exe is about to be replaced
+// anyway, so once it can be deleted the old copy is gone.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Names: array[0..2] of String;
+  I, N: Integer;
+  F: String;
+begin
+  Result := '';
+  if not WizardSilent then
+    exit;
+  Names[0] := 'Kestrel-Server.exe';
+  Names[1] := 'Command-Server.exe';
+  Names[2] := 'Launch.exe';
+  for I := 0 to 2 do
+  begin
+    F := ExpandConstant('{app}\') + Names[I];
+    N := 0;
+    while FileExists(F) and (not DeleteFile(F)) and (N < 120) do
+    begin
+      Sleep(500);
+      N := N + 1;
+    end;
+    if N > 0 then
+      Log(Format('Waited %d ms for %s to close', [N * 500, Names[I]]));
+  end;
+end;

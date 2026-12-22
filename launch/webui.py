@@ -652,13 +652,20 @@ def check_update(manual=False):
     u = S["update"]
     try:
         updater.cleanup()
+        failed = updater.last_failed(B.BASE)
+        if failed is not None:  # the hand-off couldn't install the last update and reopened this version
+            u["error"] = "The last update couldn't be installed, so Kestrel Server reopened the version you had." + (f" Details: {failed}" if failed else "")
+            u["after_fail"] = True
+            ui_log("the last update couldn't be installed")
         rel = updater.latest()
     except Exception as e:  # noqa: BLE001
         u.update(error=f"Couldn't check for updates: {e}", checked=True)
         return
-    u.update(error=None, checked=True,
+    u.update(error=u.get("error") if failed is not None else None, checked=True,
              available=rel if rel and updater.newer(rel["version"], B.VERSION) else None)
     u["self"] = updater.can_self_update()
+    if failed is not None and u.get("available"):  # don't retry it automatically over and over; the button still can
+        u["failed_version"] = u["available"]["version"]
 
 
 UPDATE_EVERY = 6 * 60 * 60
@@ -707,7 +714,7 @@ def apply_update(auto=False):
         return
     if u["busy"]:
         return
-    u.update(busy=True, status="Downloading…", error=None)
+    u.update(busy=True, status="Downloading…", error=None, after_fail=False)
 
     def run():
         try:
@@ -719,13 +726,15 @@ def apply_update(auto=False):
             if updater.installed() and rel.get("setup"):  # installed with Kestrel-Server-Setup: run the new installer silently
                 setup = B.BASE / "Kestrel-Server-Setup-update.exe"
                 updater.download(rel["setup"], setup, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
-                u["status"] = "Installing the update…"
-                updater.run_setup(setup)
+                u["status"] = "Installing the update… Kestrel Server reopens by itself."
+                ui_log(f"update {rel['version']}: installer downloaded, handing off and closing")
+                updater.run_setup(setup, B.BASE)
             else:  # the standalone Kestrel-Server.exe: swap the file
                 new = exe.with_name(exe.stem + ".new.exe")
                 updater.download(rel["url"], new, lambda pct: u.__setitem__("status", f"Downloading… {pct}%"))
-                u["status"] = "Restarting…"
-                updater.apply(new)
+                u["status"] = "Restarting… Kestrel Server reopens by itself."
+                ui_log(f"update {rel['version']}: new exe downloaded, handing off and closing")
+                updater.apply(new, B.BASE)
         except Exception as e:  # noqa: BLE001
             u.update(busy=False, error=f"The update didn't work: {e}", status="", failed_version=rel["version"])
             (B.BASE / "relaunch-background").unlink(missing_ok=True)
