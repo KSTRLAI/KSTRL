@@ -535,7 +535,7 @@ export default function App() {
             {!['plans', 'automations'].includes(homePage) && (
               <div className="cx-topright">
                 {homePage === 'chat' && <button className={'cx-ib' + (sidePanel ? ' on' : '')} title={`${sidePanel ? 'Hide' : 'Show'} changes, code and websites`} onClick={() => setSidePanel((v) => !v)}><PanelRight size={16} /></button>}
-                {settings.usageToday?.plan !== 'max' && <button className="cx-getmax" onClick={go('plans')}><Crown size={14} /> Get MAX</button>}
+                {settings.usageToday?.plan !== 'max' && <button className="cx-getmax" onClick={go('plans')}><Crown size={14} /><span>Get MAX</span></button>}
               </div>
             )}
             {homePage === 'library'

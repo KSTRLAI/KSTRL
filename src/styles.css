@@ -1896,17 +1896,60 @@ button.kx-tray-item:hover { background: var(--sf-hover); color: var(--kx-text); 
 .wc-btn { width: 32px !important; height: 32px !important; border-radius: 50% !important; }
 .wc { gap: 4px !important; }
 
-/* Get MAX: a soft gold pill, no hard outline. */
-.cx-getmax { border: 0 !important; background: rgba(217,178,79,.14) !important; color: #f3d27a !important; padding: 0 14px !important; }
-.cx-getmax svg { color: #f3d27a !important; }
-.cx-getmax:hover { background: rgba(217,178,79,.22) !important; box-shadow: none !important; }
+/* ---- Gold, only for MAX: a metal-foil edge (a fine gold border whose light slowly travels around it), gold
+   lettering with depth, a polished gold button and a soft warm glow. ---- */
+@property --kx-gold-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes kxGoldTurn { to { --kx-gold-turn: 360deg; } }
+:root {
+  --kx-foil: conic-gradient(from var(--kx-gold-turn), #7a5c1e, #c99a3a 10%, #f6dc8e 17%, #fff6d6 20%, #e7c065 25%, #9c7426 38%, #6c5119 48%,
+    #b8892d 60%, #f1d27c 68%, #fff1c2 71%, #d4a845 77%, #8a6a24 90%, #7a5c1e);
+  --kx-gold-text: linear-gradient(180deg, #fff6d8 0%, #f6d98a 40%, #e0b65a 70%, #b98a2e 100%);
+  --kx-gold-fill: linear-gradient(180deg, #fff0bf 0%, #f3d47e 22%, #e2b95c 52%, #c99a3a 82%, #b5862b 100%);
+}
 
-/* MAX card: a thin gold outline and a gold glow rising from the bottom, like a premium plan card. */
-.cx-plan.max { border: 1px solid rgba(232,196,110,.55) !important; background: linear-gradient(180deg, #1c1a16 0%, #201c13 38%, #2d2513 72%, #3a2e14 100%) !important;
-  box-shadow: 0 0 0 1px rgba(232,196,110,.08), 0 30px 80px -40px rgba(217,178,79,.45) !important; }
-.cx-plan.max .badge { color: #f3d27a; background: rgba(217,178,79,.16); border: 0; }
-.cx-plan .cta.gold { background: linear-gradient(180deg, #f0cd6e, #d9ae45) !important; color: #1a1305 !important; box-shadow: none !important; }
-.cx-plan .cta.gold:hover { filter: brightness(1.06); }
+/* Get MAX: a dark pill in a gold-foil edge, gold lettering. */
+.cx-getmax { position: relative; gap: 6px !important; height: 30px !important; padding: 0 14px 0 12px !important; border-radius: 999px !important;
+  border: 1px solid transparent !important; color: #f3d27a !important;
+  background: linear-gradient(180deg, #241e12 0%, #16130d 100%) padding-box, var(--kx-foil) border-box !important;
+  box-shadow: inset 0 1px 0 rgba(255,236,180,.14), 0 6px 18px -10px rgba(226,185,92,.7) !important;
+  animation: kxGoldTurn 7s linear infinite; transition: box-shadow .25s ease, transform .12s ease !important; }
+.cx-getmax > span { background: var(--kx-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 650; letter-spacing: .015em; }
+.cx-getmax svg { color: #f1cf74 !important; filter: drop-shadow(0 0 5px rgba(241,207,116,.45)); }
+.cx-getmax:hover { background: linear-gradient(180deg, #2c2414 0%, #1a160f 100%) padding-box, var(--kx-foil) border-box !important;
+  box-shadow: inset 0 1px 0 rgba(255,236,180,.2), 0 0 0 3px rgba(226,185,92,.12), 0 8px 26px -8px rgba(226,185,92,.75) !important; }
+.cx-getmax:active { transform: scale(.97); }
+
+/* The MAX plan: a gold-foil edge, an engraved inner line, a warm glow from the top and gold details. */
+.cx-plan.max { position: relative; border: 1px solid transparent !important;
+  background: radial-gradient(120% 55% at 50% 0%, rgba(233,196,106,.17), rgba(233,196,106,0) 62%) padding-box,
+              radial-gradient(90% 40% at 50% 100%, rgba(233,196,106,.08), rgba(233,196,106,0) 70%) padding-box,
+              linear-gradient(180deg, #1c1912 0%, #141210 100%) padding-box, var(--kx-foil) border-box !important;
+  box-shadow: inset 0 1px 0 rgba(255,238,190,.12), 0 0 0 1px rgba(255,226,150,.03), 0 40px 90px -44px rgba(226,185,92,.6), 0 0 60px -30px rgba(226,185,92,.35) !important;
+  animation: sfRise .45s var(--sf-ease) both, kxGoldTurn 10s linear infinite; }
+.cx-plan.max::before { content: ''; position: absolute; inset: 7px; border-radius: 16px; border: 1px solid rgba(233,196,106,.13); pointer-events: none; }
+.cx-plan.max > * { position: relative; }
+.cx-plan.max .nm { background: var(--kx-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: .06em; }
+.cx-plan.max .title { color: #fbf5e6; }
+.cx-plan.max .sub { color: #b9ae97; }
+.cx-plan.max li { color: #ece4d2; }
+.cx-plan.max li svg { color: #e6c06a !important; }
+.cx-plan.max .badge { padding: 4px 10px !important; border-radius: 999px; font-size: 10.5px !important; font-weight: 700; letter-spacing: .14em !important;
+  border: 1px solid rgba(233,196,106,.45) !important; background: rgba(233,196,106,.07) !important; color: #f3d27a !important; }
+
+/* The MAX button: polished gold, with a light that sweeps across it on hover. */
+.cx-plan .cta.gold { position: relative; overflow: hidden; border: 0 !important; color: #2a1d05 !important; font-weight: 650;
+  background: var(--kx-gold-fill) !important; text-shadow: 0 1px 0 rgba(255,244,210,.5);
+  box-shadow: inset 0 1px 0 rgba(255,251,232,.85), inset 0 -1px 0 rgba(122,88,22,.5), 0 0 0 1px rgba(150,110,32,.55), 0 12px 30px -12px rgba(226,185,92,.8) !important; }
+.cx-plan .cta.gold::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.6) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .8s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+.cx-plan .cta.gold:hover { filter: brightness(1.04); }
+.cx-plan .cta.gold:hover::after { transform: translateX(120%); }
+.cx-plan .cta.gold > * { position: relative; }
+
+/* The MAX tag next to a plan name in Settings. */
+.pl-tag.max { color: #f3d27a !important; background: rgba(233,196,106,.08) !important; box-shadow: inset 0 0 0 1px rgba(233,196,106,.4); }
+
+@media (prefers-reduced-motion: reduce) { .cx-getmax, .cx-plan.max { animation: none !important; } }
 
 /* ---- side panel: changes, code and websites of the current chat ---- */
 .side-panel { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; margin: 0 8px 8px 0; border-radius: 16px; background: var(--sf-panel); border: 1px solid var(--sf-line); overflow: hidden; animation: spIn .22s var(--sf-ease) both; }

@@ -3,7 +3,6 @@ import { Check, ChevronRight, ChevronLeft, Info, SlidersHorizontal } from 'lucid
 
 // Flagship first, like the reference dropdown.
 const ORDER = ['colossus-4.1', 'colossus-4', 'colossus-3', 'colossus-2.2'];
-const NOTE = { 'colossus-4.1': 'Uses 8× usage', 'colossus-4': 'Uses 6× usage', 'colossus-3': 'Uses 4× usage' };
 
 export const enabledModels = (info, settings) => {
   const all = (info?.models || []).filter((m) => !m.hidden).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
@@ -172,7 +171,6 @@ export function ModelMenu({ info, settings, onSettings, onClose, onManage }) {
         return (
           <button key={m.id} className={'mm-item' + (sel ? ' sel' : '')} onClick={() => choose(m)} title={m.description}>
             <span className="nm">{m.name}</span>
-            {NOTE[m.id] && <span className="note"><Info size={12} /> {NOTE[m.id]}</span>}
             <span className="sp" />
             {sel ? <Check size={18} className="ck" /> : <span className="num">{i + 1}</span>}
           </button>
