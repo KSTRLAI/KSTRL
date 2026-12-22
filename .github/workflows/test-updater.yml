@@ -40,7 +40,7 @@ jobs:
           Start-Process "$base\runtime\python.exe" -ArgumentList '-n', '600', '127.0.0.1' -WindowStyle Hidden
           Start-Sleep 6
           Write-Host "before:"; Get-Process Launch, Command-Server, Kestrel-Server, python -ErrorAction SilentlyContinue | Format-Table Id, Path
-          Start-Process -Wait C:\stubout\setup2.exe -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=C:\stubwork\setup-clean.log'
+          (Start-Process -PassThru C:\stubout\setup2.exe -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=C:\stubwork\setup-clean.log').WaitForExit()
           for ($i = 0; ($i -lt 15) -and -not (Get-Process Kestrel-Server -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           Start-Sleep 3
           Write-Host "after:"; $left = @(Get-Process Launch, Command-Server, Kestrel-Server, python -ErrorAction SilentlyContinue); $left | Format-Table Id, Path
@@ -67,7 +67,7 @@ jobs:
             Get-Process Kestrel-Server -ErrorAction SilentlyContinue | Stop-Process -Force
             Remove-Item -Recurse -Force C:\stubwork -ErrorAction SilentlyContinue; New-Item -ItemType Directory C:\stubwork | Out-Null
             Set-Content C:\stubwork\next.txt "$upd|C:\stubout\setup2.exe"
-            Start-Process -Wait C:\stubout\setup1.exe -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+            (Start-Process -PassThru C:\stubout\setup1.exe -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART').WaitForExit()
             $ok = $false
             for ($i = 0; $i -lt 90; $i++) { Start-Sleep 2; if (Select-String -Quiet -Path C:\stubwork\stub.log -Pattern 'v2 started' -ErrorAction SilentlyContinue) { $ok = $true; break } }
             Write-Host "===== update with the $upd updater: $(if ($ok) { 'PASS - version 2 opened' } else { 'FAIL - nothing reopened' })"
