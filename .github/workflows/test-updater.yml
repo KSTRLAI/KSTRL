@@ -41,7 +41,8 @@ jobs:
           Start-Sleep 6
           Write-Host "before:"; Get-Process Launch, Command-Server, Kestrel-Server, python -ErrorAction SilentlyContinue | Format-Table Id, Path
           Start-Process -Wait C:\stubout\setup2.exe -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=C:\stubwork\setup-clean.log'
-          Start-Sleep 5
+          for ($i = 0; $i -lt 15 -and -not (Get-Process Kestrel-Server -ErrorAction SilentlyContinue)); $i++) { Start-Sleep 1 }
+          Start-Sleep 3
           Write-Host "after:"; $left = @(Get-Process Launch, Command-Server, Kestrel-Server, python -ErrorAction SilentlyContinue); $left | Format-Table Id, Path
           $checks = [ordered]@{
             'old copies closed'                 = -not ($left | Where-Object { $_.Path -notlike "$progs\Kestrel Server\*" })
@@ -53,6 +54,8 @@ jobs:
             'data kept'                         = Test-Path "$base\keep-me.json"
           }
           $checks.GetEnumerator() | ForEach-Object { Write-Host ("{0,-40} {1}" -f $_.Key, $(if ($_.Value) { 'PASS' } else { 'FAIL' })) }
+          Write-Host '--- stub.log'; Get-Content C:\stubwork\stub.log -ErrorAction SilentlyContinue
+          Write-Host '--- all Kestrel processes now'; Get-CimInstance Win32_Process | Where-Object { $_.Name -like '*Kestrel*' -or $_.Name -like '*Server*' } | Format-Table ProcessId, ParentProcessId, Name, ExecutablePath -AutoSize
           Write-Host '--- install-cleanup.log'; Get-Content "$base\install-cleanup.log"
           Write-Host '--- setup log'; Get-Content C:\stubwork\setup-clean.log | Select-Object -Last 15
           if ($checks.Values -contains $false) { exit 1 }
