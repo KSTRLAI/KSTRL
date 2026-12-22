@@ -1,0 +1,56 @@
+# Temporary: checks that Kestrel Server's in-app update installs the new version and reopens it.
+name: Test server updater
+on:
+  push:
+    branches: [claude/tender-ritchie-xojvu1]
+    paths: ['.github/workflows/test-updater.yml', '.github/updater-test/**']
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyinstaller
+      - name: Build two stand-in versions and their installers
+        shell: pwsh
+        working-directory: launch
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          Copy-Item ..\.github\updater-test\updater_old.py .
+          Copy-Item ..\.github\updater-test\installer_old.iss .
+          $bulk = New-Object byte[] (40MB); (New-Object Random 7).NextBytes($bulk); [IO.File]::WriteAllBytes("$PWD\bulk.bin", $bulk)
+          New-Item -ItemType Directory -Force C:\stubout | Out-Null
+          foreach ($v in 1, 2) {
+            (Get-Content ..\.github\updater-test\stub.py -Raw).Replace('@V@', "$v") | Set-Content stub.py
+            pyinstaller --onefile --windowed --name Kestrel-Server --add-data "bulk.bin;." --hidden-import updater --hidden-import updater_old stub.py -y --distpath dist | Out-Null
+            foreach ($iss in 'installer.iss', 'installer_old.iss') {
+              $n = if ($iss -eq 'installer.iss') { 'new' } else { 'old' }
+              & $iscc "/DMyVersion=$v.0.0" "/OC:\stubout" "/Fsetup$v-$n" $iss | Out-Null
+              if ($LASTEXITCODE -ne 0) { & $iscc "/DMyVersion=$v.0.0" "/OC:\stubout" "/Fsetup$v-$n" $iss; exit 1 }
+            }
+          }
+          Get-ChildItem C:\stubout
+      - name: Update from version 1 to version 2
+        shell: pwsh
+        run: |
+          $fail = 0
+          foreach ($case in @('old updater + old installer|old|old', 'old updater + new installer|old|new', 'new updater + new installer|new|new')) {
+            $name, $upd, $inst = $case.Split('|')
+            Get-Process Kestrel-Server -ErrorAction SilentlyContinue | Stop-Process -Force
+            Remove-Item -Recurse -Force C:\stubwork -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory C:\stubwork | Out-Null
+            Set-Content C:\stubwork\next.txt "$upd|C:\stubout\setup2-$inst.exe"
+            Start-Process -Wait "C:\stubout\setup1-$inst.exe" -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=C:\stubwork\setup1.log'
+            $ok = $false
+            for ($i = 0; $i -lt 90; $i++) { Start-Sleep 2; if ((Test-Path C:\stubwork\stub.log) -and (Select-String -Quiet -Path C:\stubwork\stub.log -Pattern 'v2 started')) { $ok = $true; break } }
+            Write-Host "===== $name : $(if ($ok) { 'PASS - version 2 opened' } else { 'FAIL - nothing reopened' })"
+            Get-Content C:\stubwork\stub.log -ErrorAction SilentlyContinue
+            Get-ChildItem "$env:LOCALAPPDATA\Programs\Kestrel Server" -ErrorAction SilentlyContinue | Format-Table Name, Length, LastWriteTime
+            foreach ($l in Get-ChildItem C:\stubwork\*.log, "$env:TEMP\Setup Log*.txt" -ErrorAction SilentlyContinue) { Write-Host "--- $($l.FullName)"; Get-Content $l | Select-Object -Last 25 }
+            Remove-Item "$env:TEMP\Setup Log*.txt" -ErrorAction SilentlyContinue
+            if (-not $ok -and $upd -eq 'new') { $fail = 1 }
+          }
+          exit $fail
