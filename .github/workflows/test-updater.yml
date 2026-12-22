@@ -41,7 +41,7 @@ jobs:
           Start-Sleep 6
           Write-Host "before:"; Get-Process Launch, Command-Server, Kestrel-Server, python -ErrorAction SilentlyContinue | Format-Table Id, Path
           Start-Process -Wait C:\stubout\setup2.exe -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=C:\stubwork\setup-clean.log'
-          for ($i = 0; $i -lt 15 -and -not (Get-Process Kestrel-Server -ErrorAction SilentlyContinue)); $i++) { Start-Sleep 1 }
+          for ($i = 0; ($i -lt 15) -and -not (Get-Process Kestrel-Server -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           Start-Sleep 3
           Write-Host "after:"; $left = @(Get-Process Launch, Command-Server, Kestrel-Server, python -ErrorAction SilentlyContinue); $left | Format-Table Id, Path
           $checks = [ordered]@{
