@@ -3,7 +3,8 @@
 Written from scratch on PyTorch tensors — no transformers, no llama.cpp. One config-driven decoder covers:
   Llama 1/2/3.x (and Llama-architecture models: SmolLM, DeepSeek-R1-Distill-Llama, TinyLlama, Arcee…),
   Mistral, Qwen2/2.5 (incl. Coder, DeepSeek-R1-Distill-Qwen), Qwen3, Gemma 1/2/3 (text), Phi-3/3.5/4-mini,
-  IBM Granite, OLMo 2/3, StarCoder2, SmolLM3, Seed-OSS, and mixture-of-experts Mixtral / Qwen2-MoE / Qwen3-MoE.
+  IBM Granite, OLMo 2/3, StarCoder2, SmolLM3, Seed-OSS, mixture-of-experts Mixtral / Qwen2-MoE / Qwen3-MoE, and Qwen3.5
+  (text: its hybrid layers of gated linear attention (Gated DeltaNet) and gated full attention; the vision tower is skipped).
 Pieces: RMSNorm / Gemma norm / LayerNorm, rotary embeddings (default, Llama 3, linear, YaRN, LongRoPE, partial),
 grouped-query attention with a KV cache and sliding windows, gated and plain MLPs, top-k expert routing, sampling.
 Weights load from .safetensors or PyTorch .bin files.
@@ -29,8 +30,9 @@ LLAMA_LIKE = {"llama", "mistral", "qwen2", "qwen3", "granite", "smollm3", "seed_
 GEMMA = {"gemma", "gemma2", "gemma3_text"}
 OLMO = {"olmo2", "olmo3"}
 MOE = {"mixtral", "qwen2_moe", "qwen3_moe"}
-SUPPORTED = LLAMA_LIKE | GEMMA | OLMO | MOE | {"phi3", "starcoder2"}
-NAMES = ("Llama, Mistral, Qwen2/2.5/3, Qwen MoE, Mixtral, Gemma 1/2/3, Phi-3/3.5/4-mini, Granite, OLMo 2/3, "
+HYBRID = {"qwen3_5"}  # linear-attention layers with a recurrent state, between full-attention layers
+SUPPORTED = LLAMA_LIKE | GEMMA | OLMO | MOE | HYBRID | {"phi3", "starcoder2"}
+NAMES = ("Llama, Mistral, Qwen2/2.5/3, Qwen3.5, Qwen MoE, Mixtral, Gemma 1/2/3, Phi-3/3.5/4-mini, Granite, OLMo 2/3, "
          "StarCoder2, SmolLM3, Seed-OSS, DeepSeek-R1-Distill")
 
 
@@ -80,11 +82,31 @@ class Config:
     shared_expert: bool = False
     bnb: str | None = None                # bitsandbytes checkpoint: "4bit" (NF4/FP4) or "8bit"
     lq: bool = False                      # Kestrel Server quantized layout (imported GGUF: exact codes + block scales)
+    # Qwen3.5: per layer, gated linear attention (True) or full attention (False); full attention has an output gate
+    linear: list[bool] = field(default_factory=list)
+    attn_gate: bool = False
+    lin_k_heads: int = 0
+    lin_v_heads: int = 0
+    lin_k_dim: int = 0
+    lin_v_dim: int = 0
+    lin_conv: int = 4
+
+    @property
+    def kv_layers(self) -> int:
+        """Layers that keep keys and values (all of them, except a hybrid model's linear-attention layers)."""
+        return self.layers - sum(self.linear)
 
     @staticmethod
     def load(path: Path) -> "Config":
         c = json.loads((path / "config.json").read_text())
         arch = c.get("model_type", "")
+        if arch in ("qwen3_5", "qwen3_5_text"):  # Qwen3.5: run its text model (chat); the vision tower isn't loaded
+            tc = c.get("text_config") if isinstance(c.get("text_config"), dict) else c
+            c = {**tc, "tie_word_embeddings": tc.get("tie_word_embeddings", c.get("tie_word_embeddings", False)),
+                 "quantization_config": tc.get("quantization_config") or c.get("quantization_config")}
+            arch = "qwen3_5"
+            if (c.get("num_experts") or 0) > 0:
+                raise ValueError("Kestrel Server runs the dense Qwen3.5 models (like Qwen/Qwen3.5-4B or -9B), not the mixture-of-experts ones yet.")
         if isinstance(c.get("text_config"), dict) and arch not in SUPPORTED:
             raise ValueError(f"This is a multimodal ({arch}) checkpoint. Kestrel Server runs text-only models — e.g. google/gemma-3-1b-it, "
                              "or the text version of this model if there is one.")
@@ -149,6 +171,15 @@ class Config:
                 cfg.local_rope_theta = None  # OLMo 3 uses one rotary base for both layer types
         if arch == "qwen3" or arch == "qwen3_moe":
             cfg.qk_norm = "head"
+        if arch == "qwen3_5":
+            # Zero-centred norms (scale 1 + w, as Gemma's), per-head q/k norms, a sigmoid gate on the attention output,
+            # rotary on the first quarter of each head (its multi-axis rotary is plain rotary for text).
+            cfg.norm_kind, cfg.qk_norm, cfg.attn_gate = "gemma", "head", True
+            kinds = c.get("layer_types") or ["full_attention" if (i + 1) % c.get("full_attention_interval", 4) == 0 else "linear_attention" for i in range(layers)]
+            cfg.linear = [t == "linear_attention" for t in kinds]
+            cfg.lin_k_heads, cfg.lin_v_heads = c["linear_num_key_heads"], c["linear_num_value_heads"]
+            cfg.lin_k_dim, cfg.lin_v_dim, cfg.lin_conv = c["linear_key_head_dim"], c["linear_value_head_dim"], c.get("linear_conv_kernel_dim", 4)
+            cfg.sliding = []
         if arch == "granite":
             cfg.embed_scale = c.get("embedding_multiplier", 1.0)
             cfg.residual_scale = c.get("residual_multiplier", 1.0)
@@ -215,6 +246,10 @@ def total_ram() -> int:
         return 0
 
 
+# Weights a text model doesn't use: Qwen3.5's vision tower and its multi-token-prediction head.
+SKIP_WEIGHTS = ("model.visual.", "visual.", "mtp.", "model.mtp.")
+
+
 def weight_numel(path: Path) -> int:
     n = 0
     for f in sorted(path.glob("*.safetensors")):
@@ -223,6 +258,8 @@ def weight_numel(path: Path) -> int:
             meta = json.loads(fh.read(hlen))
         packed = {k.split(".quant_state.")[0] for k in meta if ".quant_state." in k}
         for k, v in meta.items():
+            if k.startswith(SKIP_WEIGHTS):
+                continue
             if k == "__metadata__" or any(x in k for x in (".absmax", ".quant_map", ".nested_", ".quant_state.")) or k.endswith((".SCB", ".weight_format", ".lq_scale", ".lq_offset", ".lq_info")):
                 continue
             n += math.prod(v["shape"]) * (2 if k in packed or (k.endswith(".lq_codes") and v["dtype"] == "U8") else 1)
@@ -245,7 +282,7 @@ def pick_device(want: str | None, cfg: Config, path: Path, max_ctx: int):
 def _pick_device(want, cfg, path, max_ctx, force):
     numel = weight_numel(path)
     big = cfg.vocab_size * cfg.hidden  # the largest matrix (embeddings / lm_head), dequantized one at a time
-    kv = 2 * cfg.layers * cfg.kv_heads * max_ctx * cfg.head_dim
+    kv = 2 * cfg.kv_layers * cfg.kv_heads * max_ctx * cfg.head_dim
     if want and want != "auto":
         dev = torch.device(want)
         if dev.type == "cpu":
@@ -276,7 +313,7 @@ def _pick_device(want, cfg, path, max_ctx, force):
             # Still too big: 4-bit weights (a quarter of the memory), then a shorter context, before giving up on the GPU.
             already4 = cfg.lq or cfg.bnb == "4bit"
             # 4-bit matrices are expanded ~16M values at a time inside each matmul, so only a slice needs room, not the whole embedding.
-            q4 = lambda ctx: (wbytes if already4 else numel * 0.5625) + 2 * cfg.layers * cfg.kv_heads * ctx * cfg.head_dim * el + min(big, 1 << 24) * el + 600 * 2**20  # noqa: E731
+            q4 = lambda ctx: (wbytes if already4 else numel * 0.5625) + 2 * cfg.kv_layers * cfg.kv_heads * ctx * cfg.head_dim * el + min(big, 1 << 24) * el + 600 * 2**20  # noqa: E731
             if force != "off":
                 for ctx in [max_ctx] + [c for c in (8192, 4096) if c < max_ctx]:  # under 4K, Kestrel's own instructions and tools don't fit
                     if q4(ctx) <= free * 0.95:
@@ -578,6 +615,49 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.T
     return x * cos + rot * sin
 
 
+# ---------------- gated linear attention (Qwen3.5's Gated DeltaNet) ----------------
+# Each head keeps a [key_dim, value_dim] memory S. Per token: S ← S·exp(g); S ← S + k ⊗ β(v − Sᵀk); out = Sᵀq.
+# q and k arrive L2-normalised (q also scaled by 1/√key_dim), everything in float32; shapes [heads, tokens, dim].
+def delta_rule_steps(q, k, v, g, beta, S):
+    out = torch.empty_like(v)
+    for t in range(q.shape[1]):
+        S = S * g[:, t].exp()[:, None, None]
+        kv_mem = (S * k[:, t, :, None]).sum(-2)
+        delta = (v[:, t] - kv_mem) * beta[:, t, None]
+        S = S + k[:, t, :, None] * delta[:, None, :]
+        out[:, t] = (S * q[:, t, :, None]).sum(-2)
+    return out, S
+
+
+def delta_rule_chunked(q, k, v, g, beta, S, chunk: int = 64):
+    """The same recurrence, 64 tokens at a time with matrix products (for prompts). Follows the reference
+    implementation (transformers' torch_chunk_gated_delta_rule)."""
+    h, n, dk = k.shape
+    pad = (-n) % chunk
+    if pad:
+        q, k, v = (F.pad(x, (0, 0, 0, pad)) for x in (q, k, v))
+        g, beta = (F.pad(x, (0, pad)) for x in (g, beta))
+    m = q.shape[1] // chunk
+    v_beta, k_beta = v * beta[..., None], k * beta[..., None]
+    q, k, k_beta, v_beta = (x.reshape(h, m, chunk, x.shape[-1]) for x in (q, k, k_beta, v_beta))
+    cum = g.reshape(h, m, chunk).cumsum(-1)
+    upper = torch.ones(chunk, chunk, dtype=torch.bool, device=q.device).triu(1)
+    pair = (cum[..., :, None] - cum[..., None, :]).masked_fill(upper, float("-inf")).exp()
+    ut = (k_beta @ k.transpose(-1, -2)) * pair
+    intra = (q @ k.transpose(-1, -2)) * pair
+    new_v = torch.linalg.solve_triangular(ut, v_beta, upper=False, unitriangular=True)
+    k_cum = torch.linalg.solve_triangular(ut, k_beta * cum.exp()[..., None], upper=False, unitriangular=True)
+    q = q * cum.exp()[..., None]
+    k = k * (cum[..., -1:] - cum).exp()[..., None]
+    decay = cum[..., -1].exp()[..., None, None]
+    out = torch.empty_like(new_v)
+    for i in range(m):
+        vn = new_v[:, i] - k_cum[:, i] @ S
+        out[:, i] = q[:, i] @ S + intra[:, i] @ vn
+        S = S * decay[:, i] + k[:, i].transpose(-1, -2) @ vn
+    return out.reshape(h, m * chunk, -1)[:, :n], S
+
+
 # ---------------- LoRA adapters (e.g. fine-tunes saved by Unsloth / PEFT) ----------------
 def is_adapter(path: Path) -> bool:
     return (path / "adapter_config.json").exists() and not (path / "config.json").exists()
@@ -701,10 +781,20 @@ class Model:
         self.cos_l, self.sin_l = table(rope_inv_freq(c, c.local_rope_theta, scaling=False)) if c.local_rope_theta else (self.cos, self.sin)
         self.norm = NORMS[c.norm_kind]
         self.act = ACTS[c.act]
-        shape = (c.layers, 1, c.kv_heads, self.max_ctx, c.head_dim)
+        # Keys and values for the attention layers; a hybrid model's linear-attention layers keep a small state instead.
+        self.kv_slot = {i: j for j, i in enumerate(i for i in range(c.layers) if not (c.linear and c.linear[i]))}
+        shape = (max(1, len(self.kv_slot)), 1, c.kv_heads, self.max_ctx, c.head_dim)
         self.k_cache = torch.zeros(shape, dtype=self.dtype, device=self.device)
         self.v_cache = torch.zeros(shape, dtype=self.dtype, device=self.device)
         self.cached: list[int] = []  # token ids currently in the cache (prefix reuse)
+        self.hybrid = bool(c.linear and any(c.linear))
+        if self.hybrid:
+            self.lin_slot = {i: j for j, i in enumerate(i for i in range(c.layers) if c.linear[i])}
+            conv_dim = 2 * c.lin_k_heads * c.lin_k_dim + c.lin_v_heads * c.lin_v_dim
+            self.conv_state = torch.zeros(len(self.lin_slot), conv_dim, c.lin_conv - 1, dtype=self.dtype, device=self.device)
+            self.rec_state = torch.zeros(len(self.lin_slot), c.lin_v_heads, c.lin_k_dim, c.lin_v_dim, dtype=torch.float32, device=self.device)
+            self.state_pos = 0  # tokens the recurrent state has consumed
+            self.snaps: dict[int, tuple] = {}  # position → saved state, so a later request can resume from a shared prefix
 
     def _load_weights(self) -> dict[str, torch.Tensor]:
         files = sorted(self.path.glob("*.safetensors"))
@@ -714,12 +804,13 @@ class Model:
             for f in files:
                 with safe_open(str(f), framework="pt", device="cpu") as sf:
                     if self.cfg.bnb or self.cfg.lq:
-                        raw = {k: sf.get_tensor(k) for k in sf.keys()}
+                        raw = {k: sf.get_tensor(k) for k in sf.keys() if not k.startswith(SKIP_WEIGHTS)}
                         for k, t in bnb_load(lq_load(raw)).items():
                             w[k] = self._place_bnb(k, t)
                     else:
                         for k in sf.keys():
-                            w[k] = self._place(k, sf.get_tensor(k))
+                            if not k.startswith(SKIP_WEIGHTS):
+                                w[k] = self._place(k, sf.get_tensor(k))
             return w
         bins = sorted(self.path.glob("pytorch_model*.bin"))
         if not bins:
@@ -794,6 +885,70 @@ class Model:
                     d = down[e]
                     w[f"{p}mlp.experts.{e}.down_proj.weight"] = d.T.contiguous() if d.shape[0] == c.moe_inter else d
 
+    # ---- the recurrent state of a hybrid model's linear-attention layers ----
+    def reset_state(self):
+        if self.hybrid:
+            self.conv_state.zero_()
+            self.rec_state.zero_()
+            self.state_pos = 0
+
+    def snapshot(self):
+        """Keep the state at the current position (on the CPU), to resume a later request from here."""
+        if not self.hybrid or self.state_pos <= 0:
+            return
+        self.snaps[self.state_pos] = (self.conv_state.to("cpu", copy=True), self.rec_state.to("cpu", copy=True))
+        while len(self.snaps) > 8:
+            self.snaps.pop(next(iter(self.snaps)))
+
+    def rewind(self, pos: int) -> int:
+        """Make the state valid at a position <= pos (the shared prefix with the next request) and return it.
+        Attention layers need nothing: their cache is indexed by position."""
+        if not self.hybrid:
+            return pos
+        for p in [p for p in self.snaps if p > pos]:  # built from tokens that are no longer the prefix
+            del self.snaps[p]
+        if self.state_pos == pos:
+            return pos
+        best = max(self.snaps, default=0)
+        if best <= 0:
+            self.reset_state()
+            return 0
+        conv, rec = self.snaps[best]
+        self.conv_state.copy_(conv)
+        self.rec_state.copy_(rec)
+        self.state_pos = best
+        return best
+
+    def _linear_attn(self, h, i, p):
+        """Qwen3.5's Gated DeltaNet: projections → short causal conv (with its state) → gated delta rule → gated norm."""
+        c, w = self.cfg, self.w
+        j, n = self.lin_slot[i], h.shape[1]
+        hk, hv, dk, dv = c.lin_k_heads, c.lin_v_heads, c.lin_k_dim, c.lin_v_dim
+        qkv = lin(h, w[p + "linear_attn.in_proj_qkv.weight"])[0]  # [n, conv_dim]
+        z = lin(h, w[p + "linear_attn.in_proj_z.weight"])[0]
+        b = lin(h, w[p + "linear_attn.in_proj_b.weight"])[0].float()
+        a = lin(h, w[p + "linear_attn.in_proj_a.weight"])[0].float()
+        xs = torch.cat((self.conv_state[j], qkv.T.to(self.conv_state.dtype)), dim=-1)  # [conv_dim, k-1+n]
+        self.conv_state[j] = xs[:, xs.shape[1] - (c.lin_conv - 1):]
+        cw = w[p + "linear_attn.conv1d.weight"]
+        cw = cw.view(cw.shape[0], 1, -1)
+        y = F.silu(F.conv1d(xs.unsqueeze(0).to(cw.dtype), cw, groups=cw.shape[0]))[0].T.float()  # [n, conv_dim]
+        q, k, v = y.split([hk * dk, hk * dk, hv * dv], dim=-1)
+        q, k, v = q.view(n, hk, dk), k.view(n, hk, dk), v.view(n, hv, dv)
+        if hv != hk:
+            q, k = q.repeat_interleave(hv // hk, dim=1), k.repeat_interleave(hv // hk, dim=1)
+        q = q * torch.rsqrt((q * q).sum(-1, keepdim=True) + 1e-6) * dk ** -0.5
+        k = k * torch.rsqrt((k * k).sum(-1, keepdim=True) + 1e-6)
+        beta = torch.sigmoid(b)
+        g = -w[p + "linear_attn.A_log"].float().exp() * F.softplus(a + w[p + "linear_attn.dt_bias"].float())
+        q, k, v, g, beta = (t.transpose(0, 1).contiguous() for t in (q, k, v, g, beta))  # heads first
+        run = delta_rule_steps if n <= 4 else delta_rule_chunked
+        out, self.rec_state[j] = run(q, k, v, g, beta, self.rec_state[j])
+        out = out.transpose(0, 1)  # [n, hv, dv]
+        out = out * torch.rsqrt(out.pow(2).mean(-1, keepdim=True) + c.eps)
+        out = (out.to(self.dtype) * w[p + "linear_attn.norm.weight"]).float() * F.silu(z.view(n, hv, dv).float())
+        return lin(out.reshape(1, n, hv * dv).to(self.dtype), w[p + "linear_attn.out_proj.weight"])
+
     def _mlp(self, h, p):
         w = self.w
         up = lin(h, w[p + "up_proj.weight"], w.get(p + "up_proj.bias"))
@@ -824,6 +979,11 @@ class Model:
         n = len(ids)
         if start + n > self.max_ctx:
             raise ValueError(f"Context is full ({self.max_ctx} tokens).")
+        if self.hybrid:
+            if start == 0:
+                self.reset_state()
+            elif start != self.state_pos:
+                raise RuntimeError(f"The model's state is at token {self.state_pos}, not {start}.")
         emb, idx = w["model.embed_tokens.weight"], torch.tensor(ids, device=self.device)
         x = (emb.rows(idx, self.dtype) if isinstance(emb, (QW, QW4, QB)) else emb[idx]).unsqueeze(0)  # [1, n, hidden]
         if c.embed_scale != 1.0:
@@ -842,7 +1002,16 @@ class Model:
             cos, sin = (self.cos_l, self.sin_l) if local else ((self.cos_long, self.sin_long) if use_long else (self.cos, self.sin))
             cos, sin = cos[start:start + n], sin[start:start + n]
             h = x if c.norm_style == "post" else norm(x, w[p + "input_layernorm.weight"], w.get(p + "input_layernorm.bias"), eps)
+            if self.hybrid and c.linear[i]:
+                x = x + self._linear_attn(h, i, p)
+                h = norm(x, w[p + "post_attention_layernorm.weight"], None, eps)
+                x = x + self._mlp(h, p + "mlp.")
+                continue
             q = lin(h, w[p + "self_attn.q_proj.weight"], w.get(p + "self_attn.q_proj.bias"))
+            gate = None
+            if c.attn_gate:  # q_proj gives each head's query followed by its output gate
+                qg = q.view(1, n, c.heads, 2 * c.head_dim)
+                q, gate = qg[..., :c.head_dim].reshape(1, n, -1), qg[..., c.head_dim:].reshape(1, n, -1)
             k = lin(h, w[p + "self_attn.k_proj.weight"], w.get(p + "self_attn.k_proj.bias"))
             v = lin(h, w[p + "self_attn.v_proj.weight"], w.get(p + "self_attn.v_proj.bias"))
             if c.qk_norm == "full":
@@ -857,10 +1026,11 @@ class Model:
             if not (c.no_rope and c.no_rope[i]):
                 rd = c.rot_dim or c.head_dim
                 q, k = apply_rope(q, cos[:, :rd], sin[:, :rd]), apply_rope(k, cos[:, :rd], sin[:, :rd])
-            self.k_cache[i, :, :, start:start + n] = k
-            self.v_cache[i, :, :, start:start + n] = v
-            kk = self.k_cache[i, :, :, :start + n]
-            vv = self.v_cache[i, :, :, :start + n]
+            ci = self.kv_slot[i]
+            self.k_cache[ci, :, :, start:start + n] = k
+            self.v_cache[ci, :, :, start:start + n] = v
+            kk = self.k_cache[ci, :, :, :start + n]
+            vv = self.v_cache[ci, :, :, :start + n]
             if rep > 1:
                 kk = kk.repeat_interleave(rep, dim=1)
                 vv = vv.repeat_interleave(rep, dim=1)
@@ -872,6 +1042,8 @@ class Model:
             else:
                 attn = F.scaled_dot_product_attention(q, kk, vv, attn_mask=mask, scale=scale)
             attn = attn.transpose(1, 2).reshape(1, n, c.heads * c.head_dim)
+            if gate is not None:
+                attn = attn * torch.sigmoid(gate)
             o = lin(attn, w[p + "self_attn.o_proj.weight"], w.get(p + "self_attn.o_proj.bias"))
             if c.norm_style == "sandwich" or c.norm_style == "post":
                 o = norm(o, w[p + "post_attention_layernorm.weight"], None, eps)
@@ -886,6 +1058,8 @@ class Model:
             if c.norm_style in ("sandwich", "post"):
                 m = norm(m, w[p + "post_feedforward_layernorm.weight"], None, eps)
             x = x + m * c.residual_scale if c.residual_scale != 1.0 else x + m
+        if self.hybrid:
+            self.state_pos = start + n
         x = norm(x[:, -1:], w["model.norm.weight"], w.get("model.norm.bias"), eps)
         logits = lin(x, w["lm_head.weight"], w.get("lm_head.bias"))[0, -1].float()
         if c.logits_div != 1.0:
@@ -951,6 +1125,8 @@ class Engine:
             i = self.tokenizer.token_to_id(t)
             if i is not None:
                 self.stop_ids.add(i)
+        # Tokens that start a chat turn (where a hybrid model saves its state before the reply).
+        self.turn_ids = {i for i in (self.tokenizer.token_to_id(t) for t in ("<|im_start|>", "<start_of_turn>", "<|start_header_id|>", "<|assistant|>")) if i is not None}
 
     def encode(self, text: str) -> list[int]:
         return self.tokenizer.encode(text, add_special_tokens=False).ids
@@ -970,11 +1146,25 @@ class Engine:
             common = min(common, len(prompt_ids) - 1)
             logits = None
             chunk = 512
-            pos = common
-            while pos < len(prompt_ids):
-                part = prompt_ids[pos:pos + chunk]
-                logits = m.forward(part, pos)
-                pos += len(part)
+            # A hybrid model can't step back through its state, so it saves it at the points the next request will most
+            # likely share: where the reply's turn begins (the next prompt re-renders the reply, so it differs from there
+            # on), one token short of the end (a retry), the end, and every 2048 tokens.
+            marks = set()
+            if m.hybrid:
+                turn = [i for i, t in enumerate(prompt_ids) if t in self.turn_ids]
+                marks = {x for x in (turn[-1] if turn else 0, len(prompt_ids) - 1, len(prompt_ids)) if x > 0}
+            try:
+                pos = m.rewind(common)  # a hybrid model resumes from its last saved state within the shared prefix
+                while pos < len(prompt_ids):
+                    end = min([x for x in marks if x > pos] + [len(prompt_ids)])
+                    part = prompt_ids[pos:min(pos + chunk, end)]
+                    logits = m.forward(part, pos)
+                    pos += len(part)
+                    if m.hybrid and (pos in marks or pos % 2048 == 0):
+                        m.snapshot()
+            except Exception:
+                m.cached = []  # the cache and state are only partly filled: the next request starts over
+                raise
             m.cached = list(prompt_ids)
             out: list[int] = []
             emitted = ""

@@ -28,7 +28,7 @@ ADMIN = secrets.token_urlsafe(24)  # lets this window load/unload models on the 
 MODELS_DIR = Path.home() / ".launch" / "models"
 MAP_FILE = Path.home() / ".launch" / "map.json"
 COLOSSUS = [("colossus-4.1", "Colossus 4.1", "8×"), ("colossus-4", "Colossus 4", "6×"), ("colossus-3", "Colossus 3", "4×"), ("colossus-2.2", "Colossus 2.2", "1.6×")]
-ARCHS = {"llama", "mistral", "qwen2", "qwen3", "qwen2_moe", "qwen3_moe", "mixtral", "gemma", "gemma2", "gemma3_text", "phi3",
+ARCHS = {"llama", "mistral", "qwen2", "qwen3", "qwen3_5", "qwen2_moe", "qwen3_moe", "mixtral", "gemma", "gemma2", "gemma3_text", "phi3",
          "granite", "olmo2", "olmo3", "starcoder2", "smollm3", "seed_oss", "arcee"}
 PORT = 0
 LOCK = threading.Lock()
