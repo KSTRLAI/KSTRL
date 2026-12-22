@@ -16,7 +16,10 @@ AppPublisherURL=https://github.com/KSTRLAI/KSTRL
 DefaultDirName={localappdata}\Programs\Kestrel Server
 DefaultGroupName=Kestrel Server
 DisableProgramGroupPage=yes
-DisableDirPage=auto
+DisableDirPage=yes
+; Always the Kestrel Server folder: copies still in an older folder (Programs\Launch, Programs\Command Server) move
+; here, and close-servers.ps1 removes the old folder.
+UsePreviousAppDir=no
 PrivilegesRequired=lowest
 OutputDir=dist
 OutputBaseFilename=Kestrel-Server-Setup
@@ -36,6 +39,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "dist\Kestrel-Server.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "close-servers.ps1"; Flags: dontcopy
 
 [InstallDelete]
 ; Updating from Launch or Command Server (its earlier names): remove the old exe and its shortcuts.
@@ -67,19 +71,29 @@ Type: files; Name: "{app}\Launch.old*.exe"
 Type: files; Name: "{app}\Command-Server.old*.exe"
 
 [Code]
-// An in-app update runs this installer silently. Wait for the running copy to finish closing before replacing its
-// files: the exe stays locked until its launcher has exited and cleaned up, and a silent install that finds it
-// locked gives up without a word, which left nothing running after an update. The exe is about to be replaced
-// anyway, so once it can be deleted the old copy is gone.
+// Before installing: close every Kestrel Server on this PC (under any of its names, wherever it runs from) and remove
+// the other copies, so the one being installed is the only one (close-servers.ps1; models, accounts and keys stay).
+// Then, as before, wait for the old exe to be gone: it stays locked until its launcher has exited and cleaned up,
+// and an install that finds it locked gives up silently during an in-app update.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Names: array[0..2] of String;
-  I, N: Integer;
+  I, N, Code: Integer;
   F: String;
 begin
   Result := '';
-  if not WizardSilent then
-    exit;
+  ExtractTemporaryFile('close-servers.ps1');
+  if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+          '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\close-servers.ps1') + '" -AppDir "' + ExpandConstant('{app}') + '"',
+          '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+    Log('close-servers.ps1 finished; details in %LOCALAPPDATA%\Launch\install-cleanup.log')
+  else
+  begin
+    // PowerShell blocked or missing: at least close the servers by name. Not with /T: during an update from 0.12.0
+    // this installer is a child of the copy being closed.
+    Log(Format('close-servers.ps1 did not finish (%d); closing the servers by name', [Code]));
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Kestrel-Server.exe /IM Command-Server.exe /IM Launch.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
   Names[0] := 'Kestrel-Server.exe';
   Names[1] := 'Command-Server.exe';
   Names[2] := 'Launch.exe';
