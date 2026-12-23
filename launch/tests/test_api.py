@@ -7,7 +7,7 @@ os.environ['HOME'] = home
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Stand-ins for the engine modules server.py imports (they need torch).
-for name, attrs in {'launch.chat': ['ChatFormat', 'ToolStream'], 'launch.engine': ['SampleParams'], 'launch.manager': ['COLOSSUS', 'Manager', 'read_map']}.items():
+for name, attrs in {'launch.chat': ['ChatFormat', 'ThinkSplit', 'ToolStream', 'prompt_opens_thinking'], 'launch.engine': ['SampleParams'], 'launch.manager': ['COLOSSUS', 'Manager', 'read_map']}.items():
     m = types.ModuleType(name)
     for a in attrs:
         setattr(m, a, {} if a == 'COLOSSUS' else (lambda *x, **k: {}) if a == 'read_map' else type(a, (), {}))
