@@ -2063,3 +2063,11 @@ button.fu-chip:hover { background: rgba(255,255,255,.06); color: #e4e4e7; }
 .up-logo::after { display: none !important; }
 .kx-home .kx-logo { width: 60px !important; height: 60px !important; opacity: 1; }
 .auth-logo { background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+
+/* ---- the model's reasoning: folded under "Thinking" until clicked ---- */
+.thinking summary { display: inline-flex !important; align-items: center; gap: 4px; padding: 2px 6px 2px 0; border-radius: 6px; color: #9a9aa0; user-select: none; }
+.thinking summary:hover { color: #e6e6e8; }
+.thinking summary .thinking-dots { padding: 0; }
+.thinking .th-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.thinking .th-chev { transition: transform .15s ease; opacity: .8; }
+.thinking[open] .th-chev { transform: rotate(90deg); }

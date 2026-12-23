@@ -122,6 +122,60 @@ TOOL_OPEN = "<tool_call>"
 TOOL_CLOSE = "</tool_call>"
 
 
+THINK_OPEN, THINK_CLOSE = "<think>", "</think>"
+
+
+def prompt_opens_thinking(prompt: str) -> bool:
+    """Qwen3/Qwen3.5-style templates end the prompt with "<think>": the reply then starts with the reasoning and only
+    closes it with "</think>"."""
+    return prompt.rstrip().endswith(THINK_OPEN)
+
+
+class ThinkSplit:
+    """Separates a model's reasoning (<think>…</think>) from its answer as text streams in, across chunk boundaries.
+    feed() and finish() return (reasoning, answer). The blank lines that follow </think> are dropped."""
+
+    def __init__(self, inside: bool = False):
+        self.inside = inside
+        self.buf = ""
+        self.trim = False  # drop leading whitespace of the answer right after </think>
+
+    def feed(self, delta: str) -> tuple[str, str]:
+        self.buf += delta
+        think = text = ""
+        while True:
+            tag = THINK_CLOSE if self.inside else THINK_OPEN
+            i = self.buf.find(tag)
+            if i < 0:
+                keep = next((k for k in range(min(len(tag) - 1, len(self.buf)), 0, -1) if tag.startswith(self.buf[-k:])), 0)
+                out, self.buf = self.buf[:len(self.buf) - keep], self.buf[len(self.buf) - keep:]
+                break
+            out, self.buf = self.buf[:i], self.buf[i + len(tag):]
+            if self.inside:
+                think += out
+            else:
+                text += self._answer(out)
+            self.inside = not self.inside
+            if not self.inside:
+                self.trim = True
+        if self.inside:
+            think += out
+        else:
+            text += self._answer(out)
+        return think, text
+
+    def _answer(self, s: str) -> str:
+        if self.trim:
+            s = s.lstrip()
+            if s:
+                self.trim = False
+        return s
+
+    def finish(self) -> tuple[str, str]:
+        rest, self.buf = self.buf, ""
+        return (rest, "") if self.inside else ("", self._answer(rest))
+
+
 class ToolStream:
     """Splits streamed model text into visible text and <tool_call>{json}</tool_call> blocks (Qwen/Hermes format)."""
 

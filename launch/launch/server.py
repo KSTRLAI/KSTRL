@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from .chat import ChatFormat, ToolStream
+from .chat import ChatFormat, ThinkSplit, ToolStream, prompt_opens_thinking
 from .engine import SampleParams
 from .manager import COLOSSUS, Manager, read_map
 from .store import HOME, MODEL_WEIGHT, Store, credits, current_model, next_reset_ms
@@ -497,6 +497,9 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
 
         threading.Thread(target=worker, daemon=True).start()
         ts = ToolStream(bool(tools))
+        # The model's reasoning goes out as reasoning_content (as other OpenAI-compatible servers do), never as the answer,
+        # so apps can fold it away. Tool calls are read from the answer only.
+        think = ThinkSplit(prompt_opens_thinking(prompt))
 
         def bill(ev):
             if row is not None:
@@ -525,13 +528,19 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
                             yield "data: " + json.dumps({"error": {"code": "engine_error", "message": ev["error"]}}) + "\n\n"
                             break
                         if "text" in ev:
-                            shown = ts.feed(ev["text"])
+                            r, t = think.feed(ev["text"])
+                            if r:
+                                yield chunk({"reasoning_content": r})
+                            shown = ts.feed(t) if t else ""
                             if shown:
                                 yield chunk({"content": shown})
                             continue
                         bill(ev)  # count usage first, even if the client has gone away
                         finished = True
-                        rest = ts.finish()
+                        r, t = think.finish()
+                        if r:
+                            yield chunk({"reasoning_content": r})
+                        rest = (ts.feed(t) if t else "") + ts.finish()
                         if rest:
                             yield chunk({"content": rest})
                         for i, c in enumerate(ts.calls):
@@ -556,7 +565,7 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
                         asyncio.ensure_future(drain())
             return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
-        text = ""
+        text = reasoning = ""
         final = None
         while True:
             ev = await q.get()
@@ -565,12 +574,18 @@ def create_app(manager: Manager, store: Store, auth: bool = True, admin_token: s
             if "error" in ev:
                 return err(500, "engine_error", ev["error"])
             if "text" in ev:
-                text += ts.feed(ev["text"])
+                r, t = think.feed(ev["text"])
+                reasoning += r
+                text += ts.feed(t) if t else ""
             else:
                 final = ev
-        text += ts.finish()
+        r, t = think.finish()
+        reasoning += r
+        text += (ts.feed(t) if t else "") + ts.finish()
         bill(final)
         msg = {"role": "assistant", "content": text or (None if ts.calls else "")}
+        if reasoning:
+            msg["reasoning_content"] = reasoning
         if ts.calls:
             msg["tool_calls"] = ts.calls
         return {"id": cid, "object": "chat.completion", "created": created, "model": model_name,

@@ -5,7 +5,7 @@ import {
   ArrowUp, Square, Plus, X, ChevronDown, Check, Brain, FileCode2, Terminal as TermIcon, Search, FolderTree, FilePen,
   FilePlus2, Loader2, CircleAlert, CircleCheck, CircleX, Infinity as InfinityIcon, MessageCircleQuestion, AtSign, Zap,
   Gauge, Flame, Rocket, RotateCcw, Eye, History, PanelRightClose, Copy, Monitor, FolderPlus, FolderOpen, Folder,
-  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot, Laptop, ShieldCheck, Hand, GitBranch } from 'lucide-react';
+  Hammer, ListChecks, Bug, Compass, Code2, ScanSearch, Globe, ImageIcon, Sparkles, Slash, Plug, Minimize2, Play, Server, Bot, Laptop, ShieldCheck, Hand, GitBranch, ChevronRight } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown } from '../lib/markdown.js';
 import { useChats, chats as store, activeChat } from '../lib/chatStore.js';
@@ -703,9 +703,10 @@ const ChatView = forwardRef(function ChatView(props, ref) {
             {it.blocks.map((b, j) => {
               if (b.kind === 'thinking') {
                 const live = it.running && j === it.blocks.length - 1;
+                // Folded until clicked: the reasoning never shows by itself, even while it streams in.
                 return (
-                  <details className="thinking" key={j} open={live}>
-                    <summary>{live ? <ThinkingDots /> : <><Brain size={12} /> Thought process</>}</summary>
+                  <details className="thinking" key={j}>
+                    <summary>{live ? <ThinkingDots /> : <span className="th-lbl"><Brain size={13} /> Thinking</span>}<ChevronRight size={13} className="th-chev" /></summary>
                     <div className="body-t">{b.text}</div>
                   </details>
                 );
