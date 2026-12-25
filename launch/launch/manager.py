@@ -17,6 +17,14 @@ MAP_FILE = HOME / "map.json"
 COLOSSUS = ["colossus-2.2", "colossus-3", "colossus-4", "colossus-4.1"]
 
 
+def torch_oom():
+    try:
+        import torch
+        return torch.cuda.OutOfMemoryError
+    except Exception:  # noqa: BLE001
+        return MemoryError
+
+
 def read_map() -> dict:
     try:
         m = json.loads(MAP_FILE.read_text())
@@ -85,15 +93,29 @@ class Manager:
             try:
                 eng = Engine(resolve(model_id), device=self.device, max_ctx=self.ctx, name=model_id)
             except Exception as e:  # noqa: BLE001
-                self.error = f"{model_id}: {e}"
-                self.loading = None
-                print(f"Couldn't load {model_id}: {e}", flush=True)
-                raise
+                # The Kestrel engine can't read this model (architecture, format, tokenizer…): run it with Hugging Face
+                # transformers instead. Out of memory is not a format problem, so that one isn't retried.
+                from . import hf_engine
+                oom = isinstance(e, torch_oom()) or "out of memory" in str(e).lower()
+                if oom or not hf_engine.available():
+                    self._fail(model_id, e if oom else RuntimeError(f"{e} (Hugging Face transformers isn't installed yet; restart Kestrel Server to add it.)"))
+                print(f"The Kestrel engine can't run {model_id} ({e}). Loading it with Hugging Face transformers…", flush=True)
+                try:
+                    eng = hf_engine.HFEngine(resolve(model_id), device=self.device, max_ctx=self.ctx, name=model_id)
+                except Exception as e2:  # noqa: BLE001
+                    self._fail(model_id, RuntimeError(str(e2)))
             self.engine, self.fmt, self.model_id = eng, ChatFormat(eng.tok_config), model_id
             self.loading, self.loaded_at = None, time.time()
             m = eng.model
-            print(f"Loaded {model_id} in {time.time() - t:.1f}s on {m.device} ({str(m.dtype).replace('torch.', '')}), context {m.max_ctx}.", flush=True)
+            how = " with Hugging Face transformers" if getattr(m, "engine", "") == "transformers" else ""
+            print(f"Loaded {model_id}{how} in {time.time() - t:.1f}s on {m.device} ({str(m.dtype).replace('torch.', '')}), context {m.max_ctx}.", flush=True)
             return eng
+
+    def _fail(self, model_id: str, e: Exception):
+        self.error = f"{model_id}: {e}"
+        self.loading = None
+        print(f"Couldn't load {model_id}: {e}", flush=True)
+        raise e
 
     def _unload(self):
         if self.engine is None:
@@ -117,7 +139,7 @@ class Manager:
 
     def status(self) -> dict:
         m = self.engine.model if self.engine else None
-        return {"loaded": self.model_id, "loading": self.loading, "error": self.error, "ctx": self.ctx,
+        return {"loaded": self.model_id, "loading": self.loading, "error": self.error, "ctx": self.ctx, "engine": getattr(m, "engine", "kestrel") if m else None,
                 "device": str(m.device) if m else None, "dtype": str(m.dtype).replace("torch.", "") if m else None,
                 "note": getattr(m, "note", "") if m else "",
                 "busy": bool(self.loading) or bool(self.engine is not None and self.engine.lock.locked()),

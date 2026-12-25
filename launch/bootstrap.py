@@ -21,8 +21,10 @@ PY_VERSION = "3.12.10"
 PY_EMBED = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-embed-amd64.zip"
 GET_PIP = "https://bootstrap.pypa.io/get-pip.py"
 TORCH_INDEX_CPU = "https://download.pytorch.org/whl/cpu"
-DEPS = ["safetensors>=0.4", "tokenizers>=0.15", "jinja2>=3.1", "fastapi>=0.110", "uvicorn>=0.29", "numpy", "gguf>=0.10"]
-DEPS_VERSION = 2  # bump when DEPS change so existing runtimes get the new packages
+DEPS = ["safetensors>=0.4", "tokenizers>=0.15", "jinja2>=3.1", "fastapi>=0.110", "uvicorn>=0.29", "numpy", "gguf>=0.10",
+        # the fallback engine: models the Kestrel engine can't run go through Hugging Face transformers
+        "transformers>=4.57", "accelerate>=1.0", "sentencepiece", "protobuf"]
+DEPS_VERSION = 3  # bump when DEPS change so existing runtimes get the new packages
 
 WIN = os.name == "nt"
 BASE = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "Launch"
@@ -266,7 +268,7 @@ def setup(force: bool = False):
             state["deps"] = DEPS_VERSION
             MARKER.write_text(json.dumps(state))
         except RuntimeError as e:
-            say(f"Couldn't install the new components right now ({e}); GGUF import needs them. Kestrel Server tries again next start.")
+            say(f"Couldn't install the new components right now ({e}); GGUF import and running every model need them. Kestrel Server tries again next start.")
     if not force and state.get("ok") and python_exe().exists():
         # Runtimes from before 0.5 weren't GPU-tested: check once and repair if this card isn't supported.
         if state.get("gpu") and state.get("torch") != "cpu" and not state.get("cuda_ok"):

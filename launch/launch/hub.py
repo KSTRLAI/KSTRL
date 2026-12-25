@@ -24,6 +24,7 @@ MODELS = HOME / "models"
 ENDPOINT = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
 META = ["config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json",
         "tokenizer.model", "chat_template.jinja", "chat_template.json", "vocab.json", "merges.txt", "*.safetensors.index.json",
+        "added_tokens.json", "spiece.model", "vocab.txt", "*.tiktoken", "preprocessor_config.json", "processor_config.json",
         "pytorch_model.bin.index.json"]
 UA = "Kestrel-Server/1.0"
 

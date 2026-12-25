@@ -485,7 +485,7 @@ function pageDiscover() {
     <div class="sub-h">${disc.q ? `Results for “${esc(disc.q)}”` : 'Popular picks'}</div>
     <div class="card">${disc.q
       ? (disc.err ? `<div class="empty err">${esc(disc.err)}</div>` : !res ? '<div class="empty">Searching…</div>' : !res.length ? '<div class="empty">No text models found.</div>' :
-          res.map((m) => rowFor(m.id, `${m.arch ? esc(m.arch) + ' · ' : m.unknown ? 'architecture not tagged · ' : ''}${fmtN(m.downloads)} downloads · ${fmtN(m.likes)} likes${m.gated ? ' · gated' : ''}`, m)).join(''))
+          res.map((m) => rowFor(m.id, `${m.arch ? esc(m.arch) + ' · ' : m.unknown ? 'other architecture (runs through Hugging Face transformers) · ' : ''}${fmtN(m.downloads)} downloads · ${fmtN(m.likes)} likes${m.gated ? ' · gated' : ''}`, m)).join(''))
       : PICKS.map(([id, note]) => rowFor(id, esc(note))).join('')}</div></div>`;
 }
 function pageServer() {
@@ -497,7 +497,7 @@ function pageServer() {
     <div class="card">
       <div class="row"><div class="txt"><div class="t">Status</div><div class="d">${sv.running ? `<span class="ok">Running</span> on port ${esc(sv.port)}${S.tunnel?.url ? ' · public through Cloudflare' : sv.public ? ' · open to your network' : ' · this PC only'}` : sv.starting ? 'Starting…' : sv.error ? `<span class="err">${esc(sv.error)}</span>` : 'Stopped'}</div></div></div>
       <div class="row"><div class="txt"><div class="t">API URL</div><div class="d">In Kestrel: Settings → Models → Model Server → Kestrel, or just sign up there — Kestrel gets a key by itself.</div></div><span class="mono" style="font-size:13.5px">${esc(url)}</span><button class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy', 'sm')} Copy</button></div>
-      <div class="row"><div class="txt"><div class="t">Loaded model</div><div class="d">${e.loaded ? `<span class="mono">${esc(e.loaded)}</span> · ${esc(e.device)} (${esc(e.dtype)})${e.note ? `<br><span class="warn">${esc(e.note)}</span>` : ''}` : e.loading ? `Loading ${esc(e.loading)}…` : e.error ? `<span class="err">${esc(e.error)}</span>` : 'None — models load on the first request or with Load on the Models page.'}</div></div>${e.loaded ? `<button class="btn sm" data-act="unload">Unload</button>` : ''}</div>
+      <div class="row"><div class="txt"><div class="t">Loaded model</div><div class="d">${e.loaded ? `<span class="mono">${esc(e.loaded)}</span> · ${esc(e.device)} (${esc(e.dtype)})${e.engine === 'transformers' ? ' · via Hugging Face transformers' : ''}${e.note ? `<br><span class="warn">${esc(e.note)}</span>` : ''}` : e.loading ? `Loading ${esc(e.loading)}…` : e.error ? `<span class="err">${esc(e.error)}</span>` : 'None — models load on the first request or with Load on the Models page.'}</div></div>${e.loaded ? `<button class="btn sm" data-act="unload">Unload</button>` : ''}</div>
     </div>
     <div class="sub-h">Access from anywhere</div>
     <div class="card">${tunnelCard()}</div>
